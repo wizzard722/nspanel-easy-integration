@@ -1,8 +1,15 @@
 name: Release
 
+# A release is made for the version in manifest.json when it has no release yet.
+# Bump the version and add its section to CHANGELOG.md on main to release.
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths:
+      - custom_components/nspanel_easy/manifest.json
+      - CHANGELOG.md
+      - .github/workflows/release.yml
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -12,20 +19,30 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Check version
+      - name: Version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          version=$(python3 -c "import json; print(json.load(open('custom_components/nspanel_easy/manifest.json'))['version'])")
-          test "v$version" = "${GITHUB_REF_NAME}" || { echo "manifest version $version does not match tag ${GITHUB_REF_NAME}"; exit 1; }
+          tag="v$(python3 -c "import json; print(json.load(open('custom_components/nspanel_easy/manifest.json'))['version'])")"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" >/dev/null 2>&1; then echo "exists=true" >> "$GITHUB_OUTPUT"; fi
       - name: Release notes from CHANGELOG.md
+        if: steps.version.outputs.exists != 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
         run: |
-          awk -v tag="${GITHUB_REF_NAME}" '
+          awk -v tag="$TAG" '
             /^## / { if (found) exit; if (index($0, "## " tag " ") == 1 || $0 == "## " tag) { found=1; next } }
             found { print }
           ' CHANGELOG.md > notes.md
-          test -s notes.md
+          test -s notes.md || { echo "No section for $TAG in CHANGELOG.md"; exit 1; }
       - name: Build zip
+        if: steps.version.outputs.exists != 'true'
         run: cd custom_components/nspanel_easy && zip -r ../../nspanel_easy.zip . -x "__pycache__/*"
       - name: Create release
+        if: steps.version.outputs.exists != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${GITHUB_REF_NAME}" nspanel_easy.zip --title "${GITHUB_REF_NAME}" --notes-file notes.md
+          TAG: ${{ steps.version.outputs.tag }}
+        run: gh release create "$TAG" nspanel_easy.zip --target "$GITHUB_SHA" --title "$TAG" --notes-file notes.md
