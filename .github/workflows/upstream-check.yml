@@ -13,7 +13,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Clone NSPanel Easy
         run: git clone --filter=blob:none --no-checkout https://github.com/edwardtfn/NSPanel-Easy /tmp/upstream
       - name: Compare releases

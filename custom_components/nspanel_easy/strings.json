@@ -184,7 +184,7 @@
     },
     "profile_choice": {
       "options": {
-        "__new__": "New profile"
+        "new_profile": "New profile"
       }
     }
   },

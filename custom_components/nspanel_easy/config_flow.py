@@ -43,7 +43,7 @@ from .profiles import async_get_profile_store
 from .settings import merge_settings
 from .versions import parse_firmware_version
 
-NEW_PROFILE = "__new__"
+NEW_PROFILE = "new_profile"
 CONF_PROFILE_NAME = "profile_name"
 CONF_SCOPE = "scope"
 SCOPE_PROFILE = "profile"
