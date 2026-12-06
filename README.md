@@ -36,7 +36,7 @@ De integratie volgt NSPanel Easy **v2026.12.0**, API-versie **4.0** (zie `upstre
 Vereisten: Home Assistant 2026.11 of nieuwer, en het paneel moet al in de ESPHome-integratie staan.
 
 1. Kopieer de map `custom_components/nspanel_easy` naar `config/custom_components/` van Home Assistant,
-   of pak `nspanel_easy.zip` van de [laatste release](../../releases/latest) daar uit.
+   of pak `nspanel_easy.zip` van de [laatste release](https://github.com/wizzard722/nspanel-easy-integration/releases/latest) daar uit.
    Via HACS (aangepaste repository) kan zodra deze repository publiek is.
 2. Herstart Home Assistant.
 3. Nieuwe panelen verschijnen onder **Instellingen → Apparaten & diensten** als *Ontdekt*. Of kies
