@@ -1,0 +1,79 @@
+"""Shared profiles: one set of settings used by several panels."""
+
+from __future__ import annotations
+
+import copy
+import uuid
+from collections.abc import Callable
+from typing import Any
+
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.storage import Store
+from homeassistant.util.hass_dict import HassKey
+
+from .const import DOMAIN, STORAGE_KEY_PROFILES, STORAGE_VERSION
+
+ProfileListener = Callable[[str], None]
+PROFILE_STORE: HassKey[ProfileStore] = HassKey(f"{DOMAIN}_profiles")
+
+
+class ProfileStore:
+    """Profiles, kept in .storage and shared by all panels."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, STORAGE_KEY_PROFILES)
+        self._profiles: dict[str, dict[str, Any]] = {}
+        self._listeners: list[ProfileListener] = []
+
+    async def async_load(self) -> None:
+        data = await self._store.async_load() or {}
+        self._profiles = data.get("profiles", {})
+
+    async def _async_save(self) -> None:
+        await self._store.async_save({"profiles": self._profiles})
+
+    @property
+    def profiles(self) -> dict[str, dict[str, Any]]:
+        return self._profiles
+
+    def get_settings(self, profile_id: str | None) -> dict[str, Any]:
+        profile = self._profiles.get(profile_id or "")
+        return copy.deepcopy(profile["settings"]) if profile else {}
+
+    def name(self, profile_id: str | None) -> str:
+        profile = self._profiles.get(profile_id or "")
+        return profile["name"] if profile else ""
+
+    async def async_create(self, name: str, settings: dict[str, Any] | None = None) -> str:
+        profile_id = uuid.uuid4().hex[:8]
+        self._profiles[profile_id] = {"name": name, "settings": settings or {}}
+        await self._async_save()
+        return profile_id
+
+    async def async_update_settings(self, profile_id: str, changes: dict[str, Any]) -> None:
+        self._profiles[profile_id]["settings"].update(changes)
+        await self._async_save()
+        self._notify(profile_id)
+
+    @callback
+    def async_add_listener(self, listener: ProfileListener) -> Callable[[], None]:
+        self._listeners.append(listener)
+
+        @callback
+        def remove() -> None:
+            self._listeners.remove(listener)
+
+        return remove
+
+    def _notify(self, profile_id: str) -> None:
+        for listener in list(self._listeners):
+            listener(profile_id)
+
+
+async def async_get_profile_store(hass: HomeAssistant) -> ProfileStore:
+    """The shared profile store, loaded once."""
+    if (store := hass.data.get(PROFILE_STORE)) is None:
+        store = ProfileStore(hass)
+        await store.async_load()
+        hass.data[PROFILE_STORE] = store
+    return store

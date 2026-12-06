@@ -1,0 +1,31 @@
+{
+  "entity": {
+    "sensor": {
+      "profile": {
+        "default": "mdi:card-account-details-outline"
+      },
+      "compatibility": {
+        "default": "mdi:check-decagram",
+        "state": {
+          "compatible": "mdi:check-decagram",
+          "firmware_outdated": "mdi:update",
+          "integration_outdated": "mdi:update",
+          "firmware_unknown": "mdi:help-circle-outline"
+        }
+      },
+      "last_settings_sent": {
+        "default": "mdi:send-clock"
+      }
+    },
+    "button": {
+      "resync": {
+        "default": "mdi:sync"
+      }
+    }
+  },
+  "services": {
+    "resync": {
+      "service": "mdi:sync"
+    }
+  }
+}

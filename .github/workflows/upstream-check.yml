@@ -1,0 +1,38 @@
+name: Upstream NSPanel Easy check
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Clone NSPanel Easy
+        run: git clone --filter=blob:none --no-checkout https://github.com/edwardtfn/NSPanel-Easy /tmp/upstream
+      - name: Compare releases
+        id: compare
+        run: |
+          python3 scripts/check_upstream.py /tmp/upstream upstream.json > report.md
+          if [ -s report.md ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "title=NSPanel Easy $(head -1 report.md | awk '{print $4}') released" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Open issue
+        if: steps.compare.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: ${{ steps.compare.outputs.title }}
+        run: |
+          if gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number' | grep -q .; then
+            echo "Issue already open"
+          else
+            gh issue create --title "$TITLE" --body-file report.md --label upstream || \
+              gh issue create --title "$TITLE" --body-file report.md
+          fi

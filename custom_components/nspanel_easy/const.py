@@ -1,0 +1,76 @@
+"""Constants for the NSPanel Easy integration."""
+
+from __future__ import annotations
+
+from typing import Any
+
+DOMAIN = "nspanel_easy"
+
+# Contract with the NSPanel Easy ESPHome firmware, as in blueprint v2026.12.0.
+# The firmware checks the blueprint version we report against its own minimum.
+COMPAT_BLUEPRINT_VERSION = "2026.12.0"
+MIN_ESPHOME_VERSION = (2026, 11, 18)
+API_VERSION = (4, 0)
+
+ESPHOME_EVENT = "esphome.nspanel_easy"
+DEVICE_MODELS = ("NSPanel-Easy",)
+
+# Delays between action calls, as the blueprint defaults (ms).
+DELAY_DEFAULT_MS = 10
+DELAY_BOOT_MS = 50
+
+# Default colours (RGB) of the blueprint.
+COLOR_ON = [200, 204, 200]
+COLOR_OFF = [92, 92, 92]
+
+BOOT_SETTINGS_STEPS = ("display_ack", "setup", "timeout", "reload")
+
+PAGE_HOME = "home"
+BUTTON_PAGES = ("buttonpage01", "buttonpage02", "buttonpage03", "buttonpage04")
+BUTTONS_PER_PAGE = 8
+CHIP_COUNT = 7
+HOME_VALUE_COUNT = 4
+
+# Storage
+STORAGE_KEY_PROFILES = f"{DOMAIN}.profiles"
+STORAGE_VERSION = 1
+
+# Config entry keys
+CONF_DEVICE_ID = "device_id"
+CONF_PROFILE_ID = "profile_id"
+CONF_OVERRIDES = "overrides"
+
+# Settings keys (profile and overrides share them)
+CONF_DATE_FORMAT = "date_format"
+CONF_TIME_FORMAT = "time_format"
+CONF_DATE_COLOR = "date_color"
+CONF_TIME_COLOR = "time_color"
+CONF_COMPACT_UNITS = "compact_unit_display"
+CONF_WEATHER = "weather_entity"
+CONF_OUTDOOR_TEMP = "outdoor_temp_entity"
+CONF_INDOOR_TEMP = "indoor_temp_entity"
+CONF_SHOW_OUTDOOR = "show_outdoor_temp"
+CONF_SHOW_INDOOR = "show_indoor_temp"
+CONF_CHIPS = "chips"
+CONF_HOME_VALUES = "home_values"
+CONF_BUTTON_PAGES = "button_pages"
+CONF_ICON_SIZE = "button_icon_size"
+CONF_TEMPERATURE_UNIT = "temperature_unit"
+
+DEFAULT_SETTINGS: dict[str, Any] = {
+    CONF_DATE_FORMAT: "%A, %d.%m",
+    CONF_TIME_FORMAT: "%H:%M",
+    CONF_DATE_COLOR: [255, 255, 255],
+    CONF_TIME_COLOR: [255, 255, 255],
+    CONF_COMPACT_UNITS: False,
+    CONF_WEATHER: "",
+    CONF_OUTDOOR_TEMP: "",
+    CONF_INDOOR_TEMP: "",
+    CONF_SHOW_OUTDOOR: True,
+    CONF_SHOW_INDOOR: True,
+    CONF_CHIPS: [],
+    CONF_HOME_VALUES: [],
+    CONF_BUTTON_PAGES: [],
+    CONF_ICON_SIZE: 8,
+    CONF_TEMPERATURE_UNIT: "°C",
+}

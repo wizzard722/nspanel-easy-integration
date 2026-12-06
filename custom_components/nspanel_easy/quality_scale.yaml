@@ -1,0 +1,86 @@
+rules:
+  # Bronze
+  action-setup: done
+  appropriate-polling:
+    status: exempt
+    comment: Local push. The panel sends ESPHome events; nothing is polled.
+  brands:
+    status: todo
+    comment: Logo and icon go in the brands repository once the repository is public.
+  common-modules: done
+  config-flow: done
+  config-flow-test-coverage: done
+  dependency-transparency:
+    status: exempt
+    comment: No external requirements; talks to the firmware through the ESPHome integration.
+  docs-actions: done
+  docs-conditions:
+    status: exempt
+    comment: The integration provides no conditions.
+  docs-high-level-description: done
+  docs-installation-instructions: done
+  docs-removal-instructions: done
+  docs-triggers:
+    status: exempt
+    comment: The integration provides no triggers.
+  entity-event-setup: done
+  entity-unique-id: done
+  has-entity-name: done
+  runtime-data: done
+  test-before-configure: done
+  test-before-setup: done
+  unique-config-entry: done
+
+  # Silver
+  action-exceptions: done
+  config-entry-unloading: done
+  docs-configuration-parameters: done
+  docs-installation-parameters: done
+  entity-unavailable: done
+  integration-owner: done
+  log-when-unavailable: done
+  parallel-updates: done
+  reauthentication-flow:
+    status: exempt
+    comment: No credentials; the ESPHome integration owns the connection.
+  test-coverage: done
+
+  # Gold
+  devices:
+    status: done
+    comment: Entities join the panel's existing ESPHome device.
+  diagnostics: done
+  discovery:
+    status: done
+    comment: New ESPHome devices with model NSPanel-Easy start a discovery flow.
+  discovery-update-info:
+    status: exempt
+    comment: The panel is found by its device registry entry, which has no address to update.
+  docs-data-update: done
+  docs-examples: done
+  docs-known-limitations: done
+  docs-supported-devices: done
+  docs-supported-functions: done
+  docs-troubleshooting: done
+  docs-use-cases: done
+  dynamic-devices:
+    status: done
+    comment: Each panel is its own entry; new panels are discovered without a restart.
+  entity-category: done
+  entity-device-class: done
+  entity-disabled-by-default: done
+  entity-translations: done
+  exception-translations: done
+  icon-translations: done
+  reconfiguration-flow: done
+  repair-issues: done
+  stale-devices: done
+
+  # Platinum
+  async-dependency:
+    status: exempt
+    comment: No library dependency.
+  inject-websession:
+    status: exempt
+    comment: No HTTP client.
+  strict-typing: done

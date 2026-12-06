@@ -1,0 +1,256 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "title": "Add an NSPanel",
+        "description": "Pick the ESPHome device of the NSPanel that runs the NSPanel Easy firmware.",
+        "data": {
+          "device_id": "NSPanel device"
+        },
+        "data_description": {
+          "device_id": "The ESPHome device of the panel. Only devices with the model NSPanel-Easy are listed."
+        }
+      },
+      "discovery_confirm": {
+        "title": "NSPanel found",
+        "description": "Set up {name} with NSPanel Easy?"
+      },
+      "profile": {
+        "title": "Profile",
+        "description": "Panels that share a profile share their settings. Pick an existing profile or create a new one.",
+        "data": {
+          "profile_id": "Profile",
+          "profile_name": "Name of the new profile",
+          "date_format": "Date format",
+          "time_format": "Time format"
+        },
+        "data_description": {
+          "profile_id": "The settings this panel uses.",
+          "profile_name": "Only needed when you create a new profile.",
+          "date_format": "strftime format of the date on the home page, e.g. %A, %d.%m.",
+          "time_format": "strftime format of the clock, e.g. %H:%M."
+        }
+      },
+      "reconfigure": {
+        "title": "Change profile",
+        "data": {
+          "profile_id": "Profile",
+          "profile_name": "Name of the new profile"
+        },
+        "data_description": {
+          "profile_id": "The settings this panel uses.",
+          "profile_name": "Only needed when you create a new profile."
+        }
+      }
+    },
+    "error": {
+      "not_nspanel": "This device is not an NSPanel with the NSPanel Easy firmware.",
+      "firmware_unknown": "The firmware version of this panel is unknown. Is it online?",
+      "firmware_outdated": "The firmware of this panel is too old. Update it in ESPHome first.",
+      "profile_name_required": "Enter a name for the new profile."
+    },
+    "abort": {
+      "already_configured": "This panel is already set up.",
+      "reconfigure_successful": "The panel now uses the chosen profile."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Panel settings",
+        "menu_options": {
+          "datetime": "Date, time and units",
+          "home": "Home page",
+          "chips": "Chips",
+          "buttons_1": "Button page 1",
+          "buttons_2": "Button page 2",
+          "buttons_3": "Button page 3",
+          "buttons_4": "Button page 4"
+        }
+      },
+      "datetime": {
+        "title": "Date, time and units",
+        "data": {
+          "date_format": "Date format",
+          "time_format": "Time format",
+          "compact_unit_display": "Compact units",
+          "scope": "Apply to"
+        },
+        "data_description": {
+          "date_format": "strftime format of the date.",
+          "time_format": "strftime format of the clock.",
+          "compact_unit_display": "Show values without a space before the unit, e.g. 21°C.",
+          "scope": "The whole profile, or only this panel."
+        }
+      },
+      "home": {
+        "title": "Home page",
+        "data": {
+          "weather_entity": "Weather",
+          "outdoor_temp_entity": "Outdoor temperature",
+          "indoor_temp_entity": "Indoor temperature",
+          "show_outdoor_temp": "Show outdoor temperature",
+          "show_indoor_temp": "Show indoor temperature",
+          "home_values": "Values (max. 4)",
+          "scope": "Apply to"
+        },
+        "data_description": {
+          "weather_entity": "Empty: the first weather entity.",
+          "outdoor_temp_entity": "Empty: the temperature of the weather entity.",
+          "indoor_temp_entity": "A sensor or a climate entity.",
+          "show_outdoor_temp": "Show the outdoor temperature on the home page.",
+          "show_indoor_temp": "Show the indoor temperature on the home page.",
+          "home_values": "Up to 4 entities shown with their unit.",
+          "scope": "The whole profile, or only this panel."
+        }
+      },
+      "chips": {
+        "title": "Chips",
+        "data": {
+          "chips": "Chips (max. 7)",
+          "scope": "Apply to"
+        },
+        "data_description": {
+          "chips": "Small status icons at the top of the screen.",
+          "scope": "The whole profile, or only this panel."
+        }
+      },
+      "buttons_1": {
+        "title": "Button page 1",
+        "data": {
+          "label": "Page title",
+          "buttons": "Buttons (max. 8)",
+          "scope": "Apply to"
+        },
+        "data_description": {
+          "label": "Title at the top of the page.",
+          "buttons": "A short press toggles the entity.",
+          "scope": "The whole profile, or only this panel."
+        }
+      },
+      "buttons_2": {
+        "title": "Button page 2",
+        "data": {
+          "label": "Page title",
+          "buttons": "Buttons (max. 8)",
+          "scope": "Apply to"
+        },
+        "data_description": {
+          "label": "Title at the top of the page.",
+          "buttons": "A short press toggles the entity.",
+          "scope": "The whole profile, or only this panel."
+        }
+      },
+      "buttons_3": {
+        "title": "Button page 3",
+        "data": {
+          "label": "Page title",
+          "buttons": "Buttons (max. 8)",
+          "scope": "Apply to"
+        },
+        "data_description": {
+          "label": "Title at the top of the page.",
+          "buttons": "A short press toggles the entity.",
+          "scope": "The whole profile, or only this panel."
+        }
+      },
+      "buttons_4": {
+        "title": "Button page 4",
+        "data": {
+          "label": "Page title",
+          "buttons": "Buttons (max. 8)",
+          "scope": "Apply to"
+        },
+        "data_description": {
+          "label": "Title at the top of the page.",
+          "buttons": "A short press toggles the entity.",
+          "scope": "The whole profile, or only this panel."
+        }
+      }
+    },
+    "error": {
+      "too_many_values": "Choose at most 4 values.",
+      "too_many_chips": "Choose at most 7 chips.",
+      "too_many_buttons": "Choose at most 8 buttons."
+    }
+  },
+  "selector": {
+    "scope": {
+      "options": {
+        "profile": "The profile (all panels that use it)",
+        "panel": "Only this panel"
+      }
+    },
+    "profile_choice": {
+      "options": {
+        "__new__": "New profile"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "profile": {
+        "name": "Profile"
+      },
+      "compatibility": {
+        "name": "Compatibility",
+        "state": {
+          "unknown": "Unknown",
+          "compatible": "Compatible",
+          "firmware_unknown": "Firmware version unknown",
+          "firmware_outdated": "Firmware outdated",
+          "integration_outdated": "Integration outdated"
+        }
+      },
+      "last_settings_sent": {
+        "name": "Settings last sent"
+      }
+    },
+    "button": {
+      "resync": {
+        "name": "Resend settings"
+      }
+    }
+  },
+  "exceptions": {
+    "device_not_found": {
+      "message": "The ESPHome device of this panel was not found."
+    },
+    "panel_not_connected": {
+      "message": "Panel {panel} is not connected."
+    },
+    "entry_not_found": {
+      "message": "No NSPanel Easy entry with id {entry_id}."
+    },
+    "entry_not_loaded": {
+      "message": "The NSPanel Easy entry {entry_id} is not loaded."
+    }
+  },
+  "issues": {
+    "firmware_outdated": {
+      "title": "NSPanel firmware outdated: {panel}",
+      "description": "The firmware of {panel} is older than this integration needs. Open the ESPHome dashboard, install the newest NSPanel Easy firmware on the panel and wait a minute after it restarts."
+    },
+    "firmware_unknown": {
+      "title": "NSPanel firmware version unknown: {panel}",
+      "description": "The firmware version of {panel} could not be read. Check that the panel is online in ESPHome."
+    },
+    "integration_outdated": {
+      "title": "NSPanel Easy integration outdated for {panel}",
+      "description": "The firmware of {panel} uses a newer API than this integration. Update the NSPanel Easy integration."
+    }
+  },
+  "services": {
+    "resync": {
+      "name": "Resend settings",
+      "description": "Asks a panel to request all its settings again.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Panel",
+          "description": "The NSPanel Easy entry of the panel."
+        }
+      }
+    }
+  }
+}

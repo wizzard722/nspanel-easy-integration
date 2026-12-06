@@ -1,0 +1,357 @@
+"""Runtime of one NSPanel: answers the panel's events, as the blueprint did.
+
+The panel pushes events; nothing is polled.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections.abc import Callable, Mapping
+from datetime import UTC, datetime
+from typing import Any
+
+from homeassistant.const import STATE_UNAVAILABLE
+from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.event import async_track_state_change_event
+
+from . import settings as s
+from .const import (
+    BOOT_SETTINGS_STEPS,
+    COMPAT_BLUEPRINT_VERSION,
+    CONF_COMPACT_UNITS,
+    CONF_DATE_COLOR,
+    CONF_DATE_FORMAT,
+    CONF_DEVICE_ID,
+    CONF_OVERRIDES,
+    CONF_PROFILE_ID,
+    CONF_TIME_COLOR,
+    CONF_TIME_FORMAT,
+    DELAY_BOOT_MS,
+    DELAY_DEFAULT_MS,
+    DEVICE_MODELS,
+    DOMAIN,
+    ESPHOME_EVENT,
+)
+from .icons import icon_names_block
+from .models import NSPanelConfigEntry
+from .profiles import ProfileStore
+from .versions import check, parse_api_version, parse_firmware_version
+
+_LOGGER = logging.getLogger(__name__)
+
+
+class NSPanelCoordinator:
+    """One panel, bound to its ESPHome device."""
+
+    def __init__(self, hass: HomeAssistant, entry: NSPanelConfigEntry, profiles: ProfileStore) -> None:
+        self.hass = hass
+        self.entry = entry
+        self.profiles = profiles
+        self.device_id: str = entry.data[CONF_DEVICE_ID]
+        self._prefix: str | None = None
+        self._lock = asyncio.Lock()
+        self._unsubs: list[Callable[[], None]] = []
+        self._listeners: list[Callable[[], None]] = []
+        self.compatibility: str = "unknown"
+        self._available = False
+        self.last_settings_sent: datetime | None = None
+
+    # ----- configuration -------------------------------------------------
+
+    @property
+    def profile_id(self) -> str | None:
+        return self.entry.data.get(CONF_PROFILE_ID)
+
+    @property
+    def settings(self) -> dict[str, Any]:
+        return s.merge_settings(
+            self.profiles.get_settings(self.profile_id),
+            self.entry.options.get(CONF_OVERRIDES, {}),
+        )
+
+    # ----- lifecycle -----------------------------------------------------
+
+    async def async_start(self) -> None:
+        self._unsubs.append(self.hass.bus.async_listen(ESPHOME_EVENT, self._handle_event, self._event_filter))
+        self._unsubs.append(self.profiles.async_add_listener(self._profile_changed))
+        panel_entities = [
+            entry.entity_id
+            for entry in er.async_entries_for_device(er.async_get(self.hass), self.device_id)
+            if entry.platform == "esphome"
+        ]
+        if panel_entities:
+            self._unsubs.append(async_track_state_change_event(self.hass, panel_entities, self._panel_state_changed))
+        self._available = self._panel_online()
+        await self.async_mark_settings_stale()
+
+    # ----- availability --------------------------------------------------
+
+    @property
+    def available(self) -> bool:
+        return self._available
+
+    def _panel_online(self) -> bool:
+        for entry in er.async_entries_for_device(er.async_get(self.hass), self.device_id):
+            if entry.platform != "esphome":
+                continue
+            state = self.hass.states.get(entry.entity_id)
+            if state is not None and state.state != STATE_UNAVAILABLE:
+                return True
+        return False
+
+    @callback
+    def _panel_state_changed(self, _event: Event[EventStateChangedData]) -> None:
+        online = self._panel_online()
+        if online == self._available:
+            return
+        self._available = online
+        if online:
+            _LOGGER.info("NSPanel %s is back online", self.name)
+        else:
+            _LOGGER.info("NSPanel %s is offline", self.name)
+        self._notify()
+
+    # ----- listeners for entities ----------------------------------------
+
+    @callback
+    def async_add_listener(self, listener: Callable[[], None]) -> Callable[[], None]:
+        self._listeners.append(listener)
+
+        @callback
+        def remove() -> None:
+            self._listeners.remove(listener)
+
+        return remove
+
+    @callback
+    def _notify(self) -> None:
+        for listener in list(self._listeners):
+            listener()
+
+    @property
+    def name(self) -> str:
+        device = self._device()
+        return (device.name_by_user or device.name or self.device_id) if device else self.device_id
+
+    async def async_resync(self) -> None:
+        """Ask the panel to request its settings again."""
+        if self._resolve_prefix(None) is None:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="panel_not_connected",
+                translation_placeholders={"panel": self.name},
+            )
+        await self.async_mark_settings_stale()
+
+    async def async_stop(self) -> None:
+        for unsub in self._unsubs:
+            unsub()
+        self._unsubs.clear()
+
+    @callback
+    def _event_filter(self, event_data: Mapping[str, Any]) -> bool:
+        return event_data.get("device_id") == self.device_id
+
+    @callback
+    def _profile_changed(self, profile_id: str) -> None:
+        if profile_id == self.profile_id:
+            self.entry.async_create_background_task(
+                self.hass, self.async_mark_settings_stale(), "nspanel_easy_settings_stale"
+            )
+
+    async def async_mark_settings_stale(self) -> None:
+        """Tell the panel its settings changed; it then requests them itself."""
+        if self._resolve_prefix(None) is None:
+            return
+        await self._call("component_val", {"page": "mem", "id": "settings_stale", "val": 1})
+
+    # ----- helpers -------------------------------------------------------
+
+    def _device(self) -> dr.DeviceEntry | None:
+        return dr.async_get(self.hass).async_get(self.device_id)
+
+    def _resolve_prefix(self, event_data: Mapping[str, Any] | None) -> str | None:
+        name = (event_data or {}).get("device_name")
+        if isinstance(name, str) and name:
+            self._prefix = name
+            return name
+        if self._prefix:
+            return self._prefix
+        for entry in er.async_entries_for_device(er.async_get(self.hass), self.device_id):
+            if entry.domain == "sensor" and entry.entity_id.endswith("_device_name"):
+                state = self.hass.states.get(entry.entity_id)
+                if state and state.state not in ("unknown", "unavailable", ""):
+                    self._prefix = state.state
+                    return state.state
+        return None
+
+    def _get_attr(self, entity_id: str, attribute: str) -> Any:
+        state = self.hass.states.get(entity_id)
+        return state.attributes.get(attribute) if state else None
+
+    def _friendly_name(self, entity_id: str) -> str:
+        state = self.hass.states.get(entity_id)
+        return state.name if state else ""
+
+    def _panel_device_ids(self) -> list[str]:
+        return [device.id for device in dr.async_get(self.hass).devices.values() if device.model in DEVICE_MODELS]
+
+    async def _call(self, action: str, data: dict[str, Any], delay_ms: int | None = None) -> None:
+        prefix = self._prefix
+        if not prefix:
+            return
+        try:
+            await self.hass.services.async_call("esphome", f"{prefix}_{action}", data, blocking=True)
+        except HomeAssistantError as err:
+            _LOGGER.warning("NSPanel %s: action %s failed: %s", prefix, action, err)
+        if delay_ms is None:
+            delay_ms = DELAY_DEFAULT_MS
+        if delay_ms:
+            await asyncio.sleep(delay_ms / 1000)
+
+    # ----- events --------------------------------------------------------
+
+    async def _handle_event(self, event: Event[dict[str, Any]]) -> None:
+        data = event.data
+        if self._resolve_prefix(data) is None:
+            return
+        if not self._compatible(data):
+            return
+        event_type = data.get("type")
+        if event_type == "boot":
+            step = data.get("step")
+            if step == "start":
+                await self._send_blueprint_version()
+            elif step in BOOT_SETTINGS_STEPS:
+                async with self._lock:
+                    await self._send_settings()
+        elif event_type == "icon_names_request":
+            await self._send_icon_names(data)
+        elif event_type == "button_click":
+            await self._handle_button_click(data)
+
+    def _compatible(self, data: Mapping[str, Any]) -> bool:
+        device = self._device()
+        result = check(
+            parse_firmware_version(device.sw_version if device else None),
+            parse_api_version(data.get("api_version")),
+        )
+        issue_id = f"version_{self.device_id}"
+        new_state = "compatible" if result.ok else str(result.reason)
+        if new_state != self.compatibility:
+            self.compatibility = new_state
+            self._notify()
+        if result.ok:
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+            return True
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=False,
+            severity=ir.IssueSeverity.ERROR,
+            translation_key=result.reason or "firmware_unknown",
+            translation_placeholders={"panel": self.name},
+        )
+        return False
+
+    async def _send_blueprint_version(self) -> None:
+        await self._call(
+            "component_text_list",
+            {"page": "mem", "id": "ver_blueprint", "txt_list": [COMPAT_BLUEPRINT_VERSION]},
+            DELAY_BOOT_MS,
+        )
+
+    async def _send_settings(self) -> None:
+        """Everything the blueprint's "Boot init" sends, for the supported pages."""
+        cfg = self.settings
+        await self._send_blueprint_version()
+
+        # Sun position, for the day and night weather pictures
+        await self._call(
+            "component_text_list",
+            {
+                "page": "mem",
+                "id": "sun_coordinates",
+                "txt_list": [str(self.hass.config.latitude), str(self.hass.config.longitude)],
+            },
+        )
+
+        # API subscriptions
+        weather = s.resolve_weather(cfg, sorted(self.hass.states.async_entity_ids("weather")))
+        bindings = s.build_bindings(cfg, weather, self._get_attr)
+        push_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%f")
+        for binding in bindings:
+            await self._call("api_subscribe", s.subscribe_payload(binding, push_id, self._get_attr))
+        await self._call("api_subscribe_end", {"push_id": push_id, "count": len(bindings)})
+
+        for payload in s.buttons_setup_payloads(cfg, self._friendly_name):
+            await self._call("buttons_setup", payload)
+
+        # Date and time
+        await self._call(
+            "component_color", {"page": "mem", "id": "date_color", "color": cfg[CONF_DATE_COLOR]}, DELAY_BOOT_MS
+        )
+        await self._call(
+            "component_color", {"page": "mem", "id": "time_color", "color": cfg[CONF_TIME_COLOR]}, DELAY_BOOT_MS
+        )
+        await self._call(
+            "component_text_list",
+            {"page": "mem", "id": "date_format", "txt_list": [cfg[CONF_DATE_FORMAT]]},
+            DELAY_BOOT_MS,
+        )
+        await self._call(
+            "component_text_list",
+            {"page": "mem", "id": "time_format", "txt_list": [cfg[CONF_TIME_FORMAT]]},
+            DELAY_BOOT_MS,
+        )
+        await self._call(
+            "component_text_list",
+            {"page": "mem", "id": "units_separator", "txt_list": ["none" if cfg[CONF_COMPACT_UNITS] else "space"]},
+            DELAY_BOOT_MS,
+        )
+
+        # End of settings: the panel count and this panel's position
+        await self._call(
+            "component_val",
+            {
+                "page": "mem",
+                "id": "settings_end",
+                "val": s.settings_end_value(self.device_id, self._panel_device_ids()),
+            },
+        )
+        self.last_settings_sent = datetime.now(UTC)
+        self._notify()
+
+    async def _send_icon_names(self, data: Mapping[str, Any]) -> None:
+        try:
+            start, count = int(data.get("start", 0)), int(data.get("count", 0))
+        except (TypeError, ValueError):
+            return
+        block = icon_names_block(start, count)
+        if block is None:
+            return
+        total, names = block
+        await self._call("api_subscribe_icon_names", {"start": start, "total": total, "names": names}, 0)
+
+    async def _handle_button_click(self, data: Mapping[str, Any]) -> None:
+        if data.get("command") != "short_click":
+            return  # Long clicks open the details pages: a later phase.
+        button = s.find_button(self.settings, str(data.get("page", "")), str(data.get("component", "")))
+        if button is None:
+            return
+        entity_id = button["entity"]
+        state = self.hass.states.get(entity_id)
+        if state is None or state.state == "unavailable":
+            return
+        action = s.short_click_action(entity_id, state.state, int(state.attributes.get("supported_features", 0) or 0))
+        domain, service = action.split(".")
+        try:
+            await self.hass.services.async_call(domain, service, {"entity_id": entity_id}, blocking=True)
+        except HomeAssistantError as err:
+            _LOGGER.warning("NSPanel %s: %s on %s failed: %s", self._prefix, action, entity_id, err)
