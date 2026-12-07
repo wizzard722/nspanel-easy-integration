@@ -175,7 +175,9 @@ def _profile_schema(
     default = default or next(iter(profiles), NEW_PROFILE)
     schema: dict[Any, Any] = {
         vol.Required(CONF_PROFILE_ID, default=default): selector.SelectSelector(
-            selector.SelectSelectorConfig(options=options, translation_key="profile_choice")
+            selector.SelectSelectorConfig(
+                options=options, translation_key="profile_choice", mode=selector.SelectSelectorMode.LIST
+            )
         ),
         vol.Optional(CONF_PROFILE_NAME): selector.TextSelector(),
     }

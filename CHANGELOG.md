@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.22.3 – 2026-12-07
+
+**Changed**
+- The profile choice when adding or reconfiguring a panel is always a list of radio buttons, also with six
+  or more profiles (Home Assistant switches to a dropdown by default).
+
 ## v0.22.2 – 2026-12-07
 
 **Changed**

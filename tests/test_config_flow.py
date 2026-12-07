@@ -88,6 +88,7 @@ async def test_discovery_flow(hass: HomeAssistant, panel_device: dr.DeviceEntry,
     assert result["step_id"] == "profile"
     choice = next(k for k in result["data_schema"].schema if k == "profile_id")
     assert choice.default() == NEW_PROFILE
+    assert result["data_schema"].schema[choice].config["mode"] == "list"
     field = next(k for k in result["data_schema"].schema if k == "profile_name")
     assert field.description == {"suggested_value": "NSPanel Test"}
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"profile_id": "p1"})
