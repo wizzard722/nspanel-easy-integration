@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.21.0 – 2026-12-07
+
+**New**
+- **Build and install the firmware with a progress bar** (ESPHome tab, admins, ESPHome Device Builder): the
+  integration starts the install in the Device Builder and follows it: waiting in the queue, compiling with a
+  percentage, installing on the panel, done. The last lines of output and a stop button are shown. Select
+  several panels in the overview and use **Build and install (n)**; each row shows its own bar. An offline
+  panel is built and installed by the Device Builder when it is back.
+
+
 ## v0.20.0 – 2026-12-07
 
 **New**

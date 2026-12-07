@@ -353,9 +353,14 @@ async def async_last_backup(hass: HomeAssistant, configuration: str) -> str | No
     return str(copies[-1]["time"]) if copies else None
 
 
-async def _find(hass: HomeAssistant, device_id: str, prefix: str | None) -> tuple[DashboardApi, str]:
+async def async_find(
+    hass: HomeAssistant, device_id: str, prefix: str | None, *, configuration: str | None = None
+) -> tuple[DashboardApi, str]:
+    """The dashboard and the panel's configuration file (looked up unless given)."""
     if (api := dashboard_api(hass)) is None:
         raise AddonError("no_dashboard")
+    if configuration:
+        return api, configuration
     device = find_device(await api.get_devices(), node_names(hass, device_id, prefix))
     if device is None:
         raise AddonError("not_found")
@@ -375,7 +380,7 @@ async def async_update_addons(
     the file still holds what was read (the Device Builder checks that).
     """
     validate_addons(wanted, subs)
-    api, configuration = await _find(hass, device_id, prefix)
+    api, configuration = await async_find(hass, device_id, prefix)
     old = await async_command(api, "devices/get_config", {"configuration": configuration})
     if not isinstance(old, str):
         raise AddonError("unreadable")
@@ -392,7 +397,7 @@ async def async_update_addons(
 
 async def async_restore(hass: HomeAssistant, device_id: str, prefix: str | None) -> None:
     """Put the last kept copy of the panel's YAML back."""
-    api, configuration = await _find(hass, device_id, prefix)
+    api, configuration = await async_find(hass, device_id, prefix)
     store, data = await _backups(hass)
     copies = data.get(configuration) or []
     if not copies:

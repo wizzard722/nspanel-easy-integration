@@ -30,6 +30,7 @@ from .const import (
     SIGNAL_PANELS_UPDATED,
 )
 from .coordinator import NSPanelCoordinator
+from .firmware import get_manager
 from .models import NSPanelConfigEntry
 from .page import CONF_ADMIN_ONLY, PAGE_SETTINGS
 from .preview import PAGES, async_get_preview_data, panel_entities, render
@@ -71,6 +72,9 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     async_register_command(hass, ws_panel_esphome)
     async_register_command(hass, ws_panel_esphome_addons)
     async_register_command(hass, ws_panel_esphome_restore)
+    async_register_command(hass, ws_builds)
+    async_register_command(hass, ws_build_start)
+    async_register_command(hass, ws_build_cancel)
 
 
 def _panel(hass: HomeAssistant, entry: NSPanelConfigEntry) -> dict[str, Any]:
@@ -543,6 +547,52 @@ async def ws_panel_esphome_restore(hass: HomeAssistant, connection: ActiveConnec
     await _esphome_change(
         hass, connection, msg, entry, esp.async_restore(hass, entry.data[CONF_DEVICE_ID], _prefix(entry))
     )
+
+
+@websocket_command({vol.Required("type"): f"{DOMAIN}/builds"})
+@callback
+def ws_builds(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """The last firmware build of every panel (progress, phase, the last lines of output)."""
+    if not _may_read(hass, connection, msg):
+        return
+    builds = get_manager(hass).builds
+    connection.send_result(msg["id"], {entry_id: build.as_dict() for entry_id, build in builds.items()})
+
+
+@websocket_command({vol.Required("type"): f"{DOMAIN}/panel/build/start", vol.Required("entry_ids"): [str]})
+@require_admin
+@async_response
+async def ws_build_start(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Build and install the firmware of the chosen panels (the Device Builder queues them); result per panel."""
+    manager = get_manager(hass)
+    results: dict[str, str] = {}
+    for entry_id in msg["entry_ids"]:
+        entry: NSPanelConfigEntry | None = hass.config_entries.async_get_entry(entry_id)
+        if entry is None or entry.domain != DOMAIN:
+            results[entry_id] = "not_found"
+            continue
+        try:
+            await manager.async_start(entry_id, entry.data[CONF_DEVICE_ID], _prefix(entry))
+        except esp.AddonError as err:
+            results[entry_id] = str(err)
+        except Exception:  # the dashboard is another process; any other failure means unreachable
+            results[entry_id] = "unreachable"
+        else:
+            results[entry_id] = "started"
+    connection.send_result(msg["id"], {"results": results})
+
+
+@websocket_command({vol.Required("type"): f"{DOMAIN}/panel/build/cancel", vol.Required("entry_id"): str})
+@require_admin
+@async_response
+async def ws_build_cancel(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Stop a running build or install."""
+    try:
+        await get_manager(hass).async_cancel(msg["entry_id"])
+    except esp.AddonError as err:
+        connection.send_error(msg["id"], "invalid", str(err))
+        return
+    connection.send_result(msg["id"], {})
 
 
 @websocket_command({vol.Required("type"): f"{DOMAIN}/panel/diagnostics", vol.Required("entry_id"): str})

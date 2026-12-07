@@ -27,7 +27,13 @@ ninja/PlatformIO/esptool output). It still serves the legacy endpoints Home Assi
   framework (from `/json-config`) are sent to the browser. Passwords, keys and Wi-Fi names never leave Home
   Assistant.
 - Reading is admins-only (`nspanel_easy/panel/esphome`).
-- Switching add-ons (v0.19) and building and installing with progress (v0.20) build on the same connection.
+- Switching add-ons (v0.19) writes through `devices/update_config` with `expected` (the text that was read), so
+  a change made elsewhere in the meantime is never overwritten; the last five versions are kept in Home
+  Assistant's storage.
+- Building and installing (v0.21) uses `firmware/install` (a compile job and an upload job that waits for it)
+  and follows both on one websocket connection with `firmware/follow_jobs`; the Device Builder's own progress
+  percentage per job is shown, compiling counting for 90% of the bar. The state lives in memory per panel, so
+  the page can be closed and opened again.
 
 ## Consequences
 

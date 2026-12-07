@@ -181,6 +181,11 @@ Open a panel by its name or the cog.
   lines of the YAML change; the integration keeps the last five versions and can put the previous one back,
   and the Device Builder refuses the write if the file changed in the meantime. Build and install the
   firmware afterwards.
+  **Build and install** builds the firmware in the Device Builder and installs it over Wi-Fi, with a progress
+  bar (waiting in the queue, compiling with a percentage, installing on the panel), the last lines of output
+  and a stop button. Select several panels in the overview and use **Build and install (n)** to update them
+  all; the Device Builder builds them one after the other and each row shows its own bar. An offline panel
+  is built now and installed by the Device Builder when it comes back.
 - **Diagnostics** tab: model, firmware, the minimum firmware and API version the integration needs, the API
   version the panel reports, its ESPHome name, last message, last settings sent, the error count and the last
   30 happenings (messages from the panel, settings sent, button presses, failed actions, online/offline,
@@ -236,6 +241,9 @@ profile uses the profile's settings; a panel's preview includes its own settings
 | `nspanel_easy/panel/esphome` | The ESPHome configuration of an `entry_id` (file, versions, add-ons, substitutions) | admins |
 | `nspanel_easy/panel/esphome/addons` | Switch `addons` and set climate relay `substitutions` in the panel's YAML (keeps a copy) | admins |
 | `nspanel_easy/panel/esphome/restore` | Put the last kept copy of the panel's YAML back | admins |
+| `nspanel_easy/builds` | The last firmware build of every panel (phase, progress, last output lines) | everyone (admins only when limited) |
+| `nspanel_easy/panel/build/start` | Build and install the firmware of `entry_ids`; result per panel | admins |
+| `nspanel_easy/panel/build/cancel` | Stop the build of an `entry_id` | admins |
 | `nspanel_easy/preview/render` | The screen of a `page` for an `entry_id` or `profile_id`, optionally with unsaved `settings` | everyone (admins only when limited) |
 
 Settings are validated by the integration (entity ids, at most 4 values, 7 chips, 4 button pages of 8 buttons).

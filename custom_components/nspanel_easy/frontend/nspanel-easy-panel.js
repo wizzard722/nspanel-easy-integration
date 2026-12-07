@@ -8,7 +8,7 @@
  * and the profile, panel, preview and diagnostics commands listed in the README.
  */
 
-const VERSION = "0.20.0";
+const VERSION = "0.21.0";
 const ESP_CLIMATE = ["climate_heat", "climate_cool", "climate_dual", "climate_pid_single", "climate_pid_dual"];
 const ESP_RELAYS = ["heater_relay", "cooler_relay", "backup_heater_relay", "backup_cooler_relay"];
 const PV_PAGES = ["home", "buttonpage01", "buttonpage02", "buttonpage03", "buttonpage04", "entitypage01", "entitypage02", "entitypage03", "entitypage04"];
@@ -58,6 +58,27 @@ const TEXTS = {
     live_browsing: "You are looking at {page}; the panel itself shows {page_panel}. Drawn from its settings and the current states.",
     live_controls: "Tap a button to switch it, as on the panel; hold for its details. Swipe for the other pages. Tap a chip or value for its entity.",
     live_follow: "Follow the panel",
+    build: "Build and install",
+    build_n: "Build and install ({n})",
+    build_title: "Firmware",
+    build_hint: "Builds the firmware in the ESPHome Device Builder and installs it on the panel over Wi-Fi, with progress. The panel restarts afterwards.",
+    build_log: "Last lines of output",
+    build_cancel: "Stop",
+    build_started: "Building started for {n} panel(s).",
+    build_some_failed: "Started {ok} of {n}: {error}",
+    build_starting: "Starting",
+    build_queued: "Waiting in the Device Builder queue",
+    build_compiling: "Compiling",
+    build_compiled: "Compiled",
+    build_uploading: "Installing on the panel",
+    build_done: "Installed",
+    build_deferred: "Built; installs when the panel is online",
+    build_failed: "Failed",
+    build_cancelled: "Stopped",
+    build_err_already_running: "already building",
+    build_err_no_dashboard: "no ESPHome dashboard",
+    build_err_not_found: "no configuration in ESPHome",
+    build_err_unreachable: "ESPHome does not answer",
     live_tap_done: "{entity} switched.",
     live_tap_actions: "Actions run.",
     live_tap_failed: "Did not work: {error}",
@@ -132,6 +153,27 @@ const TEXTS = {
     live_browsing: "Je bekijkt {page}; het paneel zelf toont {page_panel}. Getekend uit de instellingen en de huidige standen.",
     live_controls: "Tik op een knop om hem te schakelen, net als op het paneel; houd vast voor de details. Swipe voor de andere pagina's. Tik op een chip of waarde voor de entiteit.",
     live_follow: "Paneel volgen",
+    build: "Bouwen en installeren",
+    build_n: "Bouwen en installeren ({n})",
+    build_title: "Firmware",
+    build_hint: "Bouwt de firmware in de ESPHome Device Builder en installeert die via wifi op het paneel, met voortgang. Het paneel herstart daarna.",
+    build_log: "Laatste regels van de uitvoer",
+    build_cancel: "Stoppen",
+    build_started: "Bouwen gestart voor {n} paneel/panelen.",
+    build_some_failed: "{ok} van {n} gestart: {error}",
+    build_starting: "Starten",
+    build_queued: "In de wachtrij van de Device Builder",
+    build_compiling: "Compileren",
+    build_compiled: "Gecompileerd",
+    build_uploading: "Installeren op het paneel",
+    build_done: "Ge\u00efnstalleerd",
+    build_deferred: "Gebouwd; wordt ge\u00efnstalleerd zodra het paneel online is",
+    build_failed: "Mislukt",
+    build_cancelled: "Gestopt",
+    build_err_already_running: "wordt al gebouwd",
+    build_err_no_dashboard: "geen ESPHome-dashboard",
+    build_err_not_found: "geen configuratie in ESPHome",
+    build_err_unreachable: "ESPHome antwoordt niet",
     live_tap_done: "{entity} geschakeld.",
     live_tap_actions: "Acties uitgevoerd.",
     live_tap_failed: "Lukte niet: {error}",
@@ -250,6 +292,7 @@ class NSPanelEasyPanel extends HTMLElement {
     this._applying = false;
     this._profiles = null;
     this._import = null;
+    this._builds = {};
   }
 
   set hass(hass) {
@@ -262,6 +305,7 @@ class NSPanelEasyPanel extends HTMLElement {
     if (first) {
       this._build();
       this._subscribe();
+      this._loadBuilds();
     }
   }
 
@@ -331,6 +375,59 @@ class NSPanelEasyPanel extends HTMLElement {
       },
       { type: "nspanel_easy/subscribe" },
     );
+  }
+
+  // ----- firmware builds ------------------------------------------------
+
+  async _loadBuilds() {
+    clearTimeout(this._buildTimer);
+    try {
+      this._builds = (await this._hass.connection.sendMessagePromise({ type: "nspanel_easy/builds" })) || {};
+    } catch (_err) {
+      this._builds = this._builds || {};
+    }
+    if (!this._view) this._renderBody();
+    this._editor?.buildsChanged?.();
+    if (Object.values(this._builds).some((b) => b.active)) this._buildTimer = setTimeout(() => this._loadBuilds(), 1500);
+  }
+
+  async _startBuild(entryIds) {
+    if (!entryIds.length) return;
+    try {
+      const { results } = await this._hass.connection.sendMessagePromise({ type: "nspanel_easy/panel/build/start", entry_ids: entryIds });
+      const started = Object.values(results).filter((r) => r === "started").length;
+      const failed = Object.entries(results).filter(([, r]) => r !== "started");
+      this._toast(
+        failed.length
+          ? this._t("build_some_failed", { ok: started, n: entryIds.length, error: this._t(`build_err_${failed[0][1]}`) })
+          : this._t("build_started", { n: started }),
+      );
+    } catch (err) {
+      this._toast(this._t("save_failed", { error: err?.message || err?.code || err }));
+    }
+    this._loadBuilds();
+  }
+
+  async _cancelBuild(entryId) {
+    try {
+      await this._hass.connection.sendMessagePromise({ type: "nspanel_easy/panel/build/cancel", entry_id: entryId });
+    } catch (err) {
+      this._toast(this._t("save_failed", { error: err?.message || err?.code || err }));
+    }
+    this._loadBuilds();
+  }
+
+  /** Progress of a build: phase, percentage and a bar (moving while the tools give no percentage yet). */
+  _buildBar(b, small = false) {
+    if (!b) return "";
+    const pct = b.progress;
+    const label = `${this._t(`build_${b.phase}`)}${b.active && pct != null ? ` \u00b7 ${pct}%` : ""}`;
+    const tone = b.phase === "done" ? "ok" : b.phase === "failed" || b.phase === "cancelled" ? "bad" : b.phase === "deferred" ? "warn" : "";
+    const width = b.active ? (pct == null ? 100 : pct) : b.phase === "done" ? 100 : pct || 0;
+    return `<div class="build ${small ? "small" : ""} ${tone}">
+        <div class="build-label">${esc(label)}${b.error && !b.active ? ` <span class="build-err">${esc(b.error)}</span>` : ""}</div>
+        <div class="bar ${b.active && pct == null ? "indet" : ""}"><span style="width:${width}%"></span></div>
+      </div>`;
   }
 
   async _resync(entryIds) {
@@ -709,6 +806,9 @@ class NSPanelEasyPanel extends HTMLElement {
           <button class="primary ghost" data-act="apply-open" ${selected.length && !this._busy ? "" : "disabled"}>
             <ha-icon icon="mdi:file-replace-outline"></ha-icon>${esc(selected.length ? this._t("apply_profile_n", { n: selected.length }) : this._t("apply_profile"))}
           </button>
+          <button class="primary ghost" data-act="build-selected" ${selected.length && !this._busy ? "" : "disabled"} title="${esc(this._t("build_hint"))}">
+            <ha-icon icon="mdi:chip"></ha-icon>${esc(selected.length ? this._t("build_n", { n: selected.length }) : this._t("build"))}
+          </button>
           <button class="primary" data-act="resync-selected" ${selected.length && !this._busy ? "" : "disabled"}>
             <ha-icon icon="mdi:sync"></ha-icon>${esc(selected.length ? this._t("resync_n", { n: selected.length }) : this._t("resync"))}
           </button>
@@ -940,6 +1040,12 @@ class NSPanelEasyPanel extends HTMLElement {
       </div>`;
   }
 
+  /** A build that is running or ended less than ten minutes ago. */
+  _recentBuild(entryId) {
+    const b = this._builds?.[entryId];
+    return Boolean(b && (b.active || (b.finished && Date.now() - new Date(b.finished).getTime() < 600000)));
+  }
+
   _renderPanel(p, admin) {
     const state = !p.loaded ? "not_loaded" : p.available ? "online_state" : "offline_state";
     const dot = !p.loaded ? "off" : p.available ? "ok" : "warn";
@@ -964,6 +1070,7 @@ class NSPanelEasyPanel extends HTMLElement {
             ${result ? `<span class="chip ${result === "ok" ? "ok" : "warn"}">${esc(this._t(`result_${result}`))}</span>` : ""}
           </div>
           <div class="row-meta">${esc(this._t(state))} \u00b7 ${esc(meta)}</div>
+          ${this._recentBuild(p.entry_id) ? this._buildBar(this._builds[p.entry_id], true) : ""}
         </div>
         <div class="row-actions">
           ${admin ? `<button class="icon" data-act="resync" data-entry="${esc(p.entry_id)}" title="${esc(this._t("resync"))}" ${p.loaded && !this._busy ? "" : "disabled"}><ha-icon icon="mdi:sync"></ha-icon></button>` : ""}
@@ -1040,6 +1147,8 @@ class NSPanelEasyPanel extends HTMLElement {
       }
     } else if (el.dataset.act === "resync") {
       this._resync([el.dataset.entry]);
+    } else if (el.dataset.act === "build-selected") {
+      this._startBuild(this._visible().map((p) => p.entry_id).filter((id) => this._selected.has(id)));
     } else if (el.dataset.act === "resync-selected") {
       this._resync(this._visible().map((p) => p.entry_id).filter((id) => this._selected.has(id)));
     } else if (el.dataset.act === "select-all") {
@@ -2448,6 +2557,10 @@ class NSPanelEasyEditor extends HTMLElement {
     return this._main._panelById(this._id)?.name ?? "";
   }
 
+  buildsChanged() {
+    if (this._mode === "panel" && this._tab === "esphome") this._render();
+  }
+
   panelsChanged() {
     if (this._tab === "diagnostics") this._loadDiagnostics();
     else if (this._tab !== "settings") this._render();
@@ -3028,7 +3141,22 @@ class NSPanelEasyEditor extends HTMLElement {
     const subs = Object.entries(e.substitutions || {})
       .map(([k, v]) => `<div class="kv"><span><code>${esc(k)}</code></span><span>${esc(v)}</span></div>`)
       .join("");
-    return `
+    const build = this._main._builds?.[this._id];
+    const firmware = `
+      <div class="grp open"><div class="grp-body pinfo"><b>${esc(this._t("build_title"))}</b>
+        ${build ? this._main._buildBar(build) : `<p class="note">${esc(this._t("build_hint"))}</p>`}
+        ${build?.log?.length ? `<details class="row-meta"><summary>${esc(this._t("build_log"))}</summary><pre class="build-log">${esc(build.log.join("\n"))}</pre></details>` : ""}
+        ${
+          this.admin && e.writable
+            ? `<div class="actions">
+                ${build?.active
+                  ? `<button class="link" data-eact="build-cancel"><ha-icon icon="mdi:stop"></ha-icon>${esc(this._t("build_cancel"))}</button>`
+                  : `<button class="primary" data-eact="build-start" ${this._espChanges() ? "disabled" : ""}><ha-icon icon="mdi:chip"></ha-icon>${esc(this._t("build"))}</button>`}
+              </div>`
+            : ""
+        }
+      </div></div>`;
+    return `${firmware}
       <div class="grp open"><div class="grp-body pinfo">
         ${rows.map(([k, v]) => `<div class="kv"><span>${esc(this._t(k))}</span><span>${esc(v)}</span></div>`).join("")}
         ${e.update_available ? `<p class="note">${esc(this._t("esp_update"))}</p>` : ""}
@@ -3149,6 +3277,10 @@ class NSPanelEasyEditor extends HTMLElement {
       this._delete();
     } else if (el.dataset.eact === "diag-refresh") {
       this._loadDiagnostics();
+    } else if (el.dataset.eact === "build-start") {
+      this._main._startBuild([this._id]);
+    } else if (el.dataset.eact === "build-cancel") {
+      this._main._cancelBuild(this._id);
     } else if (el.dataset.eact === "esp-save") {
       this._espSave(false);
     } else if (el.dataset.eact === "esp-restore") {
@@ -3260,6 +3392,20 @@ const STYLE = `
   .live-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
   .live-actions { display: flex; justify-content: flex-end; gap: 8px; }
   .live-screen { touch-action: none; user-select: none; cursor: pointer; }
+  .build { margin: 8px 0; }
+  .build.small { margin: 4px 0 0; max-width: 320px; }
+  .build-label { font-size: 13px; margin-bottom: 4px; }
+  .build.small .build-label { font-size: 12px; color: var(--secondary-text-color); }
+  .build-err { color: var(--tone-alarm); }
+  .bar { height: 8px; border-radius: 4px; background: var(--secondary-background-color, #eee); overflow: hidden; }
+  .build.small .bar { height: 4px; }
+  .bar span { display: block; height: 100%; background: var(--primary-color); transition: width 0.4s; }
+  .build.ok .bar span { background: var(--tone-green); }
+  .build.bad .bar span { background: var(--tone-alarm); }
+  .build.warn .bar span { background: var(--tone-on); }
+  .bar.indet span { width: 30% !important; animation: indet 1.4s infinite ease-in-out; }
+  @keyframes indet { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+  .build-log { max-height: 240px; overflow: auto; font-size: 11px; white-space: pre-wrap; background: var(--secondary-background-color); padding: 8px; border-radius: 6px; }
   .live-tap { margin: 8px 0 0; font-size: 13px; color: var(--primary-color); }
   .live-off { display: flex; align-items: center; justify-content: center; color: #888; --mdc-icon-size: 64px; }
   :host { display: block; min-height: 100vh; background: var(--primary-background-color); color: var(--primary-text-color);
