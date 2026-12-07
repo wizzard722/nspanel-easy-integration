@@ -12,6 +12,9 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.compare.outputs.changed }}
+      title: ${{ steps.compare.outputs.title }}
     steps:
       - uses: actions/checkout@v5
       - name: Clone NSPanel Easy
@@ -36,3 +39,66 @@ jobs:
             gh issue create --title "$TITLE" --body-file report.md --label upstream || \
               gh issue create --title "$TITLE" --body-file report.md
           fi
+      - name: Keep the report
+        if: steps.compare.outputs.changed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: upstream-report
+          path: report.md
+
+  # Claude ports the upstream changes and opens a pull request; a person reviews and merges it.
+  # Needs the repository secret CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`) or ANTHROPIC_API_KEY;
+  # without one this job is skipped.
+  port:
+    needs: check
+    if: needs.check.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+    env:
+      HAS_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' || secrets.ANTHROPIC_API_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v5
+        if: env.HAS_TOKEN == 'true'
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        if: env.HAS_TOKEN == 'true'
+        with:
+          name: upstream-report
+          path: /tmp/upstream-report
+      - name: Clone NSPanel Easy
+        if: env.HAS_TOKEN == 'true'
+        run: git clone https://github.com/edwardtfn/NSPanel-Easy /tmp/upstream
+      - name: Python environment
+        if: env.HAS_TOKEN == 'true'
+        run: |
+          python3 -m venv /tmp/venv
+          /tmp/venv/bin/pip install -q -r requirements_test.txt
+      - uses: anthropics/claude-code-action@v1
+        if: env.HAS_TOKEN == 'true'
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_args: "--allowedTools Bash,Read,Edit,Write,Glob,Grep --max-turns 200"
+          prompt: |
+            A new NSPanel Easy release is out: ${{ needs.check.outputs.title }}.
+            The report of what changed is in /tmp/upstream-report/report.md, the upstream repository is cloned
+            in /tmp/upstream, and upstream.json names the release this integration follows now.
+
+            Port the changes to this integration, following docs/architecture.md, the README (Development) and the ADRs
+            (in particular ADR 0005, 0006, 0014 and 0015):
+            1. Diff the blueprint (nspanel_easy_blueprint.yaml), the firmware actions (esphome/*.yaml) and
+               components/nspanel_easy/* between the two releases, and list what the integration must change:
+               boot settings the firmware waits for, actions and their variables, snapshot attributes,
+               inputs to take over from the blueprint (blueprint_import.py), the contract in const.py.
+            2. Make those changes, update upstream.json and the contract in const.py, and run
+               `python scripts/build_preview_data.py /tmp/upstream <tag>` for the new layout.
+            3. Run ruff, mypy and pytest with /tmp/venv/bin (coverage must stay at 95% or more) and fix what fails.
+            4. Bump the version in manifest.json and the frontend VERSION, and add a CHANGELOG section.
+            5. Commit on a new branch and open a pull request against main that lists what changed upstream,
+               what you changed, and anything you could not port. Never push to main and never merge.
