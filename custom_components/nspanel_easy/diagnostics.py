@@ -9,9 +9,20 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 
 from .const import API_VERSION, COMPAT_BLUEPRINT_VERSION, MIN_ESPHOME_VERSION
+from .entity_pages import CONF_QRCODE
 from .models import NSPanelConfigEntry
 
 TO_REDACT = {"latitude", "longitude"}
+REDACTED = "**REDACTED**"
+
+
+def _redact_settings(settings: dict[str, Any]) -> dict[str, Any]:
+    """Settings without location and without the QR code text, which often holds a WiFi password."""
+    result: dict[str, Any] = async_redact_data(settings, TO_REDACT)
+    qrcode = result.get(CONF_QRCODE)
+    if isinstance(qrcode, dict) and qrcode.get("value"):
+        result[CONF_QRCODE] = {**qrcode, "value": REDACTED}
+    return result
 
 
 async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: NSPanelConfigEntry) -> dict[str, Any]:
@@ -30,5 +41,5 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: NSPanel
             "api_version": ".".join(map(str, API_VERSION)),
         },
         "state": {**coordinator.diagnostics(), "profile": coordinator.profiles.name(coordinator.profile_id)},
-        "settings": async_redact_data(coordinator.settings, TO_REDACT),
+        "settings": _redact_settings(coordinator.settings),
     }

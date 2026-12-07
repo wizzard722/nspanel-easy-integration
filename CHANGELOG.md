@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.26.2 – 2026-12-07
+
+**Fixed**
+- Diagnostics no longer contain the QR code text: it often holds a WiFi password (`WIFI:...;P:...`) and is now
+  replaced by `**REDACTED**`.
+
 ## v0.26.1 – 2026-12-07
 
 **Changed**
