@@ -5,9 +5,10 @@
  * with `node --check`. Data comes from the websocket commands in websocket.py:
  *   nspanel_easy/subscribe     all panels, again after every change
  *   nspanel_easy/panel/resync  send the settings again (admin)
+ * and the profile, panel, preview and diagnostics commands listed in the README.
  */
 
-const VERSION = "0.4.0";
+const VERSION = "0.5.0";
 
 const TEXTS = {
   en: {
@@ -152,6 +153,8 @@ class NSPanelEasyPanel extends HTMLElement {
     this._view = null;
     this._editor = null;
     this._creating = false;
+    this._applying = false;
+    this._profiles = null;
   }
 
   set hass(hass) {
@@ -322,7 +325,7 @@ class NSPanelEasyPanel extends HTMLElement {
     return (this._panels || []).find((p) => p.entry_id === entryId);
   }
 
-  _openView(mode, id) {
+  _openView(mode, id, tab) {
     if (this._editor?.dirty) {
       this._toast(this._t("unsaved_first"));
       return;
@@ -333,13 +336,13 @@ class NSPanelEasyPanel extends HTMLElement {
     this._editor = document.createElement("nspanel-easy-editor");
     this._editor.hass = this._hass;
     host.appendChild(this._editor);
-    this._editor.setup(this, mode, id);
+    this._editor.setup(this, mode, id, tab);
     this._render();
     window.scrollTo(0, 0);
   }
 
-  _closeView() {
-    if (this._editor?.dirty) {
+  _closeView(force = false) {
+    if (!force && this._editor?.dirty) {
       this._toast(this._t("unsaved_first"));
       return;
     }
@@ -377,6 +380,7 @@ class NSPanelEasyPanel extends HTMLElement {
       <button class="tab ${this._tab === "attention" ? "active" : ""}" data-tab="attention">${esc(this._t("tab_attention"))}${
         attention ? ` <span class="badge">${attention}</span>` : ""
       }</button>
+      <button class="tab ${this._tab === "diagnostics" ? "active" : ""}" data-tab="diagnostics">${esc(this._t("tab_diagnostics"))}</button>
       ${this._hass?.user?.is_admin ? `<button class="tab ${this._tab === "general" ? "active" : ""}" data-tab="general">${esc(this._t("tab_general"))}</button>` : ""}
       <span class="seg">
         <button class="${this._groupBy === "profile" ? "on" : ""}" data-groupby="profile">${esc(this._t("by_profile"))}</button>
@@ -401,6 +405,10 @@ class NSPanelEasyPanel extends HTMLElement {
     const visible = this._visible();
     if (!visible.length) {
       body.innerHTML = `<p class="empty">${esc(this._t(this._search ? "no_match" : "no_attention"))}</p>`;
+      return;
+    }
+    if (this._tab === "diagnostics") {
+      body.innerHTML = this._renderDiagnostics(visible);
       return;
     }
     const admin = this._hass?.user?.is_admin;
@@ -430,14 +438,31 @@ class NSPanelEasyPanel extends HTMLElement {
            <button class="link" data-act="create-profile">${esc(this._t("create"))}</button>
            <button class="link" data-act="new-profile">${esc(this._t("cancel"))}</button></span>`
       : `<button class="link" data-act="new-profile"><ha-icon icon="mdi:plus"></ha-icon>${esc(this._t("new_profile"))}</button>`;
+    const apply =
+      this._applying && selected.length
+        ? `<div class="applybar">
+            <span>${esc(this._count("apply_to", selected.length))}</span>
+            <select id="applyprofile">${(this._profiles || [])
+              .map((pr) => `<option value="${esc(pr.profile_id)}">${esc(pr.name)}</option>`)
+              .join("")}</select>
+            <label><input type="checkbox" id="applyclear" /> ${esc(this._t("clear_overrides"))}</label>
+            <span class="grow"></span>
+            <button class="link" data-act="apply-cancel">${esc(this._t("cancel"))}</button>
+            <button class="primary" data-act="apply-profile" ${this._profiles?.length && !this._busy ? "" : "disabled"}>${esc(this._t("apply"))}</button>
+          </div>`
+        : "";
     const bulk = admin
       ? `<div class="bulk">
           <button class="link" data-act="select-all">${esc(this._t(selected.length === visible.length ? "select_none" : "select_all"))}</button>
           ${create}
+          <span class="grow"></span>
+          <button class="primary ghost" data-act="apply-open" ${selected.length && !this._busy ? "" : "disabled"}>
+            <ha-icon icon="mdi:file-replace-outline"></ha-icon>${esc(selected.length ? this._t("apply_profile_n", { n: selected.length }) : this._t("apply_profile"))}
+          </button>
           <button class="primary" data-act="resync-selected" ${selected.length && !this._busy ? "" : "disabled"}>
             <ha-icon icon="mdi:sync"></ha-icon>${esc(selected.length ? this._t("resync_n", { n: selected.length }) : this._t("resync"))}
           </button>
-        </div>`
+        </div>${apply}`
       : "";
     body.innerHTML =
       bulk +
@@ -445,6 +470,68 @@ class NSPanelEasyPanel extends HTMLElement {
         .sort((a, b) => a[1].order - b[1].order || a[1].name.localeCompare(b[1].name))
         .map(([key, group]) => this._renderGroup(key, group, searching || this._open.has(key), admin))
         .join("");
+  }
+
+  _renderDiagnostics(visible) {
+    const rows = [...visible]
+      .sort((a, b) => b.errors - a.errors || Number(needsAttention(b)) - Number(needsAttention(a)) || a.name.localeCompare(b.name))
+      .map((p) => {
+        const dot = !p.loaded ? "off" : p.available ? "ok" : "warn";
+        const compatOk = ["compatible", "unknown"].includes(p.compatibility);
+        return `
+          <tr data-open-diag="${esc(p.entry_id)}">
+            <td><span class="dot ${dot}"></span> ${esc(p.name)}</td>
+            <td>${esc(p.firmware ? p.firmware.split(" ")[0] : "-")}</td>
+            <td>${esc(p.api_version || "-")}</td>
+            <td><span class="chip ${compatOk ? "ok" : "bad"}">${esc(this._t(`compat_${p.compatibility}`))}</span></td>
+            <td>${esc(p.last_event ? this._ago(p.last_event) : this._t("never"))}</td>
+            <td>${esc(this._ago(p.last_settings_sent))}</td>
+            <td class="${p.errors ? "bad" : ""}">${p.errors}</td>
+          </tr>`;
+      })
+      .join("");
+    const head = ["d_panel", "firmware", "d_api", "panel_compat", "d_last_event", "last_sent", "d_errors"];
+    return `
+      <div class="grp open"><div class="tablewrap"><table class="diag">
+        <thead><tr>${head.map((k) => `<th>${esc(this._t(k))}</th>`).join("")}</tr></thead>
+        <tbody>${rows}</tbody>
+      </table></div></div>
+      <p class="note">${esc(this._t("d_hint"))}</p>`;
+  }
+
+  async _openApply() {
+    this._applying = true;
+    try {
+      const { profiles } = await this._hass.connection.sendMessagePromise({ type: "nspanel_easy/profiles" });
+      this._profiles = profiles;
+    } catch (err) {
+      this._toast(this._t("save_failed", { error: err?.message || err?.code || err }));
+      this._applying = false;
+    }
+    this._renderBody();
+  }
+
+  async _applyProfile() {
+    const entryIds = this._visible().map((p) => p.entry_id).filter((id) => this._selected.has(id));
+    const profileId = this.shadowRoot.getElementById("applyprofile")?.value;
+    if (!entryIds.length || !profileId || this._busy) return;
+    this._busy = true;
+    try {
+      const { results } = await this._hass.connection.sendMessagePromise({
+        type: "nspanel_easy/panel/set_profile",
+        entry_ids: entryIds,
+        profile_id: profileId,
+        clear_overrides: Boolean(this.shadowRoot.getElementById("applyclear")?.checked),
+      });
+      const ok = Object.values(results).filter((r) => r === "ok").length;
+      this._toast(this._t("applied", { ok, n: entryIds.length }));
+      this._applying = false;
+    } catch (err) {
+      this._toast(this._t("save_failed", { error: err?.message || err?.code || err }));
+    } finally {
+      this._busy = false;
+      this._renderBody();
+    }
   }
 
   _renderGeneral() {
@@ -550,10 +637,11 @@ class NSPanelEasyPanel extends HTMLElement {
   // ----- events ---------------------------------------------------------
 
   _onClick(ev) {
-    const opener = ev.target.closest("[data-open-profile],[data-open-panel]");
+    const opener = ev.target.closest("[data-open-profile],[data-open-panel],[data-open-diag]");
     if (opener) {
       ev.stopPropagation();
       if (opener.dataset.openProfile) this._openView("profile", opener.dataset.openProfile);
+      else if (opener.dataset.openDiag) this._openView("panel", opener.dataset.openDiag, "diagnostics");
       else this._openView("panel", opener.dataset.openPanel);
       return;
     }
@@ -567,6 +655,13 @@ class NSPanelEasyPanel extends HTMLElement {
       this.shadowRoot.getElementById("newname")?.focus();
     } else if (el.dataset.act === "create-profile") {
       this._createProfile();
+    } else if (el.dataset.act === "apply-open") {
+      this._openApply();
+    } else if (el.dataset.act === "apply-cancel") {
+      this._applying = false;
+      this._renderBody();
+    } else if (el.dataset.act === "apply-profile") {
+      this._applyProfile();
     } else if (el.dataset.groupby) {
       this._groupBy = el.dataset.groupby;
       localStorage.setItem("nspanel_easy.group_by", this._groupBy);
@@ -607,6 +702,93 @@ class NSPanelEasyPanel extends HTMLElement {
     this._renderBody();
   }
 }
+
+// ----- v0.5.0: managing profiles, applying them to panels, diagnostics -------
+
+Object.assign(TEXTS.en, {
+  tab_diagnostics: "Diagnostics",
+  apply_profile: "Apply profile",
+  apply_profile_n: "Apply profile ({n})",
+  apply_to: "Profile for {n} panels",
+  apply_to_one: "Profile for {n} panel",
+  clear_overrides: "Remove their own settings",
+  apply: "Apply",
+  applied: "Profile applied to {ok} of {n} panels.",
+  duplicate: "Duplicate",
+  copy_name: "{name} (copy)",
+  duplicated: "Profile duplicated.",
+  delete: "Delete",
+  delete_title: "Delete this profile?",
+  delete_unused: "No panel uses it. This cannot be undone.",
+  delete_move: "Its {n} panels get this profile instead:",
+  delete_move_one: "Its {n} panel gets this profile instead:",
+  delete_need_other: "Create another profile first: the panels that use this one need a profile.",
+  deleted: "Profile deleted.",
+  d_panel: "Panel",
+  d_api: "API",
+  d_last_event: "Last message",
+  d_errors: "Errors",
+  d_model: "Model",
+  d_api_seen: "API of the panel",
+  d_api_expected: "API of the integration",
+  d_min_esphome: "Minimum firmware",
+  d_prefix: "ESPHome name",
+  d_log: "Recent happenings",
+  d_log_empty: "Nothing yet since Home Assistant started.",
+  d_refresh: "Refresh",
+  d_download: "Download diagnostics",
+  d_not_loaded: "The panel is not loaded, so there is no runtime information.",
+  d_hint: "Kept in memory: the last 30 happenings per panel since Home Assistant started.",
+  k_event: "Message from panel",
+  k_settings_sent: "Settings sent",
+  k_compatibility: "Compatibility",
+  k_action_failed: "Action failed",
+  k_button: "Button",
+  k_online: "Online",
+  k_offline: "Offline",
+});
+Object.assign(TEXTS.nl, {
+  tab_diagnostics: "Diagnose",
+  apply_profile: "Profiel toepassen",
+  apply_profile_n: "Profiel toepassen ({n})",
+  apply_to: "Profiel voor {n} panelen",
+  apply_to_one: "Profiel voor {n} paneel",
+  clear_overrides: "Hun eigen instellingen verwijderen",
+  apply: "Toepassen",
+  applied: "Profiel toegepast op {ok} van {n} panelen.",
+  duplicate: "Dupliceren",
+  copy_name: "{name} (kopie)",
+  duplicated: "Profiel gedupliceerd.",
+  delete: "Verwijderen",
+  delete_title: "Dit profiel verwijderen?",
+  delete_unused: "Geen paneel gebruikt het. Dit kan niet ongedaan worden gemaakt.",
+  delete_move: "De {n} panelen krijgen in plaats daarvan dit profiel:",
+  delete_move_one: "Het {n} paneel krijgt in plaats daarvan dit profiel:",
+  delete_need_other: "Maak eerst een ander profiel: de panelen met dit profiel hebben een profiel nodig.",
+  deleted: "Profiel verwijderd.",
+  d_panel: "Paneel",
+  d_api: "API",
+  d_last_event: "Laatste bericht",
+  d_errors: "Fouten",
+  d_model: "Model",
+  d_api_seen: "API van het paneel",
+  d_api_expected: "API van de integratie",
+  d_min_esphome: "Minimale firmware",
+  d_prefix: "ESPHome-naam",
+  d_log: "Recente gebeurtenissen",
+  d_log_empty: "Nog niets sinds Home Assistant is gestart.",
+  d_refresh: "Vernieuwen",
+  d_download: "Diagnose downloaden",
+  d_not_loaded: "Het paneel is niet geladen, dus er is geen informatie over de werking.",
+  d_hint: "In het geheugen: de laatste 30 gebeurtenissen per paneel sinds Home Assistant is gestart.",
+  k_event: "Bericht van paneel",
+  k_settings_sent: "Instellingen gestuurd",
+  k_compatibility: "Compatibiliteit",
+  k_action_failed: "Actie mislukt",
+  k_button: "Knop",
+  k_online: "Online",
+  k_offline: "Offline",
+});
 
 // ----- editor: profile and panel screens (v0.3.0) --------------------------
 
@@ -874,11 +1056,13 @@ const loadSelectors = () => {
 
 class NSPanelEasyEditor extends HTMLElement {
   /** mode "profile" (id = profile id) or "panel" (id = config entry id). */
-  setup(main, mode, id) {
+  setup(main, mode, id, tab) {
     this._main = main;
     this._mode = mode;
     this._id = id;
-    this._tab = "settings";
+    this._tab = tab || "settings";
+    this._deleting = false;
+    this._diag = null;
     this._open = new Set();
     this._search = "";
     this._data = null;
@@ -964,7 +1148,8 @@ class NSPanelEasyEditor extends HTMLElement {
   }
 
   panelsChanged() {
-    if (this._tab !== "settings") this._render();
+    if (this._tab === "diagnostics") this._loadDiagnostics();
+    else if (this._tab !== "settings") this._render();
     this._main._renderHead();
   }
 
@@ -983,11 +1168,12 @@ class NSPanelEasyEditor extends HTMLElement {
     const tabs =
       this._mode === "profile"
         ? [["settings", "tab_settings"], ["panels", "tab_panels"]]
-        : [["overview", "tab_panel_overview"], ["settings", "tab_settings"]];
+        : [["overview", "tab_panel_overview"], ["settings", "tab_settings"], ["diagnostics", "tab_diagnostics"]];
     if (!tabs.some(([id]) => id === this._tab)) this._tab = "settings";
     let body = "";
     if (this._tab === "settings") body = this._renderSettings();
     else if (this._tab === "panels") body = this._renderProfilePanels();
+    else if (this._tab === "diagnostics") body = this._renderDiagnostics();
     else body = this._renderPanelOverview();
     this.innerHTML = `
       <div class="tabs">
@@ -1070,8 +1256,14 @@ class NSPanelEasyEditor extends HTMLElement {
     });
     const name =
       this._mode === "profile"
-        ? `<label class="namefield">${esc(this._t("profile_name"))}
-             <input id="ename" type="text" maxlength="64" value="${esc(this._name_)}" ${this.admin ? "" : "disabled"} /></label>`
+        ? `<div class="namerow"><label class="namefield">${esc(this._t("profile_name"))}
+             <input id="ename" type="text" maxlength="64" value="${esc(this._name_)}" ${this.admin ? "" : "disabled"} /></label>
+             ${
+               this.admin
+                 ? `<button class="icon" data-eact="duplicate" title="${esc(this._t("duplicate"))}"><ha-icon icon="mdi:content-copy"></ha-icon></button>
+                    <button class="icon" data-eact="delete" title="${esc(this._t("delete"))}"><ha-icon icon="mdi:delete-outline"></ha-icon></button>`
+                 : ""
+             }</div>${this._deleting ? this._renderDelete() : ""}`
         : "";
     return `
       <div class="split">
@@ -1271,6 +1463,133 @@ class NSPanelEasyEditor extends HTMLElement {
     return wrap;
   }
 
+  _renderDelete() {
+    const users = (this._main._panels || []).filter((p) => p.profile_id === this._id);
+    const others = (this._profiles || []).filter((pr) => pr.profile_id !== this._id);
+    let body = `<p>${esc(this._t("delete_unused"))}</p>`;
+    if (users.length && !others.length) body = `<p>${esc(this._t("delete_need_other"))}</p>`;
+    else if (users.length) {
+      body = `<p>${esc(this._count("delete_move", users.length))}</p>
+        <select id="emoveto">${others.map((pr) => `<option value="${esc(pr.profile_id)}">${esc(pr.name)}</option>`).join("")}</select>`;
+    }
+    return `
+      <div class="confirm">
+        <b>${esc(this._t("delete_title"))}</b>
+        ${body}
+        <div class="actions">
+          <button class="link" data-eact="delete-cancel">${esc(this._t("cancel"))}</button>
+          <button class="primary danger" data-eact="delete-confirm" ${users.length && !others.length ? "disabled" : ""}>${esc(this._t("delete"))}</button>
+        </div>
+      </div>`;
+  }
+
+  async _duplicate() {
+    if (this.dirty) {
+      this._main._toast(this._t("unsaved_first"));
+      return;
+    }
+    try {
+      const { profile_id } = await this._ws({
+        type: "nspanel_easy/profiles/create",
+        name: this._t("copy_name", { name: this._data.name }).slice(0, 64),
+        copy_from: this._id,
+      });
+      this._main._toast(this._t("duplicated"));
+      this._main._openView("profile", profile_id);
+    } catch (err) {
+      this._main._toast(this._t("save_failed", { error: err?.message || err?.code || err }));
+    }
+  }
+
+  async _delete() {
+    const msg = { type: "nspanel_easy/profiles/delete", profile_id: this._id };
+    const moveTo = this.querySelector("#emoveto")?.value;
+    if (moveTo) msg.move_to = moveTo;
+    try {
+      await this._ws(msg);
+      this._main._toast(this._t("deleted"));
+      this._main._closeView(true);
+    } catch (err) {
+      this._main._toast(this._t("save_failed", { error: err?.message || err?.code || err }));
+    }
+  }
+
+  // ----- diagnostics of one panel ------------------------------------------
+
+  async _loadDiagnostics() {
+    try {
+      this._diag = await this._ws({ type: "nspanel_easy/panel/diagnostics", entry_id: this._id });
+    } catch (err) {
+      this._diag = { error: err?.message || err?.code || String(err) };
+    }
+    if (this._tab === "diagnostics") this._render();
+  }
+
+  _renderDiagnostics() {
+    if (!this._diag) {
+      this._loadDiagnostics();
+      return `<p class="empty">${esc(this._t("loading"))}</p>`;
+    }
+    if (this._diag.error) return `<p class="empty">${esc(this._diag.error)}</p>`;
+    const d = this._diag;
+    const r = d.runtime;
+    const p = this._main._panelById(this._id);
+    const time = (iso) => (iso ? `${new Date(iso).toLocaleString(this._hass?.locale?.language)} (${this._main._ago(iso)})` : this._t("never"));
+    const rows = [
+      ["d_model", d.model || "-"],
+      ["firmware", d.firmware || "-"],
+      ["d_min_esphome", d.contract.min_esphome_version],
+      ["d_api_seen", r?.api_version || "-"],
+      ["d_api_expected", d.contract.api_version],
+      ["panel_compat", this._t(`compat_${r?.compatibility || p?.compatibility || "unknown"}`)],
+      ["panel_state", this._t(!r ? "not_loaded" : r.available ? "online_state" : "offline_state")],
+      ["d_prefix", r?.prefix || "-"],
+      ["d_last_event", time(r?.last_event)],
+      ["last_sent", time(r?.last_settings_sent)],
+      ["d_errors", String(r?.errors ?? 0)],
+    ];
+    const log = r
+      ? r.log.length
+        ? `<ul class="log">${r.log
+            .map(
+              (item) => `<li class="${item.level === "error" ? "bad" : ""}">
+                <span class="when">${esc(new Date(item.time).toLocaleTimeString(this._hass?.locale?.language))}</span>
+                <span class="what">${esc(this._t(`k_${item.kind}`))}</span>
+                <span class="detail">${esc(item.detail)}</span></li>`,
+            )
+            .join("")}</ul>`
+        : `<p class="note">${esc(this._t("d_log_empty"))}</p>`
+      : `<p class="note">${esc(this._t("d_not_loaded"))}</p>`;
+    return `
+      <div class="grp open"><div class="grp-body pinfo">
+        ${rows.map(([k, v]) => `<div class="kv"><span>${esc(this._t(k))}</span><span>${esc(v)}</span></div>`).join("")}
+        <div class="actions">
+          <button class="link" data-eact="diag-refresh"><ha-icon icon="mdi:refresh"></ha-icon>${esc(this._t("d_refresh"))}</button>
+          ${this.admin && r ? `<button class="link" data-eact="diag-download"><ha-icon icon="mdi:download"></ha-icon>${esc(this._t("d_download"))}</button>` : ""}
+        </div>
+      </div></div>
+      <div class="grp open"><div class="grp-body pinfo">
+        <b>${esc(this._t("d_log"))}</b>
+        ${log}
+        <p class="note">${esc(this._t("d_hint"))}</p>
+      </div></div>`;
+  }
+
+  async _downloadDiagnostics() {
+    try {
+      const resp = await this._hass.fetchWithAuth(`/api/diagnostics/config_entry/${this._id}`);
+      if (!resp.ok) throw new Error(`${resp.status}`);
+      const url = URL.createObjectURL(await resp.blob());
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `nspanel_easy-${(this.title() || this._id).replace(/[^a-z0-9]+/gi, "_").toLowerCase()}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      this._main._toast(this._t("save_failed", { error: err?.message || err?.code || err }));
+    }
+  }
+
   _renderProfilePanels() {
     const panels = (this._main._panels || []).filter((p) => p.profile_id === this._id);
     if (!panels.length) return `<p class="empty">${esc(this._t("profile_panels_none"))}</p>`;
@@ -1318,6 +1637,7 @@ class NSPanelEasyEditor extends HTMLElement {
     if (!el || el.disabled) return;
     if (el.dataset.etab) {
       this._tab = el.dataset.etab;
+      if (this._tab === "diagnostics") this._diag = null;
       this._render();
       this._schedulePreview(0);
     } else if (el.dataset.pvPage) {
@@ -1345,6 +1665,20 @@ class NSPanelEasyEditor extends HTMLElement {
       this._schedulePreview(0);
     } else if (el.dataset.eact === "save") {
       this._save();
+    } else if (el.dataset.eact === "duplicate") {
+      this._duplicate();
+    } else if (el.dataset.eact === "delete") {
+      this._deleting = !this._deleting;
+      this._render();
+    } else if (el.dataset.eact === "delete-cancel") {
+      this._deleting = false;
+      this._render();
+    } else if (el.dataset.eact === "delete-confirm") {
+      this._delete();
+    } else if (el.dataset.eact === "diag-refresh") {
+      this._loadDiagnostics();
+    } else if (el.dataset.eact === "diag-download") {
+      this._downloadDiagnostics();
     }
   }
 
@@ -1454,6 +1788,29 @@ const STYLE = `
   .fallback input[type=checkbox] { align-self: flex-start; }
   .fallback input[type=text] { padding: 8px; border-radius: 6px; border: 1px solid var(--divider-color); font: inherit; }
   .err { color: var(--tone-alarm); font-size: 13px; }
+  .grow { flex: 1; }
+  .primary.ghost { background: none; color: var(--primary-color); border: 1px solid var(--primary-color); }
+  .primary.danger { background: var(--tone-alarm); }
+  .applybar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 16px; margin-bottom: 12px;
+    background: var(--card-background-color); border: 1px solid var(--primary-color); border-radius: 12px; }
+  .namerow { display: flex; align-items: flex-end; gap: 4px; }
+  .namerow .namefield { flex: 1; }
+  .confirm { padding: 12px 16px; margin-bottom: 12px; border: 1px solid var(--tone-alarm); border-radius: 12px; background: var(--card-background-color); }
+  .confirm p { margin: 8px 0; color: var(--secondary-text-color); }
+  .tablewrap { overflow-x: auto; }
+  table.diag { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.diag th { text-align: left; font-weight: 500; color: var(--secondary-text-color); padding: 10px 12px; border-bottom: 1px solid var(--divider-color); white-space: nowrap; }
+  table.diag td { padding: 10px 12px; border-bottom: 1px solid var(--divider-color); white-space: nowrap; }
+  table.diag tbody tr { cursor: pointer; }
+  table.diag tbody tr:hover { background: var(--secondary-background-color); }
+  table.diag tbody tr:last-child td { border-bottom: none; }
+  table.diag .dot { display: inline-block; margin-right: 6px; }
+  td.bad, .log li.bad { color: var(--tone-alarm); }
+  .log { list-style: none; margin: 8px 0; padding: 0; font-size: 13px; }
+  .log li { display: grid; grid-template-columns: 80px 160px 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--divider-color); }
+  .log .when { color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
+  .log .detail { word-break: break-word; }
+  @media (max-width: 600px) { .log li { grid-template-columns: 70px 1fr; } .log .detail { grid-column: 1 / -1; } }
   .err:empty { display: none; }
   .pinfo { padding: 8px 16px; }
   .kv { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--divider-color); }

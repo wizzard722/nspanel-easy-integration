@@ -63,6 +63,9 @@ async def test_panels(
         "available": True,
         "compatibility": "unknown",
         "last_settings_sent": None,
+        "last_event": None,
+        "api_version": None,
+        "errors": 0,
     }
     assert other["loaded"] is False
     assert other["available"] is False
@@ -301,6 +304,8 @@ async def test_profiles_and_panel_editing(
     # Create: empty, or as a copy.
     new_id = (await call(type=f"{DOMAIN}/profiles/create", name="Empty"))["result"]["profile_id"]
     copy_id = (await call(type=f"{DOMAIN}/profiles/create", name="Copy", copy_from="p1"))["result"]["profile_id"]
+    msg = await call(type=f"{DOMAIN}/profiles/create", name="Bad", copy_from="nope")
+    assert msg["error"]["code"] == "not_found"
     profiles = {p["profile_id"]: p for p in (await call(type=f"{DOMAIN}/profiles"))["result"]["profiles"]}
     assert profiles[new_id]["settings"]["chips"] == []
     assert profiles[copy_id]["settings"]["chips"] == [{"entity": "light.a"}]
@@ -331,6 +336,34 @@ async def test_profiles_and_panel_editing(
     msg = await call(type=f"{DOMAIN}/panel/set_profile", entry_ids=[config_entry.entry_id], profile_id="nope")
     assert msg["error"]["code"] == "not_found"
 
+    # Apply a profile to panels, with or without removing their own settings.
+    await call(type=f"{DOMAIN}/panel/overrides", entry_id=config_entry.entry_id, set={"chips": [{"entity": "light.b"}]})
+    await call(type=f"{DOMAIN}/panel/set_profile", entry_ids=[config_entry.entry_id], profile_id=copy_id)
+    assert config_entry.options["overrides"] == {"chips": [{"entity": "light.b"}]}
+    await call(
+        type=f"{DOMAIN}/panel/set_profile", entry_ids=[config_entry.entry_id], profile_id=new_id, clear_overrides=True
+    )
+    assert config_entry.options["overrides"] == {}
+    assert config_entry.data["profile_id"] == new_id
+
+    # Delete: unused at once; in use only when its panels move to another profile.
+    assert (await call(type=f"{DOMAIN}/profiles/delete", profile_id=copy_id))["result"] == {"moved": []}
+    msg = await call(type=f"{DOMAIN}/profiles/delete", profile_id=new_id)
+    assert msg["error"]["code"] == "in_use"
+    msg = await call(type=f"{DOMAIN}/profiles/delete", profile_id=new_id, move_to=new_id)
+    assert msg["error"]["code"] == "in_use"
+    msg = await call(type=f"{DOMAIN}/profiles/delete", profile_id=new_id, move_to="nope")
+    assert msg["error"]["code"] == "not_found"
+    msg = await call(type=f"{DOMAIN}/profiles/delete", profile_id="nope")
+    assert msg["error"]["code"] == "not_found"
+    before = len(esphome_calls["component_val"])
+    msg = await call(type=f"{DOMAIN}/profiles/delete", profile_id=new_id, move_to="p1")
+    assert msg["result"] == {"moved": [config_entry.entry_id]}
+    assert config_entry.data["profile_id"] == "p1"
+    assert len(esphome_calls["component_val"]) == before + 1
+    ids = [p["profile_id"] for p in (await call(type=f"{DOMAIN}/profiles"))["result"]["profiles"]]
+    assert ids == ["p1"]
+
     # Writing needs an administrator.
     user = await hass_ws_client(hass, hass_read_only_access_token)
     for data in (
@@ -338,6 +371,50 @@ async def test_profiles_and_panel_editing(
         {"type": f"{DOMAIN}/profiles/save", "profile_id": "p1", "name": "x"},
         {"type": f"{DOMAIN}/panel/overrides", "entry_id": config_entry.entry_id},
         {"type": f"{DOMAIN}/panel/set_profile", "entry_ids": [config_entry.entry_id], "profile_id": "p1"},
+        {"type": f"{DOMAIN}/profiles/delete", "profile_id": "p1"},
     ):
         await user.send_json_auto_id(data)
         assert (await user.receive_json())["error"]["code"] == "unauthorized"
+
+
+async def test_panel_diagnostics(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    hass_read_only_access_token: str,
+    config_entry: MockConfigEntry,
+    panel_device: dr.DeviceEntry,
+    esphome_calls: dict[str, list[ServiceCall]],
+    hass_storage_profiles: Any,
+) -> None:
+    await _setup(hass, config_entry)
+    hass.bus.async_fire(
+        "esphome.nspanel_easy",
+        {
+            "device_id": panel_device.id,
+            "device_name": "nspanel_test",
+            "api_version": "4.0",
+            "type": "boot",
+            "step": "setup",
+        },
+    )
+    await hass.async_block_till_done()
+    client = await hass_ws_client(hass, hass_read_only_access_token)
+    await client.send_json_auto_id({"type": f"{DOMAIN}/panel/diagnostics", "entry_id": config_entry.entry_id})
+    result = (await client.receive_json())["result"]
+    assert result["model"] == "NSPanel-Easy"
+    assert result["contract"]["api_version"] == "4.0"
+    runtime = result["runtime"]
+    assert runtime["api_version"] == "4.0"
+    assert runtime["prefix"] == "nspanel_test"
+    assert runtime["errors"] == 0
+    kinds = [item["kind"] for item in runtime["log"]]
+    assert kinds[:3] == ["settings_sent", "compatibility", "event"]
+    assert runtime["log"][2]["detail"] == "boot setup"
+
+    await client.send_json_auto_id({"type": f"{DOMAIN}/panel/diagnostics", "entry_id": "nope"})
+    assert (await client.receive_json())["error"]["code"] == "not_found"
+    await hass.config_entries.async_unload(config_entry.entry_id)
+    await client.send_json_auto_id({"type": f"{DOMAIN}/panel/diagnostics", "entry_id": config_entry.entry_id})
+    result = (await client.receive_json())["result"]
+    assert result["runtime"] is None
+    assert result["state"] == "not_loaded"

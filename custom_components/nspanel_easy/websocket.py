@@ -17,7 +17,16 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import floor_registry as fr
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
-from .const import CONF_DEVICE_ID, CONF_OVERRIDES, CONF_PROFILE_ID, DOMAIN, SIGNAL_PANELS_UPDATED
+from .const import (
+    API_VERSION,
+    COMPAT_BLUEPRINT_VERSION,
+    CONF_DEVICE_ID,
+    CONF_OVERRIDES,
+    CONF_PROFILE_ID,
+    DOMAIN,
+    MIN_ESPHOME_VERSION,
+    SIGNAL_PANELS_UPDATED,
+)
 from .coordinator import NSPanelCoordinator
 from .models import NSPanelConfigEntry
 from .page import CONF_ADMIN_ONLY, PAGE_SETTINGS
@@ -47,6 +56,8 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     async_register_command(hass, ws_profiles)
     async_register_command(hass, ws_profile_create)
     async_register_command(hass, ws_profile_save)
+    async_register_command(hass, ws_profile_delete)
+    async_register_command(hass, ws_panel_diagnostics)
     async_register_command(hass, ws_panel_get)
     async_register_command(hass, ws_panel_overrides)
     async_register_command(hass, ws_panel_set_profile)
@@ -80,6 +91,9 @@ def _panel(hass: HomeAssistant, entry: NSPanelConfigEntry) -> dict[str, Any]:
         "last_settings_sent": coordinator.last_settings_sent.isoformat()
         if coordinator and coordinator.last_settings_sent
         else None,
+        "last_event": coordinator.last_event.isoformat() if coordinator and coordinator.last_event else None,
+        "api_version": coordinator.api_version if coordinator else None,
+        "errors": coordinator.errors if coordinator else 0,
     }
 
 
@@ -231,7 +245,10 @@ async def ws_profiles(hass: HomeAssistant, connection: ActiveConnection, msg: di
 async def ws_profile_create(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """Create a profile, empty or as a copy of another."""
     store = await async_get_profile_store(hass)
-    settings = store.get_settings(msg.get("copy_from")) if msg.get("copy_from") else {}
+    if "copy_from" in msg and msg["copy_from"] not in store.profiles:
+        connection.send_error(msg["id"], "not_found", "Profile not found")
+        return
+    settings = store.get_settings(msg["copy_from"]) if "copy_from" in msg else {}
     profile_id = await store.async_create(msg["name"], settings)
     connection.send_result(msg["id"], {"profile_id": profile_id})
 
@@ -258,6 +275,34 @@ async def ws_profile_save(hass: HomeAssistant, connection: ActiveConnection, msg
     if msg.get("settings"):
         await store.async_update_settings(profile_id, msg["settings"])
     connection.send_result(msg["id"], {"settings": editable(merge_settings(store.get_settings(profile_id), {}))})
+
+
+@websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/profiles/delete",
+        vol.Required("profile_id"): str,
+        vol.Optional("move_to"): str,
+    }
+)
+@require_admin
+@async_response
+async def ws_profile_delete(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Delete a profile; panels that use it move to "move_to" first (required when there are any)."""
+    store = await async_get_profile_store(hass)
+    profile_id = msg["profile_id"]
+    move_to = msg.get("move_to")
+    if profile_id not in store.profiles or (move_to is not None and move_to not in store.profiles):
+        connection.send_error(msg["id"], "not_found", "Profile not found")
+        return
+    users = [e for e in _entries(hass) if e.data.get(CONF_PROFILE_ID) == profile_id]
+    if users and (move_to is None or move_to == profile_id):
+        connection.send_error(msg["id"], "in_use", f"{len(users)} panels use this profile; choose another for them")
+        return
+    for entry in users:
+        hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_PROFILE_ID: move_to})
+        await _mark_stale(entry)
+    await store.async_delete(profile_id)
+    connection.send_result(msg["id"], {"moved": [e.entry_id for e in users]})
 
 
 def _panel_settings(entry: NSPanelConfigEntry, profile_settings: dict[str, Any]) -> dict[str, Any]:
@@ -310,12 +355,13 @@ async def ws_panel_overrides(hass: HomeAssistant, connection: ActiveConnection, 
         vol.Required("type"): f"{DOMAIN}/panel/set_profile",
         vol.Required("entry_ids"): vol.All([str], vol.Length(min=1)),
         vol.Required("profile_id"): str,
+        vol.Optional("clear_overrides", default=False): bool,
     }
 )
 @require_admin
 @async_response
 async def ws_panel_set_profile(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Give one or more panels another profile; their own settings stay."""
+    """Give one or more panels a profile; their own settings stay unless "clear_overrides"."""
     store = await async_get_profile_store(hass)
     if msg["profile_id"] not in store.profiles:
         connection.send_error(msg["id"], "not_found", "Profile not found")
@@ -326,7 +372,10 @@ async def ws_panel_set_profile(hass: HomeAssistant, connection: ActiveConnection
         if entry is None or entry.domain != DOMAIN:
             results[entry_id] = "not_found"
             continue
-        hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_PROFILE_ID: msg["profile_id"]})
+        options = {**entry.options, CONF_OVERRIDES: {}} if msg["clear_overrides"] else entry.options
+        hass.config_entries.async_update_entry(
+            entry, data={**entry.data, CONF_PROFILE_ID: msg["profile_id"]}, options=options
+        )
         await _mark_stale(entry)
         results[entry_id] = "ok"
     connection.send_result(msg["id"], {"results": results})
@@ -364,3 +413,28 @@ async def ws_preview_render(hass: HomeAssistant, connection: ActiveConnection, m
     settings = {**base, **msg.get("settings", {})}
     data = await async_get_preview_data(hass)
     connection.send_result(msg["id"], render(hass, data, settings, msg["page"]))
+
+
+@websocket_command({vol.Required("type"): f"{DOMAIN}/panel/diagnostics", vol.Required("entry_id"): str})
+@callback
+def ws_panel_diagnostics(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Versions, status and the recent happenings of one panel."""
+    if not _may_read(hass, connection, msg) or (entry := _loaded_entry(hass, connection, msg)) is None:
+        return
+    device = dr.async_get(hass).async_get(entry.data[CONF_DEVICE_ID])
+    runtime = entry.runtime_data.diagnostics() if entry.state is ConfigEntryState.LOADED else None
+    connection.send_result(
+        msg["id"],
+        {
+            "entry_id": entry.entry_id,
+            "state": entry.state.value,
+            "model": device.model if device else None,
+            "firmware": device.sw_version if device else None,
+            "contract": {
+                "blueprint_version": COMPAT_BLUEPRINT_VERSION,
+                "min_esphome_version": ".".join(map(str, MIN_ESPHOME_VERSION)),
+                "api_version": ".".join(map(str, API_VERSION)),
+            },
+            "runtime": runtime,
+        },
+    )

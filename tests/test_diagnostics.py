@@ -23,3 +23,5 @@ async def test_diagnostics(
     assert diag["state"]["profile"] == "Woonruimtes"
     assert diag["device"]["model"] == "NSPanel-Easy"
     assert diag["state"]["last_settings_sent"] is None
+    assert diag["state"]["log"] == []
+    assert diag["state"]["errors"] == 0

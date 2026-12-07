@@ -4,7 +4,7 @@ A Home Assistant integration for Sonoff NSPanels running the [NSPanel Easy](http
 firmware. It replaces the NSPanel Easy blueprint: no more automation per panel, but setup through
 **Devices & services**, shared **profiles** for many panels, and an **NSPanels** page in the sidebar.
 
-> Status: v0.4.x. The home page (weather, temperatures, values), chips, four button pages, date/time and
+> Status: v0.5.x. The home page (weather, temperatures, values), chips, four button pages, date/time and
 > icons work. All panels and profiles are set up on the NSPanels page. The other panel pages follow; see
 > [Known limitations](#known-limitations).
 
@@ -91,6 +91,13 @@ After installation **NSPanels** appears in the Home Assistant sidebar, with all 
   overview and only administrators can change anything. On: the page disappears from other users' sidebar and
   its websocket commands refuse them.
 
+- **Diagnostics** tab: one row per panel with firmware, the API version the panel reports, compatibility, its
+  last message, when the settings were last sent and the number of errors. Panels with errors come first; a
+  row opens the panel's own Diagnostics tab.
+- **Apply profile** (administrators): select panels with their check boxes, press **Apply profile**, pick the
+  profile and choose whether their own settings are removed (off: they keep them). Each panel then fetches its
+  new settings.
+
 The page updates live.
 
 ### Editing a profile
@@ -100,6 +107,9 @@ Open a profile with the pencil on its card (grouping *Per profile*), or create o
 - **Settings** tab: the name, a search field and one collapsible card per part (Date and time, Home page,
   Chips, Button page 1–4), each with a one-line summary.
 - **Panels** tab: the panels that use the profile.
+- **Duplicate** (copy icon next to the name) makes a copy named *… (copy)* and opens it.
+- **Delete** (bin icon): a profile that no panel uses is deleted at once after confirming. When panels use it,
+  you choose the profile they get instead; the last profile that is still in use can't be deleted.
 - Changes are kept until you press **Save** (the head shows *Not saved*). On save, every panel with the
   profile fetches its new settings.
 
@@ -112,6 +122,11 @@ Open a panel by its name or the cog.
 - **Settings** tab: the same cards as the profile. Each card shows *From profile* or *Own setting*. Turn on
   **Own setting for this panel** to change that card for this panel only; turn it off to go back to the
   profile. The four button pages are one setting: an own setting covers all four.
+- **Diagnostics** tab: model, firmware, the minimum firmware and API version the integration needs, the API
+  version the panel reports, its ESPHome name, last message, last settings sent, the error count and the last
+  30 happenings (messages from the panel, settings sent, button presses, failed actions, online/offline,
+  compatibility changes). **Download diagnostics** saves the same as Home Assistant's diagnostics download.
+  The happenings are kept in memory since Home Assistant started.
 
 Only administrators can change settings; other users see everything read-only.
 
@@ -143,9 +158,11 @@ profile uses the profile's settings; a panel's preview includes its own settings
 | `nspanel_easy/profiles` | All profiles with their settings and panels, plus the card groups | everyone (admins only when limited) |
 | `nspanel_easy/profiles/create` | New profile (`name`, optional `copy_from`) | admins |
 | `nspanel_easy/profiles/save` | Rename a profile and/or change `settings` | admins |
+| `nspanel_easy/profiles/delete` | Delete a profile; `move_to` is required when panels use it | admins |
 | `nspanel_easy/panel/get` | A panel's profile settings, overrides and effective settings | everyone (admins only when limited) |
 | `nspanel_easy/panel/overrides` | Set own settings (`set`) or go back to the profile (`reset`) | admins |
-| `nspanel_easy/panel/set_profile` | Give `entry_ids` another profile | admins |
+| `nspanel_easy/panel/set_profile` | Give `entry_ids` a profile; `clear_overrides` removes their own settings | admins |
+| `nspanel_easy/panel/diagnostics` | Versions, status and the recent happenings of an `entry_id` | everyone (admins only when limited) |
 | `nspanel_easy/preview/render` | The screen of a `page` for an `entry_id` or `profile_id`, optionally with unsaved `settings` | everyone (admins only when limited) |
 
 Settings are validated by the integration (entity ids, at most 4 values, 7 chips, 4 button pages of 8 buttons).
@@ -221,8 +238,7 @@ don't ask at the same moment.
   weather and QR pages, hardware buttons, screensaver, notifications, long press (detail pages) and custom
   icons/colours per button in the form.
 - Importing settings from an existing blueprint automation follows later.
-- The live preview covers the home page and the four button pages; deleting and duplicating profiles and bulk
-  "apply profile" follow in v0.5.0.
+- The live preview covers the home page and the four button pages.
 - The panel settings can't be changed in the integration's options any more: use the NSPanels page.
 - Only the landscape layout has been tested.
 
@@ -237,7 +253,8 @@ don't ask at the same moment.
 | The panel does things twice | Turn off the old blueprint automation. |
 | NSPanels is missing from the sidebar | An administrator limited the page to administrators (NSPanels → General). |
 
-Download diagnostics with **⋮ → Download diagnostics** on the panel.
+The **Diagnostics** tab on the NSPanels page shows what each panel did recently and which actions failed.
+Download diagnostics there, or with **⋮ → Download diagnostics** on the panel.
 
 ## Removal
 

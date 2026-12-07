@@ -28,14 +28,14 @@ firmware and changes nothing there.
 | --- | --- |
 | `__init__.py` | Setup, platforms, discovery of new panels, registering actions, websocket and page |
 | `config_flow.py` | Wizard (device, profile), reconfigure (switch profile), options pointing to the page |
-| `coordinator.py` | One panel: handle events, send settings, availability, version check |
+| `coordinator.py` | One panel: handle events, send settings, availability, version check, recent happenings (in memory) |
 | `settings.py` | Pure functions: merge settings and turn them into firmware payloads |
 | `profiles.py` | Store shared profiles and report changes |
 | `versions.py` | Parse and compare firmware and API versions |
 | `icons.py` | Icon names of the NSPanel Easy icon set |
 | `entity.py`, `sensor.py`, `button.py` | Entities on the panel's ESPHome device |
 | `services.py` | Action `nspanel_easy.resync` |
-| `diagnostics.py` | Diagnostics |
+| `diagnostics.py` | Diagnostics download; the runtime part comes from the coordinator, as on the Diagnostics tab |
 | `websocket.py` | Websocket commands of the sidebar page (read: everyone unless limited, write: admins) |
 | `page.py` | Registration of the NSPanels page and its general settings (`admin_only`) |
 | `preview.py` | Live preview: what each component of a page shows, from `data/preview.json` (ADR 0012) |

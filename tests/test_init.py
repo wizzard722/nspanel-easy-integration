@@ -125,6 +125,7 @@ async def test_button_click(
     await hass.async_block_till_done()
     assert len(toggles) == 1
     assert toggles[0].data["entity_id"] == "light.plafond"
+    assert any(item["kind"] == "button" and "light.plafond" in item["detail"] for item in config_entry.runtime_data.log)
 
 
 async def test_button_click_service_error(
@@ -145,6 +146,7 @@ async def test_button_click_service_error(
     _event(hass, panel_device.id, type="button_click", page="buttonpage01", component="button01", command="short_click")
     await hass.async_block_till_done()
     assert "failed" in caplog.text
+    assert config_entry.runtime_data.log[0]["kind"] == "action_failed"
 
 
 async def test_action_failure_is_logged(
@@ -158,6 +160,9 @@ async def test_action_failure_is_logged(
     _event(hass, panel_device.id, type="boot", step="start")
     await hass.async_block_till_done()
     assert "component_text_list failed" in caplog.text
+    coordinator = config_entry.runtime_data
+    assert coordinator.errors >= 1
+    assert any(item["kind"] == "action_failed" and item["level"] == "error" for item in coordinator.log)
 
 
 async def test_version_mismatch_creates_issue(
@@ -177,6 +182,12 @@ async def test_version_mismatch_creates_issue(
     assert issues.async_get_issue(DOMAIN, f"version_{panel_device.id}") is not None
     assert esphome_calls["api_subscribe_end"] == []
     assert hass.states.get("sensor.nspanel_test_compatibility").state == "integration_outdated"
+    assert config_entry.runtime_data.log[0] == {
+        **config_entry.runtime_data.log[0],
+        "kind": "compatibility",
+        "detail": "integration_outdated",
+        "level": "error",
+    }
 
     _event(hass, panel_device.id, type="boot", step="setup")
     await hass.async_block_till_done()
@@ -257,6 +268,7 @@ async def test_availability(
     hass.states.async_set("sensor.nspanel_test_device_name", PREFIX)
     await hass.async_block_till_done()
     assert "back online" in caplog.text
+    assert [item["kind"] for item in list(config_entry.runtime_data.log)[:2]] == ["online", "offline"]
 
 
 async def test_unload_and_remove_device(

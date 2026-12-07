@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.5.0 – 2026-12-07
+
+**New**
+- **Duplicate** and **delete** profiles on the NSPanels page. Deleting a profile in use moves its panels to a
+  profile you choose (websocket `nspanel_easy/profiles/delete`).
+- **Apply profile** to the selected panels at once, optionally removing their own settings
+  (`clear_overrides` on `nspanel_easy/panel/set_profile`).
+- **Diagnostics** tab on the page (all panels: firmware, API, compatibility, last message, last settings sent,
+  errors) and per panel (versions, ESPHome name and the last 30 happenings), with a diagnostics download.
+  Websocket `nspanel_easy/panel/diagnostics`; the panel list has `last_event`, `api_version` and `errors`.
+- The diagnostics download includes the same runtime information.
+
+**Changed**
+- `nspanel_easy/profiles/create` refuses an unknown `copy_from` instead of creating an empty profile.
+
+
 ## v0.4.0 – 2026-12-07
 
 **New**

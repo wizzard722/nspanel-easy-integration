@@ -29,13 +29,6 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: NSPanel
             "min_esphome_version": ".".join(map(str, MIN_ESPHOME_VERSION)),
             "api_version": ".".join(map(str, API_VERSION)),
         },
-        "state": {
-            "available": coordinator.available,
-            "compatibility": coordinator.compatibility,
-            "last_settings_sent": coordinator.last_settings_sent.isoformat()
-            if coordinator.last_settings_sent
-            else None,
-            "profile": coordinator.profiles.name(coordinator.profile_id),
-        },
+        "state": {**coordinator.diagnostics(), "profile": coordinator.profiles.name(coordinator.profile_id)},
         "settings": async_redact_data(coordinator.settings, TO_REDACT),
     }

@@ -63,6 +63,11 @@ class ProfileStore:
         await self._async_save()
         async_dispatcher_send(self.hass, SIGNAL_PANELS_UPDATED)
 
+    async def async_delete(self, profile_id: str) -> None:
+        self._profiles.pop(profile_id)
+        await self._async_save()
+        async_dispatcher_send(self.hass, SIGNAL_PANELS_UPDATED)
+
     @callback
     def async_add_listener(self, listener: ProfileListener) -> Callable[[], None]:
         self._listeners.append(listener)

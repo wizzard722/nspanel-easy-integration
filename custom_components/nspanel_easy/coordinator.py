@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections import deque
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from typing import Any
@@ -46,6 +47,8 @@ from .versions import check, parse_api_version, parse_firmware_version
 
 _LOGGER = logging.getLogger(__name__)
 
+LOG_SIZE = 30
+
 
 class NSPanelCoordinator:
     """One panel, bound to its ESPHome device."""
@@ -62,6 +65,10 @@ class NSPanelCoordinator:
         self.compatibility: str = "unknown"
         self._available = False
         self.last_settings_sent: datetime | None = None
+        self.last_event: datetime | None = None
+        self.api_version: str | None = None
+        self.errors = 0
+        self.log: deque[dict[str, str]] = deque(maxlen=LOG_SIZE)
 
     # ----- configuration -------------------------------------------------
 
@@ -116,6 +123,7 @@ class NSPanelCoordinator:
             _LOGGER.info("NSPanel %s is back online", self.name)
         else:
             _LOGGER.info("NSPanel %s is offline", self.name)
+        self._record("online" if online else "offline")
         self._notify()
 
     # ----- listeners for entities ----------------------------------------
@@ -135,6 +143,33 @@ class NSPanelCoordinator:
         for listener in list(self._listeners):
             listener()
         async_dispatcher_send(self.hass, SIGNAL_PANELS_UPDATED)
+
+    @callback
+    def _record(self, kind: str, detail: str = "", *, error: bool = False) -> None:
+        """Keep the recent happenings of this panel for the diagnostics tab (newest first)."""
+        if error:
+            self.errors += 1
+        self.log.appendleft(
+            {
+                "time": datetime.now(UTC).isoformat(),
+                "kind": kind,
+                "detail": detail,
+                "level": "error" if error else "info",
+            }
+        )
+
+    def diagnostics(self) -> dict[str, Any]:
+        """What the diagnostics tab and the diagnostics download show of the runtime."""
+        return {
+            "available": self.available,
+            "compatibility": self.compatibility,
+            "prefix": self._prefix,
+            "api_version": self.api_version,
+            "last_event": self.last_event.isoformat() if self.last_event else None,
+            "last_settings_sent": self.last_settings_sent.isoformat() if self.last_settings_sent else None,
+            "errors": self.errors,
+            "log": list(self.log),
+        }
 
     @property
     def name(self) -> str:
@@ -212,6 +247,7 @@ class NSPanelCoordinator:
             await self.hass.services.async_call("esphome", f"{prefix}_{action}", data, blocking=True)
         except HomeAssistantError as err:
             _LOGGER.warning("NSPanel %s: action %s failed: %s", prefix, action, err)
+            self._record("action_failed", f"{action}: {err}", error=True)
         if delay_ms is None:
             delay_ms = DELAY_DEFAULT_MS
         if delay_ms:
@@ -223,9 +259,13 @@ class NSPanelCoordinator:
         data = event.data
         if self._resolve_prefix(data) is None:
             return
+        event_type = data.get("type")
+        self.last_event = datetime.now(UTC)
+        if data.get("api_version") is not None:
+            self.api_version = str(data["api_version"])
+        self._record("event", " ".join(str(v) for v in (event_type, data.get("step") or data.get("component")) if v))
         if not self._compatible(data):
             return
-        event_type = data.get("type")
         if event_type == "boot":
             step = data.get("step")
             if step == "start":
@@ -248,6 +288,7 @@ class NSPanelCoordinator:
         new_state = "compatible" if result.ok else str(result.reason)
         if new_state != self.compatibility:
             self.compatibility = new_state
+            self._record("compatibility", new_state, error=not result.ok)
             self._notify()
         if result.ok:
             ir.async_delete_issue(self.hass, DOMAIN, issue_id)
@@ -329,6 +370,7 @@ class NSPanelCoordinator:
             },
         )
         self.last_settings_sent = datetime.now(UTC)
+        self._record("settings_sent", f"{len(bindings)} subscriptions")
         self._notify()
 
     async def _send_icon_names(self, data: Mapping[str, Any]) -> None:
@@ -358,3 +400,6 @@ class NSPanelCoordinator:
             await self.hass.services.async_call(domain, service, {"entity_id": entity_id}, blocking=True)
         except HomeAssistantError as err:
             _LOGGER.warning("NSPanel %s: %s on %s failed: %s", self._prefix, action, entity_id, err)
+            self._record("action_failed", f"{action} {entity_id}: {err}", error=True)
+        else:
+            self._record("button", f"{action} {entity_id}")
