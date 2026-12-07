@@ -13,3 +13,5 @@ volgende nummer en zet de status op *Voorgesteld* tot hij is aangenomen.
 | [0006](0006-upstream-volgen.md) | Upstream-releases automatisch volgen | Aangenomen |
 | [0007](0007-kwaliteitsdoel-platinum.md) | Kwaliteitsdoel Platinum | Aangenomen |
 | [0008](0008-licentie-mit.md) | MIT-licentie met naamsvermelding | Aangenomen |
+| [0009](0009-eigen-zijbalkpagina.md) | Eigen zijbalkpagina NSPanels naast de config flow | Aangenomen |
+| [0010](0010-frontend-als-een-bundel.md) | Frontend als één JS-bundel zonder build | Aangenomen |

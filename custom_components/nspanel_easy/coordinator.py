@@ -17,6 +17,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_state_change_event
 
 from . import settings as s
@@ -36,6 +37,7 @@ from .const import (
     DEVICE_MODELS,
     DOMAIN,
     ESPHOME_EVENT,
+    SIGNAL_PANELS_UPDATED,
 )
 from .icons import icon_names_block
 from .models import NSPanelConfigEntry
@@ -132,6 +134,7 @@ class NSPanelCoordinator:
     def _notify(self) -> None:
         for listener in list(self._listeners):
             listener()
+        async_dispatcher_send(self.hass, SIGNAL_PANELS_UPDATED)
 
     @property
     def name(self) -> str:

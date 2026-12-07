@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Generator
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from homeassistant.core import HomeAssistant, ServiceCall
@@ -29,6 +30,16 @@ ACTIONS = (
 def auto_enable_custom_integrations(enable_custom_integrations: Any) -> Generator[None]:
     """Enable custom integrations in all tests."""
     yield
+
+
+@pytest.fixture(autouse=True)
+def no_delay() -> Generator[None]:
+    """No pauses between the firmware actions in tests."""
+    with (
+        patch("custom_components.nspanel_easy.coordinator.DELAY_BOOT_MS", 0),
+        patch("custom_components.nspanel_easy.coordinator.DELAY_DEFAULT_MS", 0),
+    ):
+        yield
 
 
 @pytest.fixture

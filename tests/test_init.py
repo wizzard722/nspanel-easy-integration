@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from typing import Any
-from unittest.mock import patch
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
@@ -26,15 +25,6 @@ async def _setup(hass: HomeAssistant, entry: MockConfigEntry) -> None:
 
 def _event(hass: HomeAssistant, device_id: str, **data: Any) -> None:
     hass.bus.async_fire(ESPHOME_EVENT, {"device_id": device_id, "device_name": PREFIX, "api_version": "4.0", **data})
-
-
-@pytest.fixture(autouse=True)
-def no_delay() -> Any:
-    with (
-        patch("custom_components.nspanel_easy.coordinator.DELAY_BOOT_MS", 0),
-        patch("custom_components.nspanel_easy.coordinator.DELAY_DEFAULT_MS", 0),
-    ):
-        yield
 
 
 async def test_setup_marks_settings_stale(

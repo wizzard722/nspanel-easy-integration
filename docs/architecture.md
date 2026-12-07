@@ -16,6 +16,11 @@ ESPHome-firmware en verandert daar niets aan.
         │  leest instellingen
         ▼
  ProfileStore (.storage/nspanel_easy.profiles)  +  paneel-afwijkingen (config entry options)
+
+ Zijbalkpagina NSPanels (frontend/nspanel-easy-panel.js)
+        │  websocket nspanel_easy/panels, /subscribe, /panel/resync
+        ▼
+ websocket.py ── leest config entries en coordinators, luistert naar SIGNAL_PANELS_UPDATED
 ```
 
 | Module | Verantwoordelijkheid |
@@ -30,6 +35,8 @@ ESPHome-firmware en verandert daar niets aan.
 | `entity.py`, `sensor.py`, `button.py` | Entiteiten op het ESPHome-apparaat van het paneel |
 | `services.py` | Actie `nspanel_easy.resync` |
 | `diagnostics.py` | Diagnostiek |
+| `websocket.py` | Websocket-commando's voor de zijbalkpagina (lezen: iedereen, schrijven: beheerders) |
+| `frontend/nspanel-easy-panel.js` | De zijbalkpagina NSPanels: één bundel zonder build (ADR 0010) |
 
 ## Principes
 
@@ -50,6 +57,8 @@ ESPHome-firmware en verandert daar niets aan.
    vertaalbare teksten, diagnostiek en repairs. `quality_scale.yaml` houdt de stand bij.
 8. **Upstream volgen is werk dat de machine doet.** Een dagelijkse workflow vergelijkt de nieuwste
    NSPanel Easy-release met `upstream.json` en opent een issue met de verschillen.
+9. **De pagina toont, Python beslist.** De zijbalkpagina krijgt kant-en-klare gegevens via de websocket en
+   rekent zelf niets uit dat ergens anders ook nodig is. Alle regels en controles staan in Python, getest.
 
 ## Beslissingen
 

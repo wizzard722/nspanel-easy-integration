@@ -74,3 +74,11 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     CONF_ICON_SIZE: 8,
     CONF_TEMPERATURE_UNIT: "°C",
 }
+
+# Sidebar page ("NSPanels").
+SIGNAL_PANELS_UPDATED = f"{DOMAIN}_panels_updated"
+PANEL_URL_PATH = DOMAIN
+PANEL_TITLE = "NSPanels"
+PANEL_ICON = "mdi:tablet-dashboard"
+PANEL_COMPONENT = "nspanel-easy-panel"
+FRONTEND_URL = f"/{DOMAIN}/frontend"

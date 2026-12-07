@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.2.0 – 2026-12-07
+
+Nieuwe pagina **NSPanels** in de zijbalk, met een overzicht van alle panelen.
+
+**Nieuw**
+- Overzicht van alle panelen, gegroepeerd per profiel, met online/offline, ruimte, firmware, compatibiliteit,
+  laatst verstuurde instellingen en eigen instellingen
+- Zoekveld en tabblad "Aandacht nodig" (offline, niet geladen of niet compatibel)
+- Instellingen opnieuw sturen naar één paneel of naar een selectie (beheerders)
+- Websocket-API `nspanel_easy/panels`, `nspanel_easy/subscribe` (live) en `nspanel_easy/panel/resync`
+- ADR 0009 (eigen zijbalkpagina) en ADR 0010 (frontend als één bundel)
+
+**Volgende**: v0.3.0 profielen en paneelinstellingen bewerken op de pagina, v0.4.0 live voorbeeld.
+
 ## v0.1.0 – 2026-12-06
 
 Eerste release: fase 1 van de NSPanel Easy-integratie, ter vervanging van de blueprint.

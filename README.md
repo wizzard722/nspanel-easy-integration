@@ -72,6 +72,22 @@ gebruiken) of alleen dit paneel.
 | Knoppenpagina 1–4 | Paginatitel | Titel bovenaan. |
 | | Knoppen | Tot 8 entiteiten. Kort drukken schakelt (lamp, schakelaar, cover, scène, script, ...). |
 
+## De pagina NSPanels in de zijbalk
+
+Na installatie staat **NSPanels** in de zijbalk van Home Assistant. Daar zie je alle panelen in één overzicht,
+gegroepeerd per profiel:
+
+- per profiel een kaart met een samenvatting (aantal panelen, online, aandacht nodig, laatst verstuurd);
+- per paneel: online of offline, ruimte, firmware, compatibiliteit, wanneer de instellingen voor het laatst
+  zijn gestuurd en hoeveel eigen instellingen het paneel heeft;
+- een zoekveld (naam, ruimte, profiel of firmware) en het tabblad **Aandacht nodig** met panelen die offline,
+  niet geladen of niet compatibel zijn;
+- **Instellingen opnieuw sturen** voor één paneel of voor een selectie (alleen beheerders);
+- snelkoppelingen naar het apparaat en naar de instellingen van het paneel.
+
+De pagina werkt live bij. Profielen bewerken en het live voorbeeld van het paneel komen in v0.3.0 en v0.4.0
+(zie [het plan](https://claude.ai/artifact/H6rQGiUw8CkVwsSu5Aew1W)).
+
 ## Entiteiten
 
 | Entiteit | Soort | Uitleg |
@@ -143,7 +159,7 @@ tijdslot de nieuwe instellingen op, zodat veel panelen niet tegelijk vragen.
   alarm-, media-, weer- en QR-pagina's, hardwareknoppen, screensaver, notificaties, lange druk (detailpagina's)
   en eigen iconen/kleuren per knop in het formulier.
 - Importeren van instellingen uit een bestaande blueprint-automatisering volgt in fase 4.
-- Het live voorbeeld per profiel volgt in een latere fase.
+- Het live voorbeeld per profiel volgt in v0.4.0; profielen bewerken op de NSPanels-pagina in v0.3.0.
 - Alleen de liggende indeling is getest.
 
 ## Problemen oplossen
