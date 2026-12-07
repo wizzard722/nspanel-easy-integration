@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.21.2 – 2026-12-07
+
+**Fixed**
+- Links with an icon (such as *New profile*) have the icon and the text on one line.
+
+
 ## v0.21.1 – 2026-12-07
 
 **Fixed**

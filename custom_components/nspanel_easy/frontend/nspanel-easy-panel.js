@@ -8,7 +8,7 @@
  * and the profile, panel, preview and diagnostics commands listed in the README.
  */
 
-const VERSION = "0.21.1";
+const VERSION = "0.21.2";
 const ESP_CLIMATE = ["climate_heat", "climate_cool", "climate_dual", "climate_pid_single", "climate_pid_dual"];
 const ESP_RELAYS = ["heater_relay", "cooler_relay", "backup_heater_relay", "backup_cooler_relay"];
 const PV_PAGES = ["home", "buttonpage01", "buttonpage02", "buttonpage03", "buttonpage04", "entitypage01", "entitypage02", "entitypage03", "entitypage04"];
@@ -3419,9 +3419,9 @@ const STYLE = `
   .tab { background: none; border: none; border-bottom: 2px solid transparent; padding: 10px 14px; font: inherit; color: var(--secondary-text-color); cursor: pointer; }
   .tab.active { color: var(--primary-color); border-bottom-color: var(--primary-color); }
   .back { color: inherit; }
-  .link.name { color: inherit; font: inherit; padding: 0; text-align: left; }
+  .link.name { color: inherit; font: inherit; padding: 0; text-align: left; display: inline; }
   .link.name:hover { text-decoration: underline; }
-  .link ha-icon { --mdc-icon-size: 18px; vertical-align: -3px; }
+  .link ha-icon { --mdc-icon-size: 18px; flex: none; }
   .newprof { display: inline-flex; gap: 8px; align-items: center; }
   .newprof input, .namefield input, select { padding: 6px 8px; border-radius: 6px; border: 1px solid var(--divider-color);
     background: var(--card-background-color); color: inherit; font: inherit; }
@@ -3503,7 +3503,7 @@ const STYLE = `
   .bulk { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
   button { font: inherit; cursor: pointer; }
   button:disabled { opacity: 0.5; cursor: default; }
-  .link { background: none; border: none; color: var(--primary-color); padding: 6px 0; }
+  .link { background: none; border: none; color: var(--primary-color); padding: 6px 0; display: inline-flex; align-items: center; gap: 4px; line-height: 1.2; }
   .primary { display: inline-flex; align-items: center; gap: 6px; background: var(--primary-color); color: var(--text-primary-color, #fff);
     border: none; border-radius: 8px; padding: 8px 14px; }
   .primary ha-icon { --mdc-icon-size: 18px; }
