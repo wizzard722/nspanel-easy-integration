@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.23.0 – 2026-12-07
+
+**Quality scale**
+- Reviewed every Integration Quality Scale rule (Bronze to Platinum) against the code. `brands` is now done
+  (brand images ship in the integration, HA 2026.3+), `inject-websession` is done (the release check uses
+  HA's shared session). All rules are done or exempt.
+- `manifest.json` lists its categories (`buttons_remotes`, `diy_makers`).
+- The HACS Action in CI runs without ignores and must pass, as the HACS default list requires.
+- New `docs/hacs-default.md`: what the repository meets and the steps to get into the HACS default list.
+
 ## v0.22.4 – 2026-12-07
 
 **Fixed**

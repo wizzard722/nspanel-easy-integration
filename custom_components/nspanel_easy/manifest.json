@@ -6,6 +6,10 @@
     "frontend",
     "panel_custom"
   ],
+  "categories": [
+    "buttons_remotes",
+    "diy_makers"
+  ],
   "codeowners": [
     "@wizzard722"
   ],
@@ -20,5 +24,5 @@
   "issue_tracker": "https://github.com/wizzard722/nspanel-easy-integration/issues",
   "quality_scale": "platinum",
   "requirements": [],
-  "version": "0.22.4"
+  "version": "0.23.0"
 }

@@ -5,8 +5,8 @@ rules:
     status: exempt
     comment: Local push. The panel sends ESPHome events; nothing is polled.
   brands:
-    status: todo
-    comment: Logo and icon go in the brands repository once the repository is public.
+    status: done
+    comment: Shipped in the integration's brand/ folder (icon.png, icon@2x.png), served by HA 2026.3+.
   common-modules: done
   config-flow: done
   config-flow-test-coverage: done
@@ -81,6 +81,6 @@ rules:
     status: exempt
     comment: No library dependency.
   inject-websession:
-    status: exempt
-    comment: No HTTP client.
+    status: done
+    comment: The release check uses HA's shared aiohttp session; the ESPHome dashboard calls use the session of HA's ESPHome dashboard connection.
   strict-typing: done

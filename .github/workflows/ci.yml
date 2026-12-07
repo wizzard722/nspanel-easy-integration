@@ -44,10 +44,9 @@ jobs:
 
   hacs:
     runs-on: ubuntu-latest
-    # Informational: the brands check needs the logo in home-assistant/brands.
-    continue-on-error: true
+    # The HACS default list needs this to pass without ignores; the brands check uses
+    # custom_components/nspanel_easy/brand/icon.png.
     steps:
       - uses: hacs/action@main
         with:
           category: integration
-          ignore: brands
