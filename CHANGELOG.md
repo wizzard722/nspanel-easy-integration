@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.11.0 – 2026-12-07
+
+**New**
+- **Screensaver** card: show the time while the panel sleeps (font size and colour), background colour, and
+  wake-up sensors (binary sensors that wake the panel and keep it on while one is on).
+- **Notification icon** card: icon and colours (read, unread) of the notification icon on the home page.
+- **Home page: display** card: chip icon size, outdoor temperature font size, how unavailable buttons look
+  (off, grey, hidden), hiding values that are zero and the lead time of calendar chips.
+- The panel now also gets the names of the simple home page tiles and whether the indoor temperature is its own
+  sensor, as with the blueprint.
+- Taking over from the blueprint also takes all of these.
+
+
 ## v0.10.0 – 2026-12-07
 
 **New**

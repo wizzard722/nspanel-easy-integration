@@ -34,6 +34,20 @@ from .entity_pages import (
     ENTITIES_PER_PAGE,
     ENTITY_PAGES,
 )
+from .screen import (
+    CHIP_FONTS,
+    CONF_CALENDAR_LEAD,
+    CONF_CHIP_FONT,
+    CONF_HIDE_ZERO,
+    CONF_NOTIFICATION,
+    CONF_OUTDOOR_FONT,
+    CONF_SCREENSAVER,
+    CONF_UNAVAILABLE,
+    CONF_WAKE_UP,
+    OUTDOOR_FONTS,
+    TIME_FONTS,
+    WAKE_UP_MAX,
+)
 from .weather_pages import CONF_WEATHER_MAX_FIRST
 
 # The setting keys per group card on the page, in the order the page shows them.
@@ -55,6 +69,9 @@ GROUPS: dict[str, list[str]] = {
     "qrcode": [CONF_QRCODE],
     "tap": [CONF_TAP_BEHAVIOR],
     "climate": [CONF_CLIMATE, CONF_CLIMATE_CHIP],
+    "screensaver": [CONF_SCREENSAVER, CONF_WAKE_UP],
+    "notification": [CONF_NOTIFICATION],
+    "home_display": [CONF_CHIP_FONT, CONF_CALENDAR_LEAD, CONF_UNAVAILABLE, CONF_OUTDOOR_FONT, CONF_HIDE_ZERO],
 }
 EDITABLE_KEYS = [key for keys in GROUPS.values() for key in keys]
 
@@ -62,6 +79,7 @@ _OPTIONAL_ENTITY = vol.Any("", cv.entity_id)
 _ENTITY_ITEM = vol.Schema({vol.Required("entity"): cv.entity_id}, extra=vol.ALLOW_EXTRA)
 _FORMAT = vol.All(str, vol.Length(min=1, max=64))
 # An entity page keeps the place of each entity: an empty slot is {}.
+_COLOR = vol.All([vol.All(vol.Coerce(int), vol.Range(min=0, max=255))], vol.Length(min=3, max=3))
 _SLOT = vol.Schema({vol.Optional("entity"): cv.entity_id}, extra=vol.ALLOW_EXTRA)
 
 SETTINGS_SCHEMA = vol.Schema(
@@ -106,6 +124,27 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional(CONF_CLIMATE): _OPTIONAL_ENTITY,
         vol.Optional(CONF_CLIMATE_CHIP): vol.In([CHIP_ACTIVE_ONLY, CHIP_ALWAYS, CHIP_NEVER]),
         vol.Optional(CONF_TAP_BEHAVIOR): vol.In([TAP_TOGGLE, TAP_DETAILS]),
+        vol.Optional(CONF_SCREENSAVER): vol.Schema(
+            {
+                vol.Optional("show_time"): bool,
+                vol.Optional("time_font"): vol.All(vol.Coerce(int), vol.In(TIME_FONTS)),
+                vol.Optional("time_color"): _COLOR,
+                vol.Optional("background"): _COLOR,
+            }
+        ),
+        vol.Optional(CONF_WAKE_UP): vol.All([cv.entity_id], vol.Length(max=WAKE_UP_MAX)),
+        vol.Optional(CONF_NOTIFICATION): vol.Schema(
+            {
+                vol.Optional("icon"): vol.All(str, vol.Length(max=64)),
+                vol.Optional("color_read"): _COLOR,
+                vol.Optional("color_unread"): _COLOR,
+            }
+        ),
+        vol.Optional(CONF_CHIP_FONT): vol.All(vol.Coerce(int), vol.In(CHIP_FONTS)),
+        vol.Optional(CONF_CALENDAR_LEAD): vol.All(vol.Coerce(int), vol.Range(min=0, max=525600)),
+        vol.Optional(CONF_UNAVAILABLE): vol.All(vol.Coerce(int), vol.Range(min=0, max=2)),
+        vol.Optional(CONF_OUTDOOR_FONT): vol.All(vol.Coerce(int), vol.In(OUTDOOR_FONTS)),
+        vol.Optional(CONF_HIDE_ZERO): bool,
         vol.Optional(CONF_QRCODE): vol.Schema(
             {
                 vol.Optional("title"): vol.All(str, vol.Length(max=64)),

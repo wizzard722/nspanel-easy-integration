@@ -65,6 +65,16 @@ from .entity_pages import (
 )
 from .hardware import CONF_HARDWARE, CONF_HOME_BUTTONS, CONF_HOME_BUTTONS_FONT, CONF_HOME_ICONS, HOME_BUTTON_COUNT
 from .preview import panel_entities
+from .screen import (
+    CONF_CALENDAR_LEAD,
+    CONF_CHIP_FONT,
+    CONF_HIDE_ZERO,
+    CONF_NOTIFICATION,
+    CONF_OUTDOOR_FONT,
+    CONF_SCREENSAVER,
+    CONF_UNAVAILABLE,
+    CONF_WAKE_UP,
+)
 from .settings import is_entity
 from .weather_pages import CONF_WEATHER_MAX_FIRST
 
@@ -99,7 +109,10 @@ TAKEN = re.compile(
     + r"|entitypages_value_alignment|entitypages_show_entities_icons|home_button0[56]_icon(_color)?"
     + r"|qrcode_label|qrcode_value|qrcode_entity|button_tap_behavior"
     + r"|climate|climate_chip_visibility|climate_page_button_font_size|button_back_font_size|decimal_separator"
-    + r"|alarm|weather_forecast_max_first)$"
+    + r"|alarm|weather_forecast_max_first"
+    + r"|screensaver_(display_time(_font_size|_font_color)?|background_color)|wake_up_sensors"
+    + r"|home_button04_icon(_color0[12])?|chip_font_size|chip_calendar_lead|unavailable_behavior"
+    + r"|home_outdoor_temp_font|value_hide_when_zero)$"
 )
 
 
@@ -208,6 +221,7 @@ def convert(inputs: Mapping[str, Any], own_temperature: str = "") -> dict[str, A
         settings[CONF_WEATHER_MAX_FIRST] = bool(inputs["weather_forecast_max_first"])
     if inputs.get("button_tap_behavior") in (TAP_TOGGLE, TAP_DETAILS):
         settings[CONF_TAP_BEHAVIOR] = inputs["button_tap_behavior"]
+    settings.update(_screen(inputs))
     # Which fixed icons the home page shows (the pages behind them are not taken over yet).
     settings[CONF_HOME_ICONS] = {
         "utilities": bool(inputs.get("utilities_enabled")),
@@ -215,6 +229,52 @@ def convert(inputs: Mapping[str, Any], own_temperature: str = "") -> dict[str, A
         "entities": any(_entity(v) for k, v in inputs.items() if re.fullmatch(r"entities_entity\d+", k)),
     }
     return settings
+
+
+def _screen(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """Screensaver, wake-up sensors, notification icon and the home page display options."""
+    result: dict[str, Any] = {}
+    saver: dict[str, Any] = {}
+    if "screensaver_display_time" in inputs:
+        saver["show_time"] = bool(inputs["screensaver_display_time"])
+    with contextlib.suppress(KeyError, TypeError, ValueError):
+        saver["time_font"] = int(inputs["screensaver_display_time_font_size"])
+    for key, name in (
+        ("time_color", "screensaver_display_time_font_color"),
+        ("background", "screensaver_background_color"),
+    ):
+        if (color := _color(inputs.get(name))) is not None:
+            saver[key] = color
+    if saver:
+        result[CONF_SCREENSAVER] = saver
+    sensors = inputs.get("wake_up_sensors")
+    sensors = [sensors] if isinstance(sensors, str) else sensors if isinstance(sensors, list) else []
+    if sensors := [x for x in sensors if is_entity(x)]:
+        result[CONF_WAKE_UP] = sensors
+    note: dict[str, Any] = {}
+    if isinstance(icon := inputs.get("home_button04_icon"), str) and icon:
+        note["icon"] = icon
+    for key, name in (("color_read", "home_button04_icon_color01"), ("color_unread", "home_button04_icon_color02")):
+        if (color := _color(inputs.get(name))) is not None:
+            note[key] = color
+    if note:
+        result[CONF_NOTIFICATION] = note
+    for key, name in (
+        (CONF_CHIP_FONT, "chip_font_size"),
+        (CONF_UNAVAILABLE, "unavailable_behavior"),
+        (CONF_OUTDOOR_FONT, "home_outdoor_temp_font"),
+    ):
+        with contextlib.suppress(KeyError, TypeError, ValueError):
+            result[key] = int(inputs[name])
+    if isinstance(lead := inputs.get("chip_calendar_lead"), Mapping):
+        with contextlib.suppress(TypeError, ValueError):
+            minutes = (
+                int(lead.get("days") or 0) * 1440 + int(lead.get("hours") or 0) * 60 + int(lead.get("minutes") or 0)
+            )
+            result[CONF_CALENDAR_LEAD] = max(0, minutes)
+    if "value_hide_when_zero" in inputs:
+        result[CONF_HIDE_ZERO] = bool(inputs["value_hide_when_zero"])
+    return result
 
 
 def _entity_pages(inputs: Mapping[str, Any]) -> dict[str, Any]:

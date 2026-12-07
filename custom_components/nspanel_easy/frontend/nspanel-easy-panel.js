@@ -8,7 +8,7 @@
  * and the profile, panel, preview and diagnostics commands listed in the README.
  */
 
-const VERSION = "0.10.0";
+const VERSION = "0.11.0";
 const PV_PAGES = ["home", "buttonpage01", "buttonpage02", "buttonpage03", "buttonpage04", "entitypage01", "entitypage02", "entitypage03", "entitypage04"];
 const SWIPE_MIN = 40; // px
 
@@ -965,6 +965,41 @@ Object.assign(TEXTS.en, {
   card_entities: "Entity page {n}",
   card_entity_options: "Entity pages: display",
   card_qrcode: "QR code",
+  card_screensaver: "Screensaver",
+  card_notification: "Notification icon",
+  card_home_display: "Home page: display",
+  f_ss_show_time: "Show the time while sleeping",
+  f_ss_time_font: "Time font size",
+  f_ss_time_color: "Time colour",
+  f_ss_background: "Background colour",
+  f_wake_up_sensors: "Wake-up sensors (the panel stays on while one is on)",
+  f_nt_icon: "Icon",
+  f_nt_color_read: "Colour when read",
+  f_nt_color_unread: "Colour when unread",
+  f_chip_font: "Chip icon size",
+  f_outdoor_temp_font: "Outdoor temperature font size",
+  f_unavailable_behavior: "Unavailable buttons",
+  f_values_hide_zero: "Hide values that are zero",
+  f_chip_calendar_lead: "Calendar chips: lead time (minutes)",
+  o_unav_off: "Show as off",
+  o_unav_grey: "Grey out",
+  o_unav_hide: "Hide",
+  s_ss_time: "time while sleeping",
+  s_ss_dark: "dark while sleeping",
+  s_wake_up: "{n} wake-up sensors",
+  s_wake_up_one: "{n} wake-up sensor",
+  s_hide_zero: "zeros hidden",
+  o_px16: "16 px",
+  o_px18: "18 px",
+  o_px22: "22 px",
+  o_px24: "24 px",
+  o_px26: "26 px",
+  o_px32: "32 px",
+  o_px36: "36 px",
+  o_px48: "48 px",
+  o_px72: "72 px",
+  o_px112: "112 px",
+  o_px188: "188 px",
   card_tap: "Tapping a button",
   card_climate: "Climate",
   f_climate_entity: "Main climate entity (chip and climate page)",
@@ -1066,6 +1101,41 @@ Object.assign(TEXTS.nl, {
   card_entities: "Entiteitpagina {n}",
   card_entity_options: "Entiteitpagina's: weergave",
   card_qrcode: "QR-code",
+  card_screensaver: "Screensaver",
+  card_notification: "Meldingsicoon",
+  card_home_display: "Startpagina: weergave",
+  f_ss_show_time: "Tijd tonen tijdens slapen",
+  f_ss_time_font: "Lettergrootte tijd",
+  f_ss_time_color: "Kleur tijd",
+  f_ss_background: "Achtergrondkleur",
+  f_wake_up_sensors: "Wek-sensoren (paneel blijft aan zolang er een aan is)",
+  f_nt_icon: "Icoon",
+  f_nt_color_read: "Kleur gelezen",
+  f_nt_color_unread: "Kleur ongelezen",
+  f_chip_font: "Grootte chip-iconen",
+  f_outdoor_temp_font: "Lettergrootte buitentemperatuur",
+  f_unavailable_behavior: "Onbeschikbare knoppen",
+  f_values_hide_zero: "Waarden van nul verbergen",
+  f_chip_calendar_lead: "Agendachips: vooraf tonen (minuten)",
+  o_unav_off: "Als uit tonen",
+  o_unav_grey: "Grijs",
+  o_unav_hide: "Verbergen",
+  s_ss_time: "tijd tijdens slapen",
+  s_ss_dark: "donker tijdens slapen",
+  s_wake_up: "{n} wek-sensoren",
+  s_wake_up_one: "{n} wek-sensor",
+  s_hide_zero: "nullen verborgen",
+  o_px16: "16 px",
+  o_px18: "18 px",
+  o_px22: "22 px",
+  o_px24: "24 px",
+  o_px26: "26 px",
+  o_px32: "32 px",
+  o_px36: "36 px",
+  o_px48: "48 px",
+  o_px72: "72 px",
+  o_px112: "112 px",
+  o_px188: "188 px",
   card_tap: "Tikken op een knop",
   card_climate: "Klimaat",
   f_climate_entity: "Hoofdklimaat (chip en klimaatpagina)",
@@ -1160,6 +1230,38 @@ const epage = (s, n) => {
   return s.entity_pages[n - 1];
 };
 const qr = (s) => (s.qrcode = s.qrcode || {});
+const sub = (s, key) => (s[key] = s[key] || {});
+/** An RGB colour from the colour selector, or from "r, g, b" typed in a plain input. */
+const rgb = (v) => {
+  const parts = Array.isArray(v) ? v : String(v ?? "").split(",");
+  const nums = parts.map((x) => Number(String(x).trim()));
+  return nums.length === 3 && nums.every((n) => Number.isFinite(n) && n >= 0 && n <= 255) ? nums.map(Math.round) : undefined;
+};
+const nested = (key, sub_key, field_key, selector, fallback) => ({
+  key: field_key,
+  selector,
+  get: (s) => s[key]?.[sub_key] ?? fallback,
+  set: (s, v) => {
+    const value = selector.color_rgb ? rgb(v) : selector.boolean ? Boolean(v) : v;
+    if (value === undefined || value === "" || value === null) delete sub(s, key)[sub_key];
+    else sub(s, key)[sub_key] = value;
+  },
+});
+/** A select of whole numbers stored as numbers; labels name each option. */
+const numberSelect = (key, options, fallback, labels) => ({
+  key,
+  selector: { select: { options: options.map(String), mode: "dropdown" } },
+  labels,
+  get: (s) => String(s[key] ?? fallback),
+  set: (s, v) => (s[key] = Number(v ?? fallback)),
+});
+const nestedSelect = (key, sub_key, field_key, options, fallback, labels) => ({
+  key: field_key,
+  selector: { select: { options: options.map(String), mode: "dropdown" } },
+  labels,
+  get: (s) => String(s[key]?.[sub_key] ?? fallback),
+  set: (s, v) => (sub(s, key)[sub_key] = Number(v ?? fallback)),
+});
 
 const plain = (key, selector) => ({ key, selector, get: (s) => s[key], set: (s, v) => (s[key] = v) });
 const entity = (key, domain) => ({
@@ -1334,6 +1436,64 @@ const CARDS = [
       { key: "qr_entity", selector: { entity: {} }, get: (s) => s.qrcode?.entity ?? "", set: (s, v) => (qr(s).entity = v || "") },
     ],
     summary: (s, t) => [s.qrcode?.value || s.qrcode?.entity ? s.qrcode.title || t._t("s_qrcode_on") : t._t("s_qrcode_off")],
+  },
+  {
+    id: "screensaver",
+    icon: "mdi:sleep",
+    tone: "info",
+    keys: ["screensaver", "wake_up_sensors"],
+    fields: [
+      nested("screensaver", "show_time", "ss_show_time", { boolean: {} }, false),
+      nestedSelect("screensaver", "time_font", "ss_time_font", [6, 11, 12], 6, { 6: "o_px72", 11: "o_px112", 12: "o_px188" }),
+      nested("screensaver", "time_color", "ss_time_color", { color_rgb: {} }, [64, 64, 64]),
+      nested("screensaver", "background", "ss_background", { color_rgb: {} }, [0, 0, 0]),
+      {
+        key: "wake_up_sensors",
+        selector: { entity: { multiple: true, domain: "binary_sensor" } },
+        get: (s) => s.wake_up_sensors || [],
+        set: (s, v) => (s.wake_up_sensors = (Array.isArray(v) ? v : []).filter(Boolean)),
+      },
+    ],
+    summary: (s, t) => [
+      t._t(s.screensaver?.show_time ? "s_ss_time" : "s_ss_dark"),
+      (s.wake_up_sensors || []).length ? t._count("s_wake_up", s.wake_up_sensors.length) : null,
+    ],
+  },
+  {
+    id: "notification",
+    icon: "mdi:email-outline",
+    tone: "purple",
+    keys: ["notification"],
+    fields: [
+      nested("notification", "icon", "nt_icon", { icon: {} }, "mdi:email"),
+      nested("notification", "color_read", "nt_color_read", { color_rgb: {} }, [200, 204, 200]),
+      nested("notification", "color_unread", "nt_color_unread", { color_rgb: {} }, [248, 0, 0]),
+    ],
+    summary: (s) => [s.notification?.icon || "mdi:email"],
+  },
+  {
+    id: "home_display",
+    icon: "mdi:format-size",
+    tone: "green",
+    keys: ["chip_font", "chip_calendar_lead", "unavailable_behavior", "outdoor_temp_font", "values_hide_zero"],
+    fields: [
+      numberSelect("chip_font", [7, 8], 7, { 7: "o_px24", 8: "o_px32" }),
+      numberSelect("outdoor_temp_font", [0, 1, 2, 3, 4, 5, 6], 4, {
+        0: "o_px16", 1: "o_px18", 2: "o_px22", 3: "o_px26", 4: "o_px36", 5: "o_px48", 6: "o_px72",
+      }),
+      numberSelect("unavailable_behavior", [0, 1, 2], 1, { 0: "o_unav_off", 1: "o_unav_grey", 2: "o_unav_hide" }),
+      plain("values_hide_zero", { boolean: {} }),
+      {
+        key: "chip_calendar_lead",
+        selector: { number: { min: 0, max: 10080, step: 5, mode: "box", unit_of_measurement: "min" } },
+        get: (s) => s.chip_calendar_lead ?? 0,
+        set: (s, v) => (s.chip_calendar_lead = Math.max(0, Math.round(Number(v) || 0))),
+      },
+    ],
+    summary: (s, t) => [
+      t._t(["o_unav_off", "o_unav_grey", "o_unav_hide"][s.unavailable_behavior ?? 1]),
+      s.values_hide_zero ? t._t("s_hide_zero") : null,
+    ],
   },
 ];
 

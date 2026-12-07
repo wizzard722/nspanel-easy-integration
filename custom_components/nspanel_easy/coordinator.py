@@ -24,6 +24,7 @@ from homeassistant.util import dt as dt_util
 
 from . import climate_page as cl
 from . import details as d
+from . import screen
 from . import settings as s
 from . import weather_pages as wp
 from .const import (
@@ -36,6 +37,7 @@ from .const import (
     CONF_DATE_FORMAT,
     CONF_DECIMAL_SEPARATOR,
     CONF_DEVICE_ID,
+    CONF_INDOOR_TEMP,
     CONF_OVERRIDES,
     CONF_PROFILE_ID,
     CONF_TEMPERATURE_UNIT,
@@ -590,7 +592,9 @@ class NSPanelCoordinator:
 
         # API subscriptions
         weather = s.resolve_weather(cfg, sorted(self.hass.states.async_entity_ids("weather")))
-        bindings = s.build_bindings(cfg, weather, self._get_attr) + home_button_bindings(cfg)
+        bindings = (
+            s.build_bindings(cfg, weather, self._get_attr) + home_button_bindings(cfg) + screen.wake_up_bindings(cfg)
+        )
         push_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%f")
         for binding in bindings:
             await self._call("api_subscribe", s.subscribe_payload(binding, push_id, self._get_attr))
@@ -619,6 +623,12 @@ class NSPanelCoordinator:
             await self._call(action, data, DELAY_BOOT_MS)
         await self._send_climate_chip()
         self._track_climate()
+
+        # Screensaver, notification icon and home page display options.
+        indoor = str(cfg.get(CONF_INDOOR_TEMP) or "")
+        embedded_indoor = not indoor or indoor == relays.get("temperature")
+        for action, data in screen.boot_calls(cfg, embedded_indoor, self._friendly_name):
+            await self._call(action, data, DELAY_BOOT_MS)
 
         # Date and time
         await self._call(

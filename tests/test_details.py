@@ -347,7 +347,7 @@ async def test_climate_flow(
     assert vals["is_climate"] == 1 and vals["embedded_climate"] == 0 and vals["button_back_font"] == 8
     lists = {c.data["id"]: c.data["txt_list"] for c in esphome_calls["component_text_list"]}
     assert lists["decimal_separator"] == ["."] and lists["temp_unit"] == ["°C"]
-    assert esphome_calls["icon"][-1].data["id"] == "chip_climate"
+    assert any(c.data["id"] == "chip_climate" for c in esphome_calls["icon"])
 
     # The chip follows the climate; the home page refreshes it.
     hass.states.async_set("climate.living", "off", {"hvac_action": "off", "temperature": 21})

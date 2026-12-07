@@ -424,7 +424,7 @@ async def test_entity_pages_and_qrcode(
     assert vals["ent_value_xcen"] == 2
     commands = [c.data["txt_list"] for c in esphome_calls["component_text_list"] if c.data["id"] == "command"]
     assert ["is_entitypage01=1", "is_entitypage02=0", "is_entitypage03=0", "is_entitypage04=0"] in commands
-    icon = esphome_calls["icon"][-1].data
+    icon = next(c.data for c in esphome_calls["icon"] if c.data["id"] == "bt_entities")
     assert icon["id"] == "bt_entities" and icon["visible"] is True and icon["icon_color"] == [200, 204, 200]
     assert esphome_calls["qrcode"][-1].data == {"title": "Wifi", "qrcode": "fixed", "show": False}
 
