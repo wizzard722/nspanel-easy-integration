@@ -8,7 +8,9 @@
  * and the profile, panel, preview and diagnostics commands listed in the README.
  */
 
-const VERSION = "0.24.0";
+const VERSION = "0.25.0";
+// Ready-made profiles (templates.py TEMPLATES), in this order in the list.
+const TEMPLATES = ["living_room", "bedroom", "kitchen", "hallway", "bathroom", "office"];
 const ESP_CLIMATE = ["climate_heat", "climate_cool", "climate_dual", "climate_pid_single", "climate_pid_dual"];
 const ESP_RELAYS = ["heater_relay", "cooler_relay", "backup_heater_relay", "backup_cooler_relay"];
 const PV_PAGES = ["home", "buttonpage01", "buttonpage02", "buttonpage03", "buttonpage04", "entitypage01", "entitypage02", "entitypage03", "entitypage04"];
@@ -484,10 +486,22 @@ class NSPanelEasyPanel extends HTMLElement {
   }
 
   async _createProfile() {
-    const name = this.shadowRoot.getElementById("newname")?.value.trim();
+    const root = this.shadowRoot;
+    const template = root.getElementById("newtemplate")?.value || "";
+    const areaId = root.getElementById("newarea")?.value || "";
+    let name = root.getElementById("newname")?.value.trim();
+    if (!name && template) {
+      // A template without a name: call it after the area, else after the room type.
+      name = (areaId && this._hass?.areas?.[areaId]?.name) || this._t(`template_${template}`);
+    }
     if (!name) return;
+    const msg = { type: "nspanel_easy/profiles/create", name: name.slice(0, 64) };
+    if (template) {
+      msg.template = template;
+      if (areaId) msg.area_id = areaId;
+    }
     try {
-      const { profile_id } = await this._hass.connection.sendMessagePromise({ type: "nspanel_easy/profiles/create", name });
+      const { profile_id } = await this._hass.connection.sendMessagePromise(msg);
       this._creating = false;
       this._openView("profile", profile_id);
     } catch (err) {
@@ -815,6 +829,17 @@ class NSPanelEasyPanel extends HTMLElement {
     const selected = [...this._selected].filter((id) => visible.some((p) => p.entry_id === id));
     const create = this._creating
       ? `<span class="newprof"><input id="newname" type="text" maxlength="64" placeholder="${esc(this._t("new_profile_name"))}" />
+           <select id="newtemplate" title="${esc(this._t("template"))}">
+             <option value="">${esc(this._t("template_empty"))}</option>
+             ${TEMPLATES.map((id) => `<option value="${id}">${esc(this._t(`template_${id}`))}</option>`).join("")}
+           </select>
+           <select id="newarea" title="${esc(this._t("template_area"))}">
+             <option value="">${esc(this._t("template_no_area"))}</option>
+             ${Object.values(this._hass?.areas || {})
+               .sort((x, y) => String(x.name).localeCompare(String(y.name)))
+               .map((ar) => `<option value="${esc(ar.area_id)}">${esc(ar.name)}</option>`)
+               .join("")}
+           </select>
            <button class="link" data-act="create-profile">${esc(this._t("create"))}</button>
            <button class="link" data-act="new-profile">${esc(this._t("cancel"))}</button></span>`
       : `<button class="link" data-act="new-profile"><ha-icon icon="mdi:plus"></ha-icon>${esc(this._t("new_profile"))}</button>`;
@@ -1706,6 +1731,16 @@ Object.assign(TEXTS.en, {
   edit_profile: "Edit profile",
   new_profile: "New profile",
   new_profile_name: "Name of the new profile",
+  template: "Template",
+  template_empty: "Empty profile",
+  template_area: "Fill from area",
+  template_no_area: "No area",
+  template_living_room: "Living room",
+  template_bedroom: "Bedroom",
+  template_kitchen: "Kitchen",
+  template_hallway: "Hallway",
+  template_bathroom: "Bathroom",
+  template_office: "Office",
   create: "Create",
   profile_changed: "Profile changed. The panel fetches its new settings.",
   read_only: "Only administrators can change settings.",
@@ -1946,6 +1981,16 @@ Object.assign(TEXTS.nl, {
   edit_profile: "Profiel bewerken",
   new_profile: "Nieuw profiel",
   new_profile_name: "Naam van het nieuwe profiel",
+  template: "Sjabloon",
+  template_empty: "Leeg profiel",
+  template_area: "Vullen uit ruimte",
+  template_no_area: "Geen ruimte",
+  template_living_room: "Woonkamer",
+  template_bedroom: "Slaapkamer",
+  template_kitchen: "Keuken",
+  template_hallway: "Hal",
+  template_bathroom: "Badkamer",
+  template_office: "Werkkamer",
   create: "Maken",
   profile_changed: "Profiel gewijzigd. Het paneel haalt zijn nieuwe instellingen op.",
   read_only: "Alleen beheerders kunnen instellingen wijzigen.",
@@ -3484,7 +3529,7 @@ const STYLE = `
   .link.name:hover { text-decoration: underline; }
   .icon.update { color: var(--tone-on, #ff9800); }
   .link ha-icon { --mdc-icon-size: 18px; flex: none; }
-  .newprof { display: inline-flex; gap: 8px; align-items: center; }
+  .newprof { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .newprof input, .namefield input, select { padding: 6px 8px; border-radius: 6px; border: 1px solid var(--divider-color);
     background: var(--card-background-color); color: inherit; font: inherit; }
   .namefield { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; font-size: 13px; color: var(--secondary-text-color); }

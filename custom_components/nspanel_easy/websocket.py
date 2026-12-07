@@ -18,7 +18,7 @@ from homeassistant.helpers import floor_registry as fr
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from . import esphome_config as esp
-from . import upstream
+from . import templates, upstream
 from .blueprint_import import async_find
 from .const import (
     API_VERSION,
@@ -259,18 +259,23 @@ async def ws_profiles(hass: HomeAssistant, connection: ActiveConnection, msg: di
     {
         vol.Required("type"): f"{DOMAIN}/profiles/create",
         vol.Required("name"): vol.All(str, vol.Strip, vol.Length(min=1, max=64)),
-        vol.Optional("copy_from"): str,
+        vol.Exclusive("copy_from", "source"): str,
+        vol.Exclusive("template", "source"): vol.In(list(templates.TEMPLATES)),
+        vol.Optional("area_id"): vol.Any(None, str),
     }
 )
 @require_admin
 @async_response
 async def ws_profile_create(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Create a profile, empty or as a copy of another."""
+    """Create a profile: empty, as a copy of another, or from a template filled with an area's entities."""
     store = await async_get_profile_store(hass)
     if "copy_from" in msg and msg["copy_from"] not in store.profiles:
         connection.send_error(msg["id"], "not_found", "Profile not found")
         return
-    settings = store.get_settings(msg["copy_from"]) if "copy_from" in msg else {}
+    if "template" in msg:
+        settings = templates.build(hass, msg["template"], msg.get("area_id"))
+    else:
+        settings = store.get_settings(msg["copy_from"]) if "copy_from" in msg else {}
     profile_id = await store.async_create(msg["name"], settings)
     connection.send_result(msg["id"], {"profile_id": profile_id})
 

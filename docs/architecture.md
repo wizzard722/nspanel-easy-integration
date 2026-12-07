@@ -48,6 +48,7 @@ firmware and changes nothing there.
 | `actions.py` | Own actions of buttons, run as a script sequence |
 | `esphome_config.py`, `firmware.py` | The panel's ESPHome YAML and add-ons; build and install with progress (ADR 0016) |
 | `upstream.py` | The newest NSPanel Easy release on GitHub (ADR 0018) |
+| `templates.py` | Ready-made profiles: a room type filled with an area's entities (ADR 0020) |
 | `health.py` | Repairs for a panel that stays offline or runs older firmware (ADR 0019) |
 | `frontend/nspanel-easy-panel.js` | The NSPanels sidebar page: one bundle without a build (ADR 0010) |
 

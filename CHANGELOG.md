@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.25.0 – 2026-12-07
+
+**New**
+- **Ready-made profiles**: **+ New profile** offers templates (living room, bedroom, kitchen, hallway,
+  bathroom, office) and an area. The profile is filled with the area's entities: button pages, chips,
+  climate, temperature sensor, weather, and a wake-up motion sensor for hallway and bathroom (ADR 0020).
+
 ## v0.24.0 – 2026-12-07
 
 **New**

@@ -155,6 +155,14 @@ After installation **NSPanels** appears in the Home Assistant sidebar, with all 
 
 The page updates live.
 
+### Ready-made profiles
+
+**+ New profile** can start from a template: living room, bedroom, kitchen, hallway, bathroom or office. Pick
+an area as well, and the profile is filled with that area's lights and switches, scenes, covers, media and
+fans (button pages), chips, climate entity, temperature sensor and, for the hallway and bathroom, a motion
+sensor that wakes the panel. Without a name the profile is named after the area. The NSPanels' own relays are
+left out. Afterwards it is an ordinary profile.
+
 ### Editing a profile
 
 Open a profile with the pencil on its card (grouping *Per profile*), or create one with **New profile**.
