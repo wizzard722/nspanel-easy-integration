@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.6.3 – 2026-12-07
+
+**New**
+- Own icon: a wall panel with a screen and two buttons. Shipped as brand images in
+  `custom_components/nspanel_easy/brand/` (shown by Home Assistant 2026.3 and later), and in the README.
+  Source: `docs/images/icon.svg`.
+
+
 ## v0.6.2 – 2026-12-07
 
 **Changed**

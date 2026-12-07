@@ -1,3 +1,5 @@
+<img src="docs/images/icon.png" alt="NSPanel Easy integration icon" width="128" align="right">
+
 # NSPanel Easy – Home Assistant integration
 
 A Home Assistant integration for Sonoff NSPanels running the [NSPanel Easy](https://github.com/edwardtfn/NSPanel-Easy)
