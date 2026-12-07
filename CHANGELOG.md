@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.22.4 – 2026-12-07
+
+**Fixed**
+- Panels that set up at the same time (e.g. when Home Assistant starts) could each load their own copy of
+  the profiles. A profile made later, for example by **Take over all** from the blueprint, was then unknown
+  to some panels: they showed *No profile* on the NSPanels page and got empty settings. All panels now share
+  one profile store.
+
 ## v0.22.3 – 2026-12-07
 
 **Changed**

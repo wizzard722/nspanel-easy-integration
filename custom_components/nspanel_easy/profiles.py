@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import uuid
 from collections.abc import Callable
@@ -16,6 +17,7 @@ from .const import DOMAIN, SIGNAL_PANELS_UPDATED, STORAGE_KEY_PROFILES, STORAGE_
 
 ProfileListener = Callable[[str], None]
 PROFILE_STORE: HassKey[ProfileStore] = HassKey(f"{DOMAIN}_profiles")
+PROFILE_LOCK: HassKey[asyncio.Lock] = HassKey(f"{DOMAIN}_profiles_lock")
 
 
 class ProfileStore:
@@ -90,9 +92,15 @@ class ProfileStore:
 
 
 async def async_get_profile_store(hass: HomeAssistant) -> ProfileStore:
-    """The shared profile store, loaded once."""
-    if (store := hass.data.get(PROFILE_STORE)) is None:
-        store = ProfileStore(hass)
-        await store.async_load()
-        hass.data[PROFILE_STORE] = store
+    """The shared profile store, loaded once.
+
+    Panels set up at the same time all ask for it; the lock makes sure they get one and the same store.
+    With a store per caller, profiles made later (e.g. by the blueprint import) were unknown to some panels.
+    """
+    lock = hass.data.setdefault(PROFILE_LOCK, asyncio.Lock())
+    async with lock:
+        if (store := hass.data.get(PROFILE_STORE)) is None:
+            store = ProfileStore(hass)
+            await store.async_load()
+            hass.data[PROFILE_STORE] = store
     return store
