@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.26.1 – 2026-12-07
+
+**Changed**
+- The message after saving says that the panels fetch the new settings by themselves within 20 seconds (the
+  firmware spreads the panels over that window); *Send settings again* is not needed after saving.
+
 ## v0.26.0 – 2026-12-07
 
 **New**

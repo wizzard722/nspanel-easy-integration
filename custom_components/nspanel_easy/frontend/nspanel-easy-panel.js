@@ -8,7 +8,7 @@
  * and the profile, panel, preview and diagnostics commands listed in the README.
  */
 
-const VERSION = "0.26.0";
+const VERSION = "0.26.1";
 // NSPanel Easy documentation of each add-on (upstream docs site).
 const UPSTREAM_DOCS = "https://edwardtfn.github.io/NSPanel-Easy/";
 const ADDON_DOCS = {
@@ -1740,8 +1740,8 @@ Object.assign(TEXTS.en, {
   unsaved: "Not saved",
   save: "Save",
   cancel: "Cancel",
-  saved_profile: "Profile saved. Its panels fetch the new settings.",
-  saved_panel: "Panel saved. It fetches the new settings.",
+  saved_profile: "Profile saved. Its panels fetch the new settings by themselves, each within 20 seconds.",
+  saved_panel: "Panel saved. It fetches the new settings by itself within 20 seconds.",
   save_failed: "Could not save: {error}",
   unsaved_first: "Save or cancel your changes first.",
   tab_settings: "Settings",
@@ -2002,8 +2002,8 @@ Object.assign(TEXTS.nl, {
   unsaved: "Niet opgeslagen",
   save: "Opslaan",
   cancel: "Annuleren",
-  saved_profile: "Profiel opgeslagen. De panelen halen de nieuwe instellingen op.",
-  saved_panel: "Paneel opgeslagen. Het haalt de nieuwe instellingen op.",
+  saved_profile: "Profiel opgeslagen. De panelen halen de nieuwe instellingen zelf op, elk binnen 20 seconden.",
+  saved_panel: "Paneel opgeslagen. Het haalt de nieuwe instellingen zelf op, binnen 20 seconden.",
   save_failed: "Opslaan mislukt: {error}",
   unsaved_first: "Sla je wijzigingen eerst op of annuleer ze.",
   tab_settings: "Instellingen",
