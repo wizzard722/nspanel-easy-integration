@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.15.0 – 2026-12-07
+
+**New**
+- **Graph page**: a home value with *Graph* on opens a graph of the last 24 hours when you tap it (5-minute means
+  from the recorder; sensors with a state class). Optional fixed minimum and maximum. The panel asks for the
+  newest periods every 5 minutes, and the current value follows the entity while the page is open.
+- **Home value cards** (Home value 1–4): icon, icon colour, text colour and the graph options per value.
+- Text colour of the outdoor and indoor temperature on the home page.
+- The panel now gets the decimals of the home values (also when it asks again for a value that had no number
+  at boot), as with the blueprint.
+- Taking over from the blueprint also takes all of these.
+
+
 ## v0.14.0 – 2026-12-07
 
 **New**

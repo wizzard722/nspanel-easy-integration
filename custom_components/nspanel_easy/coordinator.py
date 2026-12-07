@@ -24,6 +24,7 @@ from homeassistant.util import dt as dt_util
 
 from . import climate_page as cl
 from . import details as d
+from . import home_values as hv
 from . import screen
 from . import settings as s
 from . import utilities as ut
@@ -354,6 +355,9 @@ class NSPanelCoordinator:
             await self._action_call(data)
         elif event_type == "generic":
             await self._generic(data)
+        elif event_type == "home_value_format":
+            for action, call_data in hv.decimals_calls(self.hass, self.settings):
+                await self._call(action, call_data)
 
     async def _generic(self, data: Mapping[str, Any]) -> None:
         """Other panel events (blueprint "Other events"): light settings and the climate chip."""
@@ -364,6 +368,8 @@ class NSPanelCoordinator:
                 await self._action_call(
                     {"action": "light.turn_on", "entity": entity, "key": component, "value": data["value"]}
                 )
+        elif page == hv.GRAPH_PAGE and component == "graph" and data.get("event") == "refresh":
+            await self._graph_append(entity, data.get("value"))
         elif (
             page == PAGE_HOME
             and component == "climate"
@@ -397,6 +403,9 @@ class NSPanelCoordinator:
         if page == ut.PAGE:
             await self._open_utilities()
             return
+        if page == hv.GRAPH_PAGE:
+            await self._open_graph(entity)
+            return
         entities = page_entities(self.settings, page)
         if not entities:
             return
@@ -410,6 +419,41 @@ class NSPanelCoordinator:
                 )
 
         self._page_unsub = async_track_state_change_event(self.hass, entities, _changed)
+
+    async def _open_graph(self, entity: str) -> None:
+        """Fill the graph page of a home value, and keep its current value up to date while it is open."""
+        rules = (await async_get_preview_data(self.hass))["icon_rules"]
+        calls = hv.config_calls(self.hass, self.settings, entity, lambda st, own: entity_icon(st, rules, own))
+        if not calls:
+            return
+        for action, data in calls:
+            await self._call(action, data)
+        start, end = hv.period(dt_util.now())
+        if (points := await hv.async_history(self.hass, entity, start, end)) is not None:
+            await self._call("component_text_list", {"page": "mem", "id": "graph_history", "txt_list": points})
+
+        @callback
+        def _changed(_event: Event[EventStateChangedData]) -> None:
+            if self.current_page == hv.GRAPH_PAGE:
+                self.entry.async_create_background_task(
+                    self.hass, self._call(*hv.value_now(self.hass, self.settings, entity)), "nspanel_easy_graph"
+                )
+
+        self._page_unsub = async_track_state_change_event(self.hass, [entity], _changed)
+
+    async def _graph_append(self, entity: str, since: Any) -> None:
+        """The periods completed since the newest one the graph shows."""
+        if self.current_page != hv.GRAPH_PAGE or hv.graph_value(self.settings, entity) is None:
+            return
+        try:
+            start, end = hv.period(dt_util.now(), int(since))
+        except (TypeError, ValueError):
+            return
+        if end <= start:
+            return
+        points = await hv.async_history(self.hass, entity, start, end)
+        if points is not None and len(points) > 1:
+            await self._call("component_text_list", {"page": "mem", "id": "graph_append", "txt_list": points})
 
     async def _open_utilities(self) -> None:
         """Fill the utilities page, and send a group again when one of its entities changes while it is open."""
@@ -655,6 +699,8 @@ class NSPanelCoordinator:
         self._track_climate()
 
         await self._call(*ut.boot_call(cfg), DELAY_BOOT_MS)
+        for action, data in hv.boot_calls(self.hass, cfg):
+            await self._call(action, data, DELAY_BOOT_MS)
 
         # Screensaver, notification icon and home page display options.
         indoor = str(cfg.get(CONF_INDOOR_TEMP) or "")

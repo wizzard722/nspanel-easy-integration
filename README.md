@@ -72,6 +72,8 @@ integration entry only points there. Settings belong to a profile; a panel can h
 | | Indoor temperature | Sensor or climate entity; empty = the panel's own temperature sensor. |
 | | Show outdoor/indoor temperature | On or off on the home page. |
 | | Values | Up to 4 entities with a unit. |
+| | Outdoor/indoor temperature colour | Text colour of the temperatures on the home page. |
+| Home value 1–4 | Icon, icon and text colour, Graph (min, max) | Per home value; with *Graph*, a tap on the value opens a graph of the last 24 hours (5-minute means from the recorder). |
 | | Weather pages: maximum first | The weather pages (today and the next four days) show the maximum temperature before the minimum. |
 | Chips | Chips | Up to 7 status icons at the top. |
 | Button page 1–4 | Page title | Title at the top. |
@@ -101,7 +103,7 @@ button pages (name, icon, colour, confirm, state entity, icon size), the home pa
 hardware buttons and relays (entity, label, colours, bar and label pages, local fallback, relay chip icons), the
 entity pages, the QR code, the climate settings, the weather page order, the screensaver and wake-up sensors, the notification icon, the
 home page display options, the climate page buttons, the calibration reference, the entity overrides, the
-utilities page and the tap behaviour. Automations with exactly the same settings share
+utilities page, the home value colours and graphs and the tap behaviour. Automations with exactly the same settings share
 one profile. Optionally the panels get their new profile right away, and the blueprint automations are turned
 off so they don't act on the panels as well. Settings of pages the integration does not handle yet (entities,
 climate, alarm, media, screensaver, ...) stay in the automation; the list shows them per automation. All
@@ -278,7 +280,7 @@ don't ask at the same moment.
 
 ## Known limitations
 
-- Not yet converted from the blueprint: graph page, alarm page (code), custom actions for hold and double click, and custom icons/colours per button in the form.
+- Not yet converted from the blueprint: alarm page (code), custom actions for hold and double click, and custom icons/colours per button in the form.
 - Taking over from the blueprint reads `automations.yaml`; blueprint automations kept in YAML packages are not
   found.
 - The live preview covers the home page, the four button pages and the four entity pages, not the weather pages.

@@ -47,6 +47,7 @@ from .entity_pages import (
     ENTITIES_PER_PAGE,
     ENTITY_PAGES,
 )
+from .home_values import CONF_INDOOR_COLOR, CONF_OUTDOOR_COLOR
 from .screen import (
     CHIP_FONTS,
     CONF_CALENDAR_LEAD,
@@ -76,6 +77,8 @@ GROUPS: dict[str, list[str]] = {
         CONF_SHOW_INDOOR,
         CONF_HOME_VALUES,
         CONF_WEATHER_MAX_FIRST,
+        CONF_OUTDOOR_COLOR,
+        CONF_INDOOR_COLOR,
     ],
     "chips": [CONF_CHIPS],
     "buttons": [CONF_BUTTON_PAGES],
@@ -103,6 +106,17 @@ _ENTITY_ITEM = vol.Schema({vol.Required("entity"): cv.entity_id}, extra=vol.ALLO
 _FORMAT = vol.All(str, vol.Length(min=1, max=64))
 # An entity page keeps the place of each entity: an empty slot is {}.
 _COLOR = vol.All([vol.All(vol.Coerce(int), vol.Range(min=0, max=255))], vol.Length(min=3, max=3))
+_HOME_VALUE = vol.Schema(
+    {
+        vol.Required("entity"): cv.entity_id,
+        vol.Optional("icon_color"): _COLOR,
+        vol.Optional("label_color"): _COLOR,
+        vol.Optional("graph"): bool,
+        vol.Optional("graph_min"): vol.Any(None, vol.Coerce(str)),
+        vol.Optional("graph_max"): vol.Any(None, vol.Coerce(str)),
+    },
+    extra=vol.ALLOW_EXTRA,
+)
 _SLOT = vol.Schema({vol.Optional("entity"): cv.entity_id}, extra=vol.ALLOW_EXTRA)
 
 SETTINGS_SCHEMA = vol.Schema(
@@ -116,7 +130,9 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional(CONF_SHOW_OUTDOOR): bool,
         vol.Optional(CONF_SHOW_INDOOR): bool,
         vol.Optional(CONF_WEATHER_MAX_FIRST): bool,
-        vol.Optional(CONF_HOME_VALUES): vol.All([_ENTITY_ITEM], vol.Length(max=HOME_VALUE_COUNT)),
+        vol.Optional(CONF_OUTDOOR_COLOR): _COLOR,
+        vol.Optional(CONF_INDOOR_COLOR): _COLOR,
+        vol.Optional(CONF_HOME_VALUES): vol.All([_HOME_VALUE], vol.Length(max=HOME_VALUE_COUNT)),
         vol.Optional(CONF_CHIPS): vol.All([_ENTITY_ITEM], vol.Length(max=CHIP_COUNT)),
         vol.Optional(CONF_BUTTON_PAGES): vol.All(
             [

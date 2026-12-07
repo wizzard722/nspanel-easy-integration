@@ -8,7 +8,7 @@
  * and the profile, panel, preview and diagnostics commands listed in the README.
  */
 
-const VERSION = "0.14.0";
+const VERSION = "0.15.0";
 const PV_PAGES = ["home", "buttonpage01", "buttonpage02", "buttonpage03", "buttonpage04", "entitypage01", "entitypage02", "entitypage03", "entitypage04"];
 const SWIPE_MIN = 40; // px
 
@@ -1130,6 +1130,17 @@ Object.assign(TEXTS.en, {
   card_entities: "Entity page {n}",
   card_entity_options: "Entity pages: display",
   card_qrcode: "QR code",
+  card_home_value: "Home value {n}",
+  f_hv_icon: "Icon",
+  f_hv_icon_color: "Icon colour",
+  f_hv_label_color: "Text colour",
+  f_hv_graph: "Graph of the last 24 hours on tap (sensors with a state class)",
+  f_hv_graph_min: "Graph minimum (empty = automatic)",
+  f_hv_graph_max: "Graph maximum (empty = automatic)",
+  f_outdoor_temp_color: "Outdoor temperature colour",
+  f_indoor_temp_color: "Indoor temperature colour",
+  s_graph: "graph",
+  s_hv_empty: "choose the value on the Home page card first",
   card_utilities: "Utilities page",
   card_utilities_grid: "Utilities: grid",
   card_utilities_home: "Utilities: home",
@@ -1298,6 +1309,17 @@ Object.assign(TEXTS.nl, {
   card_entities: "Entiteitpagina {n}",
   card_entity_options: "Entiteitpagina's: weergave",
   card_qrcode: "QR-code",
+  card_home_value: "Startwaarde {n}",
+  f_hv_icon: "Icoon",
+  f_hv_icon_color: "Icoonkleur",
+  f_hv_label_color: "Tekstkleur",
+  f_hv_graph: "Grafiek van de laatste 24 uur bij tikken (sensoren met een state class)",
+  f_hv_graph_min: "Minimum grafiek (leeg = automatisch)",
+  f_hv_graph_max: "Maximum grafiek (leeg = automatisch)",
+  f_outdoor_temp_color: "Kleur buitentemperatuur",
+  f_indoor_temp_color: "Kleur binnentemperatuur",
+  s_graph: "grafiek",
+  s_hv_empty: "kies eerst de waarde op de kaart Home-pagina",
   card_utilities: "Hulpmiddelenpagina",
   card_utilities_grid: "Hulpmiddelen: net",
   card_utilities_home: "Hulpmiddelen: huis",
@@ -1492,6 +1514,19 @@ const utilityField = (name, key, selector) => ({
     if (!Object.keys(group).length) delete groups[name];
   },
 });
+/** A field of home value n (settings.home_values[n - 1].<key>); only when that value has an entity. */
+const homeValueField = (n, key, selector, fallback) => ({
+  key: `hv_${key}`,
+  selector,
+  get: (s) => s.home_values?.[n - 1]?.[key] ?? fallback,
+  set: (s, v) => {
+    const item = s.home_values?.[n - 1];
+    if (!item) return;
+    const value = selector.color_rgb ? rgb(v) : selector.boolean ? Boolean(v) : v;
+    if (value === undefined || value === null || value === "" || value === false) delete item[key];
+    else item[key] = value;
+  },
+});
 /** A select of whole numbers stored as numbers; labels name each option. */
 const numberSelect = (key, options, fallback, labels) => ({
   key,
@@ -1541,7 +1576,7 @@ const CARDS = [
     id: "home",
     icon: "mdi:home-outline",
     tone: "green",
-    keys: ["weather_entity", "outdoor_temp_entity", "indoor_temp_entity", "show_outdoor_temp", "show_indoor_temp", "home_values", "weather_forecast_max_first"],
+    keys: ["weather_entity", "outdoor_temp_entity", "indoor_temp_entity", "show_outdoor_temp", "show_indoor_temp", "home_values", "weather_forecast_max_first", "outdoor_temp_color", "indoor_temp_color"],
     fields: [
       entity("weather_entity", "weather"),
       entity("outdoor_temp_entity", ["sensor", "weather"]),
@@ -1550,6 +1585,8 @@ const CARDS = [
       plain("show_indoor_temp", { boolean: {} }),
       entityList("home_values", 4),
       plain("weather_forecast_max_first", { boolean: {} }),
+      { ...plain("outdoor_temp_color", { color_rgb: {} }), get: (s) => s.outdoor_temp_color ?? [255, 255, 255], set: (s, v) => (s.outdoor_temp_color = rgb(v)) },
+      { ...plain("indoor_temp_color", { color_rgb: {} }), get: (s) => s.indoor_temp_color ?? [255, 255, 255], set: (s, v) => (s.indoor_temp_color = rgb(v)) },
     ],
     summary: (s, t) => [
       s.weather_entity ? t._name(s.weather_entity) : t._t("s_weather_auto"),
@@ -1700,6 +1737,26 @@ const CARDS = [
       s.relay1_entity || s.relay2_entity || s.thermostat_entity ? t._t("s_overrides") : null,
     ],
   },
+  ...[1, 2, 3, 4].map((n) => ({
+    id: `home_value_${n}`,
+    n,
+    title: "card_home_value",
+    icon: "mdi:numeric",
+    tone: "green",
+    keys: ["home_values"],
+    fields: [
+      homeValueField(n, "icon", { icon: {} }, ""),
+      homeValueField(n, "icon_color", { color_rgb: {} }, [200, 204, 200]),
+      homeValueField(n, "label_color", { color_rgb: {} }, [200, 204, 200]),
+      homeValueField(n, "graph", { boolean: {} }, false),
+      homeValueField(n, "graph_min", { text: {} }, ""),
+      homeValueField(n, "graph_max", { text: {} }, ""),
+    ],
+    summary: (s, t) => {
+      const v = s.home_values?.[n - 1];
+      return v ? [t._name(v.entity), v.graph ? t._t("s_graph") : null] : [t._t("s_hv_empty")];
+    },
+  })),
   {
     id: "utilities",
     icon: "mdi:gauge",

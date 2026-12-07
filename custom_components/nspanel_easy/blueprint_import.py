@@ -70,6 +70,7 @@ from .entity_pages import (
     ENTITY_PAGES,
 )
 from .hardware import CONF_HARDWARE, CONF_HOME_BUTTONS, CONF_HOME_BUTTONS_FONT, CONF_HOME_ICONS, HOME_BUTTON_COUNT
+from .home_values import CONF_INDOOR_COLOR, CONF_OUTDOOR_COLOR
 from .preview import panel_entities
 from .screen import (
     CONF_CALENDAR_LEAD,
@@ -106,7 +107,8 @@ _COLORS = {"date_label_color": CONF_DATE_COLOR, "time_label_color": CONF_TIME_CO
 TAKEN = re.compile(
     "^(nspanel_name|button_pages_icon_size|"
     + "|".join([*_PLAIN, *_ENTITIES, *_COLORS])
-    + r"|home_value0[1-4](_icon|_icon_color)?|chip0[1-7](_icon|_icon_color|_inverted)?"
+    + r"|home_value0[1-4](_icon|_icon_color|_label_color|_graph|_graph_min|_graph_max)?"
+    + r"|home_(outdoor|indoor)_temp_label_color|chip0[1-7](_icon|_icon_color|_inverted)?"
     + r"|button_page0[1-4]_label|entity(0[1-9]|[12][0-9]|3[0-2])"
     + r"(_name|_icon|_icon_color|_confirm|_state_entity|_state_value)?"
     + r"|custom_buttons_font_size|home_custom_button0[1-7](_icon|_name|_confirm)?"
@@ -149,7 +151,7 @@ def _item(inputs: Mapping[str, Any], key: str, extras: Mapping[str, str]) -> dic
     item: dict[str, Any] = {"entity": entity}
     for suffix, field in extras.items():
         value = inputs.get(f"{key}_{suffix}")
-        if field == "icon_color":
+        if field in ("icon_color", "label_color"):
             value = _color(value)
         if field == "state_entity":
             value = _entity(value)
@@ -174,7 +176,15 @@ def convert(inputs: Mapping[str, Any], own_temperature: str = "") -> dict[str, A
     with contextlib.suppress(KeyError, TypeError, ValueError):
         settings[CONF_ICON_SIZE] = int(inputs["button_pages_icon_size"])
 
-    values = [_item(inputs, f"home_value{n:02d}", {"icon": "icon", "icon_color": "icon_color"}) for n in range(1, 5)]
+    extras = {
+        "icon": "icon",
+        "icon_color": "icon_color",
+        "label_color": "label_color",
+        "graph": "graph",
+        "graph_min": "graph_min",
+        "graph_max": "graph_max",
+    }
+    values = [_item(inputs, f"home_value{n:02d}", extras) for n in range(1, 5)]
     settings[CONF_HOME_VALUES] = [v for v in values if v][:HOME_VALUE_COUNT]
     chips = [
         _item(inputs, f"chip{n:02d}", {"icon": "icon", "icon_color": "icon_color", "inverted": "inverted"})
@@ -236,6 +246,12 @@ def convert(inputs: Mapping[str, Any], own_temperature: str = "") -> dict[str, A
         settings[CONF_TAP_BEHAVIOR] = inputs["button_tap_behavior"]
     settings.update(_screen(inputs))
     settings.update(_panel_parts(inputs))
+    for key, name in (
+        (CONF_OUTDOOR_COLOR, "home_outdoor_temp_label_color"),
+        (CONF_INDOOR_COLOR, "home_indoor_temp_label_color"),
+    ):
+        if (color := _color(inputs.get(name))) is not None:
+            settings[key] = color
     if utilities := _utilities(inputs):
         settings[CONF_UTILITIES] = utilities
     # Which fixed icons the home page shows (the pages behind them are not taken over yet).
