@@ -9,6 +9,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import floor_registry as fr
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.typing import WebSocketGenerator
@@ -31,7 +32,8 @@ async def test_panels(
     esphome_calls: dict[str, list[ServiceCall]],
     hass_storage_profiles: Any,
 ) -> None:
-    area = ar.async_get(hass).async_create("Woonkamer")
+    floor = fr.async_get(hass).async_create("Begane grond", level=0)
+    area = ar.async_get(hass).async_create("Woonkamer", floor_id=floor.floor_id)
     dr.async_get(hass).async_update_device(panel_device.id, area_id=area.id)
     missing = MockConfigEntry(domain=DOMAIN, title="Zolder", data={"device_id": "gone", "profile_id": "p1"})
     missing.add_to_hass(hass)
@@ -50,6 +52,8 @@ async def test_panels(
         "device_id": panel_device.id,
         "name": "NSPanel Test",
         "area": "Woonkamer",
+        "floor": "Begane grond",
+        "floor_level": 0,
         "firmware": "2026.12.0 (ESPHome 2026.11.0)",
         "profile_id": "p1",
         "profile_name": "Woonruimtes",
@@ -63,6 +67,7 @@ async def test_panels(
     assert other["loaded"] is False
     assert other["available"] is False
     assert other["area"] is None
+    assert other["floor"] is None
     assert other["profile_name"] is None
 
 

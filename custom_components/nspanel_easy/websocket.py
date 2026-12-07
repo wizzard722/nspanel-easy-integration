@@ -14,6 +14,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import floor_registry as fr
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import CONF_DEVICE_ID, CONF_OVERRIDES, CONF_PROFILE_ID, DOMAIN, SIGNAL_PANELS_UPDATED
@@ -34,6 +35,7 @@ def _panel(hass: HomeAssistant, entry: NSPanelConfigEntry) -> dict[str, Any]:
     device_id: str = entry.data[CONF_DEVICE_ID]
     device = dr.async_get(hass).async_get(device_id)
     area = ar.async_get(hass).async_get_area(device.area_id) if device and device.area_id else None
+    floor = fr.async_get(hass).async_get_floor(area.floor_id) if area and area.floor_id else None
     coordinator: NSPanelCoordinator | None = entry.runtime_data if entry.state is ConfigEntryState.LOADED else None
     profile_id: str | None = entry.data.get(CONF_PROFILE_ID)
     profile_name = coordinator.profiles.name(profile_id) if coordinator else None
@@ -42,6 +44,8 @@ def _panel(hass: HomeAssistant, entry: NSPanelConfigEntry) -> dict[str, Any]:
         "device_id": device_id,
         "name": (device.name_by_user or device.name) if device else entry.title,
         "area": area.name if area else None,
+        "floor": floor.name if floor else None,
+        "floor_level": floor.level if floor else None,
         "firmware": device.sw_version if device else None,
         "profile_id": profile_id,
         "profile_name": profile_name,
