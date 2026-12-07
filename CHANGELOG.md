@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.14.0 – 2026-12-07
+
+**New**
+- **Utilities page** (energy dashboard): the icon on the home page, page title and icon, and the groups grid,
+  home and 1–6 (label, icon, two values, colour, flow direction from a reference sensor, reversed or not). The
+  integration fills the page when the panel opens it and sends a group again when one of its values changes,
+  as the blueprint does. New cards on the NSPanels page; taking over from the blueprint also takes all of these.
+
+
 ## v0.13.0 – 2026-12-07
 
 **New**

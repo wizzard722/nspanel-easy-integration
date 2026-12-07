@@ -26,6 +26,7 @@ from . import climate_page as cl
 from . import details as d
 from . import screen
 from . import settings as s
+from . import utilities as ut
 from . import weather_pages as wp
 from .const import (
     BOOT_SETTINGS_STEPS,
@@ -393,6 +394,9 @@ class NSPanelCoordinator:
             await self._send_climate_chip()
         if page in wp.WEATHER_PAGES:
             await self._send_weather_page(page)
+        if page == ut.PAGE:
+            await self._open_utilities()
+            return
         entities = page_entities(self.settings, page)
         if not entities:
             return
@@ -406,6 +410,26 @@ class NSPanelCoordinator:
                 )
 
         self._page_unsub = async_track_state_change_event(self.hass, entities, _changed)
+
+    async def _open_utilities(self) -> None:
+        """Fill the utilities page, and send a group again when one of its entities changes while it is open."""
+        for action, data in ut.page_calls(self.hass, self.settings):
+            await self._call(action, data)
+        if not (watched := ut.entities(self.settings)):
+            return
+
+        async def _refresh(entity: str) -> None:
+            for action, data in ut.page_calls(self.hass, self.settings, constructor=False, changed=entity):
+                await self._call(action, data)
+
+        @callback
+        def _changed(event: Event[EventStateChangedData]) -> None:
+            if self.current_page == ut.PAGE:
+                self.entry.async_create_background_task(
+                    self.hass, _refresh(event.data["entity_id"]), "nspanel_easy_utilities"
+                )
+
+        self._page_unsub = async_track_state_change_event(self.hass, watched, _changed)
 
     async def _open_details(self, page: str, entity: str) -> None:
         """Send the snapshot of a details page, and again on each change of its entities while it is open."""
@@ -629,6 +653,8 @@ class NSPanelCoordinator:
             await self._call(action, data, DELAY_BOOT_MS)
         await self._send_climate_chip()
         self._track_climate()
+
+        await self._call(*ut.boot_call(cfg), DELAY_BOOT_MS)
 
         # Screensaver, notification icon and home page display options.
         indoor = str(cfg.get(CONF_INDOOR_TEMP) or "")

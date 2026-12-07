@@ -8,7 +8,7 @@
  * and the profile, panel, preview and diagnostics commands listed in the README.
  */
 
-const VERSION = "0.13.0";
+const VERSION = "0.14.0";
 const PV_PAGES = ["home", "buttonpage01", "buttonpage02", "buttonpage03", "buttonpage04", "entitypage01", "entitypage02", "entitypage03", "entitypage04"];
 const SWIPE_MIN = 40; // px
 
@@ -1130,6 +1130,28 @@ Object.assign(TEXTS.en, {
   card_entities: "Entity page {n}",
   card_entity_options: "Entity pages: display",
   card_qrcode: "QR code",
+  card_utilities: "Utilities page",
+  card_utilities_grid: "Utilities: grid",
+  card_utilities_home: "Utilities: home",
+  card_ut_group: "Utilities: group {n}",
+  f_ut_enabled: "Show the utilities icon on the home page",
+  f_ut_title: "Page title",
+  f_ut_page_icon: "Page icon",
+  f_ut_home_icon: "Icon on the home page",
+  f_ut_home_icon_color: "Colour of the icon on the home page",
+  f_ut_cursor_width: "Width of the flow cursor (255 = panel default)",
+  f_ut_label: "Label",
+  f_ut_icon: "Icon",
+  f_ut_value1: "Value 1",
+  f_ut_value2: "Value 2",
+  f_ut_color: "Colour",
+  f_ut_line_ref: "Flow direction from (positive or negative)",
+  f_ut_line_inverted: "Reverse the flow direction",
+  s_ut_on: "icon on the home page",
+  s_ut_off: "off",
+  s_ut_groups: "{n} groups with values",
+  s_ut_groups_one: "{n} group with values",
+  s_no_values: "no values",
   card_panel_parts: "Panel sensor, relays and thermostat",
   f_temp_calibration_entity: "Calibration reference for the panel's temperature sensor",
   f_thermostat_use_temp_reference: "Own thermostat regulates on the reference",
@@ -1276,6 +1298,28 @@ Object.assign(TEXTS.nl, {
   card_entities: "Entiteitpagina {n}",
   card_entity_options: "Entiteitpagina's: weergave",
   card_qrcode: "QR-code",
+  card_utilities: "Hulpmiddelenpagina",
+  card_utilities_grid: "Hulpmiddelen: net",
+  card_utilities_home: "Hulpmiddelen: huis",
+  card_ut_group: "Hulpmiddelen: groep {n}",
+  f_ut_enabled: "Hulpmiddelenicoon op de startpagina tonen",
+  f_ut_title: "Paginatitel",
+  f_ut_page_icon: "Paginaicoon",
+  f_ut_home_icon: "Icoon op de startpagina",
+  f_ut_home_icon_color: "Kleur van het icoon op de startpagina",
+  f_ut_cursor_width: "Breedte van de stroomcursor (255 = standaard paneel)",
+  f_ut_label: "Label",
+  f_ut_icon: "Icoon",
+  f_ut_value1: "Waarde 1",
+  f_ut_value2: "Waarde 2",
+  f_ut_color: "Kleur",
+  f_ut_line_ref: "Stroomrichting volgens (positief of negatief)",
+  f_ut_line_inverted: "Stroomrichting omdraaien",
+  s_ut_on: "icoon op de startpagina",
+  s_ut_off: "uit",
+  s_ut_groups: "{n} groepen met waarden",
+  s_ut_groups_one: "{n} groep met waarden",
+  s_no_values: "geen waarden",
   card_panel_parts: "Paneelsensor, relais en thermostaat",
   f_temp_calibration_entity: "Kalibratiereferentie voor de temperatuursensor van het paneel",
   f_thermostat_use_temp_reference: "Eigen thermostaat regelt op de referentie",
@@ -1430,6 +1474,22 @@ const nested = (key, sub_key, field_key, selector, fallback) => ({
     const value = selector.color_rgb ? rgb(v) : selector.boolean ? Boolean(v) : v;
     if (value === undefined || value === "" || value === null) delete sub(s, key)[sub_key];
     else sub(s, key)[sub_key] = value;
+  },
+});
+const UTILITY_GROUPS = ["grid", "home", "group01", "group02", "group03", "group04", "group05", "group06"];
+const UTILITY_DEFAULTS = { grid: { label: "Grid", icon: "mdi:transmission-tower" }, home: { label: "Home", icon: "mdi:home-lightning-bolt-outline" } };
+/** A field of one utilities group (settings.utilities.groups.<name>.<key>). */
+const utilityField = (name, key, selector) => ({
+  key: `ut_${key}`,
+  selector,
+  get: (s) => s.utilities?.groups?.[name]?.[key] ?? (key === "color" ? [192, 192, 192] : UTILITY_DEFAULTS[name]?.[key] ?? (selector.boolean ? false : selector.entity ? null : "")),
+  set: (s, v) => {
+    const groups = (sub(s, "utilities").groups = s.utilities.groups || {});
+    const group = (groups[name] = groups[name] || {});
+    const value = selector.color_rgb ? rgb(v) : selector.boolean ? Boolean(v) : v;
+    if (value === undefined || value === null || (value === "" && key !== "label") || value === false) delete group[key];
+    else group[key] = value;
+    if (!Object.keys(group).length) delete groups[name];
   },
 });
 /** A select of whole numbers stored as numbers; labels name each option. */
@@ -1640,6 +1700,43 @@ const CARDS = [
       s.relay1_entity || s.relay2_entity || s.thermostat_entity ? t._t("s_overrides") : null,
     ],
   },
+  {
+    id: "utilities",
+    icon: "mdi:gauge",
+    tone: "green",
+    keys: ["utilities"],
+    fields: [
+      nested("utilities", "enabled", "ut_enabled", { boolean: {} }, false),
+      nested("utilities", "title", "ut_title", { text: {} }, "Utilities Dashboard"),
+      nested("utilities", "icon", "ut_page_icon", { icon: {} }, "mdi:gauge"),
+      nested("utilities", "home_icon", "ut_home_icon", { icon: {} }, "mdi:gauge"),
+      nested("utilities", "home_icon_color", "ut_home_icon_color", { color_rgb: {} }, [200, 204, 200]),
+      nested("utilities", "cursor_width", "ut_cursor_width", { number: { min: 0, max: 255, mode: "box" } }, 255),
+    ],
+    summary: (s, t) => [
+      t._t(s.utilities?.enabled ? "s_ut_on" : "s_ut_off"),
+      t._count("s_ut_groups", Object.values(s.utilities?.groups || {}).filter((g) => g.value1 || g.value2).length),
+    ],
+  },
+  ...UTILITY_GROUPS.map((name) => ({
+    id: `utilities_${name}`,
+    ...(name.startsWith("group") ? { n: Number(name.slice(-2)), title: "card_ut_group" } : {}),
+    icon: name === "grid" ? "mdi:transmission-tower" : name === "home" ? "mdi:home-lightning-bolt-outline" : "mdi:flash-outline",
+    tone: "green",
+    keys: ["utilities"],
+    fields: [
+      utilityField(name, "label", { text: {} }),
+      utilityField(name, "icon", { icon: {} }),
+      utilityField(name, "value1", { entity: {} }),
+      utilityField(name, "value2", { entity: {} }),
+      utilityField(name, "color", { color_rgb: {} }),
+      ...(name === "grid" ? [] : [utilityField(name, "line_ref", { entity: { domain: "sensor" } }), utilityField(name, "line_inverted", { boolean: {} })]),
+    ],
+    summary: (s, t) => {
+      const g = s.utilities?.groups?.[name] || {};
+      return [g.label ?? UTILITY_DEFAULTS[name]?.label ?? null, g.value1 ? t._name(g.value1) : t._t("s_no_values")];
+    },
+  })),
   {
     id: "screensaver",
     icon: "mdi:sleep",

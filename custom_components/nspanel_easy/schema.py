@@ -61,6 +61,8 @@ from .screen import (
     TIME_FONTS,
     WAKE_UP_MAX,
 )
+from .utilities import CONF_UTILITIES
+from .utilities import GROUPS as UTILITY_GROUPS
 from .weather_pages import CONF_WEATHER_MAX_FIRST
 
 # The setting keys per group card on the page, in the order the page shows them.
@@ -89,6 +91,7 @@ GROUPS: dict[str, list[str]] = {
         CONF_RELAY2_ENTITY,
         CONF_THERMOSTAT_ENTITY,
     ],
+    "utilities": [CONF_UTILITIES],
     "screensaver": [CONF_SCREENSAVER, CONF_WAKE_UP],
     "notification": [CONF_NOTIFICATION],
     "home_display": [CONF_CHIP_FONT, CONF_CALENDAR_LEAD, CONF_UNAVAILABLE, CONF_OUTDOOR_FONT, CONF_HIDE_ZERO],
@@ -150,6 +153,29 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional(CONF_THERMOSTAT_ENTITY): _OPTIONAL_ENTITY,
         vol.Optional(CONF_CLIMATE_CHIP): vol.In([CHIP_ACTIVE_ONLY, CHIP_ALWAYS, CHIP_NEVER]),
         vol.Optional(CONF_TAP_BEHAVIOR): vol.In([TAP_TOGGLE, TAP_DETAILS]),
+        vol.Optional(CONF_UTILITIES): vol.Schema(
+            {
+                vol.Optional("enabled"): bool,
+                vol.Optional("title"): vol.All(str, vol.Length(max=64)),
+                vol.Optional("icon"): vol.All(str, vol.Length(max=64)),
+                vol.Optional("home_icon"): vol.All(str, vol.Length(max=64)),
+                vol.Optional("home_icon_color"): _COLOR,
+                vol.Optional("cursor_width"): vol.All(vol.Coerce(int), vol.Range(min=0, max=255)),
+                vol.Optional("groups"): {
+                    vol.In(UTILITY_GROUPS): vol.Schema(
+                        {
+                            vol.Optional("label"): vol.All(str, vol.Length(max=32)),
+                            vol.Optional("icon"): vol.All(str, vol.Length(max=64)),
+                            vol.Optional("value1"): _OPTIONAL_ENTITY,
+                            vol.Optional("value2"): _OPTIONAL_ENTITY,
+                            vol.Optional("color"): _COLOR,
+                            vol.Optional("line_ref"): _OPTIONAL_ENTITY,
+                            vol.Optional("line_inverted"): bool,
+                        }
+                    )
+                },
+            }
+        ),
         vol.Optional(CONF_SCREENSAVER): vol.Schema(
             {
                 vol.Optional("show_time"): bool,

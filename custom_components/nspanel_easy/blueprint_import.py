@@ -82,6 +82,8 @@ from .screen import (
     CONF_WAKE_UP,
 )
 from .settings import is_entity
+from .utilities import CONF_UTILITIES
+from .utilities import GROUPS as UTILITY_GROUPS
 from .weather_pages import CONF_WEATHER_MAX_FIRST
 
 _LOGGER = logging.getLogger(__name__)
@@ -120,7 +122,10 @@ TAKEN = re.compile(
     + r"|home_button04_icon(_color0[12])?|chip_font_size|chip_calendar_lead|unavailable_behavior"
     + r"|home_outdoor_temp_font|value_hide_when_zero"
     + r"|climate_button0[89](_icon|_icon_color)?|temp_calibration_reference|thermostat_use_temp_reference"
-    + r"|relay_[12]_entity|thermostat_embedded_entity)$"
+    + r"|relay_[12]_entity|thermostat_embedded_entity"
+    + r"|utilities_enabled|home_button08_icon(_color)?|utilities_page_cursor_width|utilities_page01_(label|icon)"
+    + r"|utilities_page01_(grid|home|group0[1-6])_(label|icon|value1|value2|color)"
+    + r"|utilities_page01_(main|group0[1-6])_line_(reference|inverted))$"
 )
 
 
@@ -231,6 +236,8 @@ def convert(inputs: Mapping[str, Any], own_temperature: str = "") -> dict[str, A
         settings[CONF_TAP_BEHAVIOR] = inputs["button_tap_behavior"]
     settings.update(_screen(inputs))
     settings.update(_panel_parts(inputs))
+    if utilities := _utilities(inputs):
+        settings[CONF_UTILITIES] = utilities
     # Which fixed icons the home page shows (the pages behind them are not taken over yet).
     settings[CONF_HOME_ICONS] = {
         "utilities": bool(inputs.get("utilities_enabled")),
@@ -238,6 +245,49 @@ def convert(inputs: Mapping[str, Any], own_temperature: str = "") -> dict[str, A
         "entities": any(_entity(v) for k, v in inputs.items() if re.fullmatch(r"entities_entity\d+", k)),
     }
     return settings
+
+
+def _utilities(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """The utilities page and its icon on the home page."""
+    result: dict[str, Any] = {}
+    if "utilities_enabled" in inputs:
+        result["enabled"] = bool(inputs["utilities_enabled"])
+    for key, name in (
+        ("title", "utilities_page01_label"),
+        ("icon", "utilities_page01_icon"),
+        ("home_icon", "home_button08_icon"),
+    ):
+        if isinstance(value := inputs.get(name), str) and value:
+            result[key] = value
+    if (color := _color(inputs.get("home_button08_icon_color"))) is not None:
+        result["home_icon_color"] = color
+    with contextlib.suppress(KeyError, TypeError, ValueError):
+        result["cursor_width"] = int(inputs["utilities_page_cursor_width"])
+    groups: dict[str, dict[str, Any]] = {}
+    for name in UTILITY_GROUPS:
+        prefix = f"utilities_page01_{name}"
+        line = "utilities_page01_main" if name == "home" else prefix
+        group: dict[str, Any] = {}
+        for key in ("label", "icon"):
+            # An empty label is kept: it hides the default label (Grid, Home).
+            if isinstance(value := inputs.get(f"{prefix}_{key}"), str) and (value or key == "label"):
+                group[key] = value
+        for key, input_name in (
+            ("value1", f"{prefix}_value1"),
+            ("value2", f"{prefix}_value2"),
+            ("line_ref", f"{line}_line_reference"),
+        ):
+            if entity := _entity(inputs.get(input_name)):
+                group[key] = entity
+        if (color := _color(inputs.get(f"{prefix}_color"))) is not None:
+            group["color"] = color
+        if inputs.get(f"{line}_line_inverted"):
+            group["line_inverted"] = True
+        if group:
+            groups[name] = group
+    if groups:
+        result["groups"] = groups
+    return result
 
 
 def _panel_parts(inputs: Mapping[str, Any]) -> dict[str, Any]:

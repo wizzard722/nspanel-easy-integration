@@ -24,6 +24,7 @@ ACTIONS = (
     "api_subscribe_icon_names",
     "buttons_setup",
     "icon",
+    "utilities_group_refresh",
     "qrcode",
     "entity_details_show",
     "entity_snapshot",

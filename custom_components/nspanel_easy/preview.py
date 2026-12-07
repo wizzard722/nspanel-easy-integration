@@ -64,6 +64,7 @@ from .hardware import (
 )
 from .icons import icon_names
 from .settings import is_entity, resolve_weather
+from .utilities import enabled as utilities_enabled
 
 DATA_FILE = Path(__file__).parent / "data" / "preview.json"
 StateFn = Callable[[str], State | None]
@@ -366,6 +367,7 @@ def render(
         icons = dict(settings.get(CONF_HOME_ICONS) or {})
         icons["entities"] = icons.get("entities") or any(page_has_entities(p) for p in entity_pages(settings))
         qrcode = settings.get(CONF_QRCODE) or {}
+        icons["utilities"] = utilities_enabled(settings)
         icons["qrcode"] = icons.get("qrcode") or bool(qrcode.get("value") or qrcode.get("entity"))
         for name in HOME_ICONS:
             if icons.get(name):
