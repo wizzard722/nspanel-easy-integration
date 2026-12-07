@@ -1,0 +1,72 @@
+"""Validation of settings that the NSPanels page sends, and the parts of the settings it edits."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import voluptuous as vol
+from homeassistant.helpers import config_validation as cv
+
+from .const import (
+    BUTTON_PAGES,
+    BUTTONS_PER_PAGE,
+    CHIP_COUNT,
+    CONF_BUTTON_PAGES,
+    CONF_CHIPS,
+    CONF_COMPACT_UNITS,
+    CONF_DATE_FORMAT,
+    CONF_HOME_VALUES,
+    CONF_INDOOR_TEMP,
+    CONF_OUTDOOR_TEMP,
+    CONF_SHOW_INDOOR,
+    CONF_SHOW_OUTDOOR,
+    CONF_TIME_FORMAT,
+    CONF_WEATHER,
+    HOME_VALUE_COUNT,
+)
+
+# The setting keys per group card on the page, in the order the page shows them.
+GROUPS: dict[str, list[str]] = {
+    "datetime": [CONF_DATE_FORMAT, CONF_TIME_FORMAT, CONF_COMPACT_UNITS],
+    "home": [CONF_WEATHER, CONF_OUTDOOR_TEMP, CONF_INDOOR_TEMP, CONF_SHOW_OUTDOOR, CONF_SHOW_INDOOR, CONF_HOME_VALUES],
+    "chips": [CONF_CHIPS],
+    "buttons": [CONF_BUTTON_PAGES],
+}
+EDITABLE_KEYS = [key for keys in GROUPS.values() for key in keys]
+
+_OPTIONAL_ENTITY = vol.Any("", cv.entity_id)
+_ENTITY_ITEM = vol.Schema({vol.Required("entity"): cv.entity_id}, extra=vol.ALLOW_EXTRA)
+_FORMAT = vol.All(str, vol.Length(min=1, max=64))
+
+SETTINGS_SCHEMA = vol.Schema(
+    {
+        vol.Optional(CONF_DATE_FORMAT): _FORMAT,
+        vol.Optional(CONF_TIME_FORMAT): _FORMAT,
+        vol.Optional(CONF_COMPACT_UNITS): bool,
+        vol.Optional(CONF_WEATHER): _OPTIONAL_ENTITY,
+        vol.Optional(CONF_OUTDOOR_TEMP): _OPTIONAL_ENTITY,
+        vol.Optional(CONF_INDOOR_TEMP): _OPTIONAL_ENTITY,
+        vol.Optional(CONF_SHOW_OUTDOOR): bool,
+        vol.Optional(CONF_SHOW_INDOOR): bool,
+        vol.Optional(CONF_HOME_VALUES): vol.All([_ENTITY_ITEM], vol.Length(max=HOME_VALUE_COUNT)),
+        vol.Optional(CONF_CHIPS): vol.All([_ENTITY_ITEM], vol.Length(max=CHIP_COUNT)),
+        vol.Optional(CONF_BUTTON_PAGES): vol.All(
+            [
+                vol.Schema(
+                    {
+                        vol.Optional("label", default=""): vol.All(str, vol.Length(max=32)),
+                        vol.Optional("buttons", default=list): vol.All(
+                            [_ENTITY_ITEM], vol.Length(max=BUTTONS_PER_PAGE)
+                        ),
+                    }
+                )
+            ],
+            vol.Length(max=len(BUTTON_PAGES)),
+        ),
+    }
+)
+
+
+def editable(settings: dict[str, Any]) -> dict[str, Any]:
+    """Only the settings the page edits."""
+    return {key: settings[key] for key in EDITABLE_KEYS if key in settings}

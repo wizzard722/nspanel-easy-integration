@@ -21,6 +21,9 @@ from .const import CONF_DEVICE_ID, CONF_OVERRIDES, CONF_PROFILE_ID, DOMAIN, SIGN
 from .coordinator import NSPanelCoordinator
 from .models import NSPanelConfigEntry
 from .page import CONF_ADMIN_ONLY, PAGE_SETTINGS
+from .profiles import async_get_profile_store
+from .schema import EDITABLE_KEYS, GROUPS, SETTINGS_SCHEMA, editable
+from .settings import merge_settings
 
 
 def _may_read(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> bool:
@@ -40,6 +43,12 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     async_register_command(hass, ws_resync)
     async_register_command(hass, ws_page_settings)
     async_register_command(hass, ws_page_settings_update)
+    async_register_command(hass, ws_profiles)
+    async_register_command(hass, ws_profile_create)
+    async_register_command(hass, ws_profile_save)
+    async_register_command(hass, ws_panel_get)
+    async_register_command(hass, ws_panel_overrides)
+    async_register_command(hass, ws_panel_set_profile)
 
 
 def _panel(hass: HomeAssistant, entry: NSPanelConfigEntry) -> dict[str, Any]:
@@ -168,3 +177,154 @@ async def ws_page_settings_update(hass: HomeAssistant, connection: ActiveConnect
     settings = hass.data[PAGE_SETTINGS]
     await settings.async_update({key: value for key, value in msg.items() if key not in ("id", "type")})
     connection.send_result(msg["id"], dict(settings.data))
+
+
+def _entries(hass: HomeAssistant) -> list[NSPanelConfigEntry]:
+    return hass.config_entries.async_entries(DOMAIN)
+
+
+def _loaded_entry(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> NSPanelConfigEntry | None:
+    entry: NSPanelConfigEntry | None = hass.config_entries.async_get_entry(msg["entry_id"])
+    if entry is None or entry.domain != DOMAIN:
+        connection.send_error(msg["id"], "not_found", "Panel not found")
+        return None
+    return entry
+
+
+async def _mark_stale(entry: NSPanelConfigEntry) -> None:
+    """Let a loaded panel fetch its settings again; ignored when it is offline."""
+    if entry.state is ConfigEntryState.LOADED:
+        await entry.runtime_data.async_mark_settings_stale()
+
+
+@websocket_command({vol.Required("type"): f"{DOMAIN}/profiles"})
+@async_response
+async def ws_profiles(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """All profiles with their settings and the panels that use them."""
+    if not _may_read(hass, connection, msg):
+        return
+    store = await async_get_profile_store(hass)
+    profiles = [
+        {
+            "profile_id": profile_id,
+            "name": profile["name"],
+            "settings": editable(merge_settings(profile["settings"], {})),
+            "panels": [e.entry_id for e in _entries(hass) if e.data.get(CONF_PROFILE_ID) == profile_id],
+        }
+        for profile_id, profile in store.profiles.items()
+    ]
+    profiles.sort(key=lambda p: str(p["name"]).casefold())
+    connection.send_result(msg["id"], {"profiles": profiles, "groups": GROUPS})
+
+
+@websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/profiles/create",
+        vol.Required("name"): vol.All(str, vol.Strip, vol.Length(min=1, max=64)),
+        vol.Optional("copy_from"): str,
+    }
+)
+@require_admin
+@async_response
+async def ws_profile_create(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Create a profile, empty or as a copy of another."""
+    store = await async_get_profile_store(hass)
+    settings = store.get_settings(msg.get("copy_from")) if msg.get("copy_from") else {}
+    profile_id = await store.async_create(msg["name"], settings)
+    connection.send_result(msg["id"], {"profile_id": profile_id})
+
+
+@websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/profiles/save",
+        vol.Required("profile_id"): str,
+        vol.Optional("name"): vol.All(str, vol.Strip, vol.Length(min=1, max=64)),
+        vol.Optional("settings"): SETTINGS_SCHEMA,
+    }
+)
+@require_admin
+@async_response
+async def ws_profile_save(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Save a profile; every panel with it fetches its settings again."""
+    store = await async_get_profile_store(hass)
+    profile_id = msg["profile_id"]
+    if profile_id not in store.profiles:
+        connection.send_error(msg["id"], "not_found", "Profile not found")
+        return
+    if "name" in msg:
+        await store.async_rename(profile_id, msg["name"])
+    if msg.get("settings"):
+        await store.async_update_settings(profile_id, msg["settings"])
+    connection.send_result(msg["id"], {"settings": editable(merge_settings(store.get_settings(profile_id), {}))})
+
+
+def _panel_settings(entry: NSPanelConfigEntry, profile_settings: dict[str, Any]) -> dict[str, Any]:
+    overrides = entry.options.get(CONF_OVERRIDES, {})
+    return {
+        "entry_id": entry.entry_id,
+        "profile_id": entry.data.get(CONF_PROFILE_ID),
+        "profile": editable(merge_settings(profile_settings, {})),
+        "overrides": editable(overrides),
+        "effective": editable(merge_settings(profile_settings, overrides)),
+    }
+
+
+@websocket_command({vol.Required("type"): f"{DOMAIN}/panel/get", vol.Required("entry_id"): str})
+@async_response
+async def ws_panel_get(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """A panel's profile settings, its overrides and the result."""
+    if not _may_read(hass, connection, msg) or (entry := _loaded_entry(hass, connection, msg)) is None:
+        return
+    store = await async_get_profile_store(hass)
+    connection.send_result(msg["id"], _panel_settings(entry, store.get_settings(entry.data.get(CONF_PROFILE_ID))))
+
+
+@websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/panel/overrides",
+        vol.Required("entry_id"): str,
+        vol.Optional("set", default=dict): SETTINGS_SCHEMA,
+        vol.Optional("reset", default=list): [vol.In(EDITABLE_KEYS)],
+    }
+)
+@require_admin
+@async_response
+async def ws_panel_overrides(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Set overrides of one panel, or put settings back to the profile ("reset")."""
+    if (entry := _loaded_entry(hass, connection, msg)) is None:
+        return
+    overrides = dict(entry.options.get(CONF_OVERRIDES, {}))
+    for key in msg["reset"]:
+        overrides.pop(key, None)
+    overrides.update(msg["set"])
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_OVERRIDES: overrides})
+    await _mark_stale(entry)
+    store = await async_get_profile_store(hass)
+    connection.send_result(msg["id"], _panel_settings(entry, store.get_settings(entry.data.get(CONF_PROFILE_ID))))
+
+
+@websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/panel/set_profile",
+        vol.Required("entry_ids"): vol.All([str], vol.Length(min=1)),
+        vol.Required("profile_id"): str,
+    }
+)
+@require_admin
+@async_response
+async def ws_panel_set_profile(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Give one or more panels another profile; their own settings stay."""
+    store = await async_get_profile_store(hass)
+    if msg["profile_id"] not in store.profiles:
+        connection.send_error(msg["id"], "not_found", "Profile not found")
+        return
+    results: dict[str, str] = {}
+    for entry_id in msg["entry_ids"]:
+        entry: NSPanelConfigEntry | None = hass.config_entries.async_get_entry(entry_id)
+        if entry is None or entry.domain != DOMAIN:
+            results[entry_id] = "not_found"
+            continue
+        hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_PROFILE_ID: msg["profile_id"]})
+        await _mark_stale(entry)
+        results[entry_id] = "ok"
+    connection.send_result(msg["id"], {"results": results})

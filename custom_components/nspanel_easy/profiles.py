@@ -8,10 +8,11 @@ from collections.abc import Callable
 from typing import Any
 
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
 from homeassistant.util.hass_dict import HassKey
 
-from .const import DOMAIN, STORAGE_KEY_PROFILES, STORAGE_VERSION
+from .const import DOMAIN, SIGNAL_PANELS_UPDATED, STORAGE_KEY_PROFILES, STORAGE_VERSION
 
 ProfileListener = Callable[[str], None]
 PROFILE_STORE: HassKey[ProfileStore] = HassKey(f"{DOMAIN}_profiles")
@@ -21,6 +22,7 @@ class ProfileStore:
     """Profiles, kept in .storage and shared by all panels."""
 
     def __init__(self, hass: HomeAssistant) -> None:
+        self.hass = hass
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, STORAGE_KEY_PROFILES)
         self._profiles: dict[str, dict[str, Any]] = {}
         self._listeners: list[ProfileListener] = []
@@ -48,12 +50,18 @@ class ProfileStore:
         profile_id = uuid.uuid4().hex[:8]
         self._profiles[profile_id] = {"name": name, "settings": settings or {}}
         await self._async_save()
+        async_dispatcher_send(self.hass, SIGNAL_PANELS_UPDATED)
         return profile_id
 
     async def async_update_settings(self, profile_id: str, changes: dict[str, Any]) -> None:
         self._profiles[profile_id]["settings"].update(changes)
         await self._async_save()
         self._notify(profile_id)
+
+    async def async_rename(self, profile_id: str, name: str) -> None:
+        self._profiles[profile_id]["name"] = name
+        await self._async_save()
+        async_dispatcher_send(self.hass, SIGNAL_PANELS_UPDATED)
 
     @callback
     def async_add_listener(self, listener: ProfileListener) -> Callable[[], None]:
@@ -68,6 +76,7 @@ class ProfileStore:
     def _notify(self, profile_id: str) -> None:
         for listener in list(self._listeners):
             listener(profile_id)
+        async_dispatcher_send(self.hass, SIGNAL_PANELS_UPDATED)
 
 
 async def async_get_profile_store(hass: HomeAssistant) -> ProfileStore:

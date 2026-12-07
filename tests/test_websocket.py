@@ -255,3 +255,89 @@ async def test_page_settings_loaded_without_frontend(hass: HomeAssistant, hass_s
     # Not registered (no frontend): a change does not register the page.
     await settings.async_update({"admin_only": False})
     assert settings.registered is False
+
+
+async def test_profiles_and_panel_editing(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    hass_read_only_access_token: str,
+    config_entry: MockConfigEntry,
+    esphome_calls: dict[str, list[ServiceCall]],
+    hass_storage_profiles: Any,
+) -> None:
+    await _setup(hass, config_entry)
+    client = await hass_ws_client(hass)
+
+    async def call(**data: Any) -> dict[str, Any]:
+        await client.send_json_auto_id(data)
+        return await client.receive_json()
+
+    stale = len(esphome_calls["component_val"])
+    msg = await call(type=f"{DOMAIN}/profiles")
+    profile = msg["result"]["profiles"][0]
+    assert profile["profile_id"] == "p1"
+    assert profile["name"] == "Woonruimtes"
+    assert profile["panels"] == [config_entry.entry_id]
+    assert profile["settings"]["chips"] == [{"entity": "light.hal"}]
+    assert profile["settings"]["date_format"] == "%A, %d.%m"
+    assert "button_icon_size" not in profile["settings"]
+    assert "chips" in msg["result"]["groups"]["chips"]
+
+    # Save the profile: renamed, new chips, the panel is told.
+    msg = await call(
+        type=f"{DOMAIN}/profiles/save", profile_id="p1", name="Living", settings={"chips": [{"entity": "light.a"}]}
+    )
+    assert msg["result"]["settings"]["chips"] == [{"entity": "light.a"}]
+    await hass.async_block_till_done()
+    assert len(esphome_calls["component_val"]) == stale + 1
+    assert (await call(type=f"{DOMAIN}/panels"))["result"]["panels"][0]["profile_name"] == "Living"
+
+    # Invalid settings are refused.
+    msg = await call(type=f"{DOMAIN}/profiles/save", profile_id="p1", settings={"chips": [{"entity": "x"}] * 8})
+    assert msg["error"]["code"] == "invalid_format"
+    msg = await call(type=f"{DOMAIN}/profiles/save", profile_id="nope", name="x")
+    assert msg["error"]["code"] == "not_found"
+
+    # Create: empty, or as a copy.
+    new_id = (await call(type=f"{DOMAIN}/profiles/create", name="Empty"))["result"]["profile_id"]
+    copy_id = (await call(type=f"{DOMAIN}/profiles/create", name="Copy", copy_from="p1"))["result"]["profile_id"]
+    profiles = {p["profile_id"]: p for p in (await call(type=f"{DOMAIN}/profiles"))["result"]["profiles"]}
+    assert profiles[new_id]["settings"]["chips"] == []
+    assert profiles[copy_id]["settings"]["chips"] == [{"entity": "light.a"}]
+
+    # Panel: own chips, then back to the profile.
+    msg = await call(type=f"{DOMAIN}/panel/get", entry_id=config_entry.entry_id)
+    assert msg["result"]["overrides"] == {}
+    assert msg["result"]["effective"]["chips"] == [{"entity": "light.a"}]
+    msg = await call(
+        type=f"{DOMAIN}/panel/overrides", entry_id=config_entry.entry_id, set={"chips": [{"entity": "light.b"}]}
+    )
+    assert msg["result"]["overrides"] == {"chips": [{"entity": "light.b"}]}
+    assert msg["result"]["effective"]["chips"] == [{"entity": "light.b"}]
+    assert config_entry.options["overrides"]["chips"] == [{"entity": "light.b"}]
+    msg = await call(type=f"{DOMAIN}/panel/overrides", entry_id=config_entry.entry_id, reset=["chips"])
+    assert msg["result"]["overrides"] == {}
+    msg = await call(type=f"{DOMAIN}/panel/get", entry_id="nope")
+    assert msg["error"]["code"] == "not_found"
+    msg = await call(type=f"{DOMAIN}/panel/overrides", entry_id="nope")
+    assert msg["error"]["code"] == "not_found"
+    msg = await call(type=f"{DOMAIN}/panel/overrides", entry_id=config_entry.entry_id, reset=["button_icon_size"])
+    assert msg["error"]["code"] == "invalid_format"
+
+    # Another profile for the panel.
+    msg = await call(type=f"{DOMAIN}/panel/set_profile", entry_ids=[config_entry.entry_id, "nope"], profile_id=new_id)
+    assert msg["result"]["results"] == {config_entry.entry_id: "ok", "nope": "not_found"}
+    assert config_entry.data["profile_id"] == new_id
+    msg = await call(type=f"{DOMAIN}/panel/set_profile", entry_ids=[config_entry.entry_id], profile_id="nope")
+    assert msg["error"]["code"] == "not_found"
+
+    # Writing needs an administrator.
+    user = await hass_ws_client(hass, hass_read_only_access_token)
+    for data in (
+        {"type": f"{DOMAIN}/profiles/create", "name": "x"},
+        {"type": f"{DOMAIN}/profiles/save", "profile_id": "p1", "name": "x"},
+        {"type": f"{DOMAIN}/panel/overrides", "entry_id": config_entry.entry_id},
+        {"type": f"{DOMAIN}/panel/set_profile", "entry_ids": [config_entry.entry_id], "profile_id": "p1"},
+    ):
+        await user.send_json_auto_id(data)
+        assert (await user.receive_json())["error"]["code"] == "unauthorized"

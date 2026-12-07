@@ -8,46 +8,30 @@ import voluptuous as vol
 from homeassistant.config_entries import (
     ConfigFlow,
     ConfigFlowResult,
-    OptionsFlowWithReload,
+    OptionsFlow,
 )
 from homeassistant.core import callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import selector
 
 from .const import (
-    BUTTON_PAGES,
-    BUTTONS_PER_PAGE,
-    CHIP_COUNT,
-    CONF_BUTTON_PAGES,
-    CONF_CHIPS,
-    CONF_COMPACT_UNITS,
     CONF_DATE_FORMAT,
     CONF_DEVICE_ID,
-    CONF_HOME_VALUES,
-    CONF_INDOOR_TEMP,
-    CONF_OUTDOOR_TEMP,
     CONF_OVERRIDES,
     CONF_PROFILE_ID,
-    CONF_SHOW_INDOOR,
-    CONF_SHOW_OUTDOOR,
     CONF_TIME_FORMAT,
-    CONF_WEATHER,
     DEFAULT_SETTINGS,
     DEVICE_MODELS,
     DOMAIN,
-    HOME_VALUE_COUNT,
     MIN_ESPHOME_VERSION,
+    PANEL_URL_PATH,
 )
 from .models import NSPanelConfigEntry
 from .profiles import async_get_profile_store
-from .settings import merge_settings
 from .versions import parse_firmware_version
 
 NEW_PROFILE = "new_profile"
 CONF_PROFILE_NAME = "profile_name"
-CONF_SCOPE = "scope"
-SCOPE_PROFILE = "profile"
-SCOPE_PANEL = "panel"
 
 DATE_FORMATS = ["%A, %d.%m", "%A, %d %B", "%a, %d %b", "%A, %d/%m", "%a, %d.%m.%Y"]
 TIME_FORMATS = ["%H:%M", "%-I:%M %p"]
@@ -203,172 +187,14 @@ def _format_selector(values: list[str]) -> selector.SelectSelector:
     )
 
 
-def _entities(domains: list[str] | None = None, multiple: bool = False) -> selector.EntitySelector:
-    return selector.EntitySelector(selector.EntitySelectorConfig(domain=domains or [], multiple=multiple))
-
-
-SCOPE_SELECTOR = selector.SelectSelector(
-    selector.SelectSelectorConfig(options=[SCOPE_PROFILE, SCOPE_PANEL], translation_key="scope")
-)
-
-
-class NSPanelOptionsFlow(OptionsFlowWithReload):
-    """Edit a panel's settings, for its profile or for this panel only."""
+class NSPanelOptionsFlow(OptionsFlow):
+    """Points to the NSPanels page, where panels and profiles are edited."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        return self.async_show_menu(
+        if user_input is not None:
+            return self.async_create_entry(data=dict(self.config_entry.options))
+        return self.async_show_form(
             step_id="init",
-            menu_options=["datetime", "home", "chips", *[f"buttons_{i}" for i in range(1, len(BUTTON_PAGES) + 1)]],
+            data_schema=vol.Schema({}),
+            description_placeholders={"url": f"/{PANEL_URL_PATH}"},
         )
-
-    # --- helpers ---
-
-    async def _current(self) -> dict[str, Any]:
-        store = await async_get_profile_store(self.hass)
-        return merge_settings(
-            store.get_settings(self.config_entry.data.get(CONF_PROFILE_ID)),
-            self.config_entry.options.get(CONF_OVERRIDES, {}),
-        )
-
-    async def _save(self, scope: str, changes: dict[str, Any]) -> ConfigFlowResult:
-        overrides = dict(self.config_entry.options.get(CONF_OVERRIDES, {}))
-        profile_id = self.config_entry.data.get(CONF_PROFILE_ID)
-        store = await async_get_profile_store(self.hass)
-        if scope == SCOPE_PROFILE and profile_id in store.profiles:
-            for key in changes:
-                overrides.pop(key, None)
-            await store.async_update_settings(profile_id, changes)
-        else:
-            overrides.update(changes)
-        return self.async_create_entry(data={**self.config_entry.options, CONF_OVERRIDES: overrides})
-
-    def _scope_default(self, keys: list[str]) -> str:
-        overrides = self.config_entry.options.get(CONF_OVERRIDES, {})
-        return SCOPE_PANEL if any(key in overrides for key in keys) else SCOPE_PROFILE
-
-    # --- steps ---
-
-    async def async_step_datetime(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        keys = [CONF_DATE_FORMAT, CONF_TIME_FORMAT, CONF_COMPACT_UNITS]
-        if user_input is not None:
-            scope = user_input.pop(CONF_SCOPE)
-            return await self._save(scope, {key: user_input[key] for key in keys})
-        cur = await self._current()
-        schema = vol.Schema(
-            {
-                vol.Required(CONF_DATE_FORMAT, default=cur[CONF_DATE_FORMAT]): _format_selector(DATE_FORMATS),
-                vol.Required(CONF_TIME_FORMAT, default=cur[CONF_TIME_FORMAT]): _format_selector(TIME_FORMATS),
-                vol.Required(CONF_COMPACT_UNITS, default=cur[CONF_COMPACT_UNITS]): selector.BooleanSelector(),
-                vol.Required(CONF_SCOPE, default=self._scope_default(keys)): SCOPE_SELECTOR,
-            }
-        )
-        return self.async_show_form(step_id="datetime", data_schema=schema)
-
-    async def async_step_home(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        keys = [
-            CONF_WEATHER,
-            CONF_OUTDOOR_TEMP,
-            CONF_INDOOR_TEMP,
-            CONF_SHOW_OUTDOOR,
-            CONF_SHOW_INDOOR,
-            CONF_HOME_VALUES,
-        ]
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            values = user_input.get(CONF_HOME_VALUES, [])
-            if len(values) > HOME_VALUE_COUNT:
-                errors[CONF_HOME_VALUES] = "too_many_values"
-            else:
-                scope = user_input.pop(CONF_SCOPE)
-                changes = {key: user_input.get(key, "") for key in keys if key != CONF_HOME_VALUES}
-                changes[CONF_HOME_VALUES] = [{"entity": entity} for entity in values]
-                return await self._save(scope, changes)
-        cur = await self._current()
-        schema = vol.Schema(
-            {
-                vol.Optional(CONF_WEATHER): _entities(["weather"]),
-                vol.Optional(CONF_OUTDOOR_TEMP): _entities(["sensor", "weather"]),
-                vol.Optional(CONF_INDOOR_TEMP): _entities(["sensor", "climate"]),
-                vol.Required(CONF_SHOW_OUTDOOR, default=cur[CONF_SHOW_OUTDOOR]): selector.BooleanSelector(),
-                vol.Required(CONF_SHOW_INDOOR, default=cur[CONF_SHOW_INDOOR]): selector.BooleanSelector(),
-                vol.Optional(CONF_HOME_VALUES): _entities(multiple=True),
-                vol.Required(CONF_SCOPE, default=self._scope_default(keys)): SCOPE_SELECTOR,
-            }
-        )
-        suggested = {
-            CONF_WEATHER: cur[CONF_WEATHER] or None,
-            CONF_OUTDOOR_TEMP: cur[CONF_OUTDOOR_TEMP] or None,
-            CONF_INDOOR_TEMP: cur[CONF_INDOOR_TEMP] or None,
-            CONF_HOME_VALUES: [v["entity"] for v in cur[CONF_HOME_VALUES] if v.get("entity")],
-        }
-        return self.async_show_form(
-            step_id="home", data_schema=self.add_suggested_values_to_schema(schema, suggested), errors=errors
-        )
-
-    async def async_step_chips(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            chips = user_input.get(CONF_CHIPS, [])
-            if len(chips) > CHIP_COUNT:
-                errors[CONF_CHIPS] = "too_many_chips"
-            else:
-                return await self._save(user_input[CONF_SCOPE], {CONF_CHIPS: [{"entity": e} for e in chips]})
-        cur = await self._current()
-        schema = vol.Schema(
-            {
-                vol.Optional(CONF_CHIPS): _entities(multiple=True),
-                vol.Required(CONF_SCOPE, default=self._scope_default([CONF_CHIPS])): SCOPE_SELECTOR,
-            }
-        )
-        suggested = {CONF_CHIPS: [c["entity"] for c in cur[CONF_CHIPS] if c.get("entity")]}
-        return self.async_show_form(
-            step_id="chips", data_schema=self.add_suggested_values_to_schema(schema, suggested), errors=errors
-        )
-
-    async def _button_page(self, number: int, user_input: dict[str, Any] | None) -> ConfigFlowResult:
-        errors: dict[str, str] = {}
-        cur = await self._current()
-        pages: list[dict[str, Any]] = [dict(p) for p in cur[CONF_BUTTON_PAGES]]
-        while len(pages) < number:
-            pages.append({"label": "", "buttons": []})
-        page = pages[number - 1]
-        if user_input is not None:
-            entities = user_input.get("buttons", [])
-            if len(entities) > BUTTONS_PER_PAGE:
-                errors["buttons"] = "too_many_buttons"
-            else:
-                old = {b.get("entity"): b for b in page.get("buttons", [])}
-                pages[number - 1] = {
-                    "label": user_input.get("label", ""),
-                    "buttons": [old.get(e, {"entity": e}) for e in entities],
-                }
-                return await self._save(user_input[CONF_SCOPE], {CONF_BUTTON_PAGES: pages})
-        schema = vol.Schema(
-            {
-                vol.Optional("label"): selector.TextSelector(),
-                vol.Optional("buttons"): _entities(multiple=True),
-                vol.Required(CONF_SCOPE, default=self._scope_default([CONF_BUTTON_PAGES])): SCOPE_SELECTOR,
-            }
-        )
-        suggested = {
-            "label": page.get("label", ""),
-            "buttons": [b["entity"] for b in page.get("buttons", []) if b.get("entity")],
-        }
-        return self.async_show_form(
-            step_id=f"buttons_{number}",
-            data_schema=self.add_suggested_values_to_schema(schema, suggested),
-            errors=errors,
-            description_placeholders={"page": str(number)},
-        )
-
-    async def async_step_buttons_1(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        return await self._button_page(1, user_input)
-
-    async def async_step_buttons_2(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        return await self._button_page(2, user_input)
-
-    async def async_step_buttons_3(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        return await self._button_page(3, user_input)
-
-    async def async_step_buttons_4(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        return await self._button_page(4, user_input)
