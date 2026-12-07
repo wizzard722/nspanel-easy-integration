@@ -8,7 +8,9 @@
  * and the profile, panel, preview and diagnostics commands listed in the README.
  */
 
-const VERSION = "0.6.2";
+const VERSION = "0.7.0";
+const PV_PAGES = ["home", "buttonpage01", "buttonpage02", "buttonpage03", "buttonpage04"];
+const SWIPE_MIN = 40; // px
 
 const TEXTS = {
   en: {
@@ -941,7 +943,7 @@ Object.assign(TEXTS.en, {
   pv_compare: "Compare",
   pv_now: "Now",
   pv_change: "With your change",
-  pv_hint: "Tap a button, chip or value to open its setting.",
+  pv_hint: "Tap a button, chip or value to open its setting. Swipe to go to another page.",
   pv_note: "Layout of NSPanel Easy {release}; fonts and button pictures are close, not exact.",
   back: "Back",
   unsaved: "Not saved",
@@ -1011,7 +1013,7 @@ Object.assign(TEXTS.nl, {
   pv_compare: "Vergelijk",
   pv_now: "Nu",
   pv_change: "Met je wijziging",
-  pv_hint: "Tik op een knop, chip of waarde om de instelling te openen.",
+  pv_hint: "Tik op een knop, chip of waarde om de instelling te openen. Swipe om naar een andere pagina te gaan.",
   pv_note: "Indeling van NSPanel Easy {release}; lettertypen en knopafbeeldingen lijken, maar zijn niet exact.",
   back: "Terug",
   unsaved: "Niet opgeslagen",
@@ -1347,7 +1349,33 @@ class NSPanelEasyEditor extends HTMLElement {
       this._wired = true;
       this.addEventListener("click", (ev) => this._onClick(ev));
       this.addEventListener("change", (ev) => this._onChange(ev));
+      // Swipe over the preview to go to the next or previous page, as on the panel.
+      this.addEventListener("pointerdown", (ev) => {
+        this._swipe = ev.target.closest(".pv-screens") ? { x: ev.clientX, y: ev.clientY } : null;
+      });
+      this.addEventListener("pointerup", (ev) => {
+        const start = this._swipe;
+        this._swipe = null;
+        if (!start) return;
+        const dx = ev.clientX - start.x;
+        const dy = ev.clientY - start.y;
+        if (Math.abs(dx) < SWIPE_MIN || Math.abs(dx) < Math.abs(dy)) return;
+        this._swiped = true; // not a tap: the click that follows opens nothing
+        this._swipePage(dx < 0 ? 1 : -1);
+      });
     }
+  }
+
+  /** Next (+1) or previous (-1) page, wrapping around like the panel. */
+  _swipePage(step) {
+    const index = PV_PAGES.indexOf(this._pvPage);
+    this._setPvPage(PV_PAGES[(index + step + PV_PAGES.length) % PV_PAGES.length]);
+  }
+
+  _setPvPage(page) {
+    this._pvPage = page;
+    for (const b of this.querySelectorAll("[data-pv-page]")) b.classList.toggle("on", b.dataset.pvPage === page);
+    this._schedulePreview(0);
   }
 
   /** Update the summaries and the save bar without rebuilding the fields (keeps focus). */
@@ -1421,7 +1449,7 @@ class NSPanelEasyEditor extends HTMLElement {
   // ----- live preview ----------------------------------------------------
 
   _renderPreview() {
-    const pages = ["home", "buttonpage01", "buttonpage02", "buttonpage03", "buttonpage04"];
+    const pages = PV_PAGES;
     const label = (pg) => (pg === "home" ? this._t("pv_page_home") : this._t("pv_page_buttons", { n: Number(pg.slice(-2)) }));
     return `
       <div class="pv">
@@ -1434,7 +1462,7 @@ class NSPanelEasyEditor extends HTMLElement {
           .map((pg) => `<button class="${this._pvPage === pg ? "on" : ""}" data-pv-page="${pg}">${esc(label(pg))}</button>`)
           .join("")}</div>
         <p class="note">${esc(this._t("pv_hint"))}</p>
-        <p class="note">${esc(this._t("pv_note", { release: this._pv.now?.release || "" }))}</p>
+        <p class="note pv-release">${esc(this._t("pv_note", { release: this._pv.now?.release || "" }))}</p>
       </div>`;
   }
 
@@ -1460,7 +1488,9 @@ class NSPanelEasyEditor extends HTMLElement {
         ? `<svg x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" viewBox="${it.x} ${it.y} ${it.w} ${it.h}"><image href="${esc(it.crop)}" width="${r.width}" height="${r.height}" /></svg>`
         : "";
       let content = "";
-      if (it.picture) {
+      if (it.fill) {
+        content = `<rect x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" rx="1" fill="${esc(it.fill)}" />`;
+      } else if (it.picture) {
         content = `<image href="${esc(it.picture)}" x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" />`;
       } else if (it.icon) {
         const size = Math.min(it.w, it.h, Math.max(it.size || 24, 20));
@@ -1501,6 +1531,8 @@ class NSPanelEasyEditor extends HTMLElement {
     }
     const host = this.querySelector(".pv-screens");
     if (host) host.innerHTML = this._previewScreens();
+    const release = this.querySelector(".pv-release");
+    if (release) release.textContent = this._t("pv_note", { release: this._pv.now.release || "" });
     const compare = this.querySelector(".pv-compare");
     if (compare) compare.classList.toggle("hidden", !this.dirty);
     this._fitTexts();
@@ -1777,6 +1809,10 @@ class NSPanelEasyEditor extends HTMLElement {
   // ----- events ---------------------------------------------------------
 
   _onClick(ev) {
+    if (this._swiped) {
+      this._swiped = false;
+      return;
+    }
     const hit = ev.target.closest("[data-pv-card]");
     if (hit) {
       this._openCardFromPreview(hit.dataset.pvCard);
@@ -1790,9 +1826,7 @@ class NSPanelEasyEditor extends HTMLElement {
       this._render();
       this._schedulePreview(0);
     } else if (el.dataset.pvPage) {
-      this._pvPage = el.dataset.pvPage;
-      for (const b of this.querySelectorAll("[data-pv-page]")) b.classList.toggle("on", b.dataset.pvPage === this._pvPage);
-      this._schedulePreview(0);
+      this._setPvPage(el.dataset.pvPage);
     } else if (el.dataset.card) {
       const id = el.dataset.card;
       if (this._open.has(id)) this._open.delete(id);
@@ -1985,7 +2019,7 @@ const STYLE = `
   .pv { background: var(--card-background-color); border: 1px solid var(--divider-color); border-radius: 12px; padding: 12px; }
   .pv-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
   .pv-compare.hidden { display: none; }
-  .pv-screens { position: relative; }
+  .pv-screens { position: relative; touch-action: pan-y; user-select: none; }
   .pv-screen { width: 100%; height: auto; display: block; border-radius: 8px; background: #000; aspect-ratio: 3 / 2; }
   .pv-badge { position: absolute; top: -10px; right: 8px; z-index: 1; }
   .pv-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

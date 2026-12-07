@@ -40,8 +40,10 @@ from .const import (
     ESPHOME_EVENT,
     SIGNAL_PANELS_UPDATED,
 )
+from .hardware import boot_calls, button_entity, button_on, hardware_button, hardware_settings, home_button_bindings
 from .icons import icon_names_block
 from .models import NSPanelConfigEntry
+from .preview import panel_entities
 from .profiles import ProfileStore
 from .versions import check, parse_api_version, parse_firmware_version
 
@@ -69,6 +71,7 @@ class NSPanelCoordinator:
         self.api_version: str | None = None
         self.errors = 0
         self.log: deque[dict[str, str]] = deque(maxlen=LOG_SIZE)
+        self._hw_unsub: Callable[[], None] | None = None
 
     # ----- configuration -------------------------------------------------
 
@@ -190,6 +193,38 @@ class NSPanelCoordinator:
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
+        if self._hw_unsub:
+            self._hw_unsub()
+            self._hw_unsub = None
+
+    def _state(self, entity_id: str) -> str | None:
+        state = self.hass.states.get(entity_id)
+        return state.state if state else None
+
+    @callback
+    def _track_hardware_buttons(self) -> None:
+        """Keep the bars of the hardware buttons in step with their entities, as the blueprint does."""
+        if self._hw_unsub:
+            self._hw_unsub()
+            self._hw_unsub = None
+        hw = hardware_settings(self.settings)
+        sides = {side: button_entity(hw[side]) for side in ("left", "right")}
+        entities = sorted({e for e in sides.values() if e})
+        if not entities:
+            return
+
+        @callback
+        def _changed(event: Event[EventStateChangedData]) -> None:
+            for side, entity in sides.items():
+                if entity == event.data["entity_id"]:
+                    value = int(button_on(hw[side], self._state))
+                    self.entry.async_create_background_task(
+                        self.hass,
+                        self._call("component_val", {"page": "mem", "id": f"hw_bt_{side}", "val": value}, 0),
+                        "nspanel_easy_hw_button_bar",
+                    )
+
+        self._hw_unsub = async_track_state_change_event(self.hass, entities, _changed)
 
     @callback
     def _event_filter(self, event_data: Mapping[str, Any]) -> bool:
@@ -328,7 +363,7 @@ class NSPanelCoordinator:
 
         # API subscriptions
         weather = s.resolve_weather(cfg, sorted(self.hass.states.async_entity_ids("weather")))
-        bindings = s.build_bindings(cfg, weather, self._get_attr)
+        bindings = s.build_bindings(cfg, weather, self._get_attr) + home_button_bindings(cfg)
         push_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%f")
         for binding in bindings:
             await self._call("api_subscribe", s.subscribe_payload(binding, push_id, self._get_attr))
@@ -336,6 +371,12 @@ class NSPanelCoordinator:
 
         for payload in s.buttons_setup_payloads(cfg, self._friendly_name):
             await self._call("buttons_setup", payload)
+
+        # Home page buttons, relays and hardware buttons; the panel needs these to call itself ready.
+        relays = panel_entities(self.hass, self.device_id)
+        for action, data in boot_calls(cfg, relays, self._state, self._get_attr):
+            await self._call(action, data, DELAY_BOOT_MS)
+        self._track_hardware_buttons()
 
         # Date and time
         await self._call(
@@ -387,9 +428,20 @@ class NSPanelCoordinator:
     async def _handle_button_click(self, data: Mapping[str, Any]) -> None:
         if data.get("command") != "short_click":
             return  # Long clicks open the details pages: a later phase.
-        button = s.find_button(self.settings, str(data.get("page", "")), str(data.get("component", "")))
-        if button is None:
+        page, component = str(data.get("page", "")), str(data.get("component", ""))
+        cfg = self.settings
+        button = (
+            s.find_button(cfg, page, component)
+            or hardware_button(cfg, component)
+            or s.find_home_button(cfg, page, component)
+        )
+        if button is None or not s.is_entity(button.get("entity")):
             return
+        relays = panel_entities(self.hass, self.device_id)
+        if component in ("hw_bt_left", "hw_bt_right") and button["entity"] == relays.get(
+            "relay1" if component == "hw_bt_left" else "relay2"
+        ):
+            return  # the panel switches its own relay (local control)
         entity_id = button["entity"]
         state = self.hass.states.get(entity_id)
         if state is None or state.state == "unavailable":

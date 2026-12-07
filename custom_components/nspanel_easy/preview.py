@@ -9,7 +9,7 @@ The panel itself draws some details differently (fonts, button pictures): the pr
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -23,6 +23,8 @@ from homeassistant.util.hass_dict import HassKey
 from .const import (
     BUTTON_PAGES,
     CHIP_COUNT,
+    COLOR_OFF,
+    COLOR_ON,
     CONF_BUTTON_PAGES,
     CONF_CHIPS,
     CONF_COMPACT_UNITS,
@@ -32,15 +34,27 @@ from .const import (
     CONF_OUTDOOR_TEMP,
     CONF_SHOW_INDOOR,
     CONF_SHOW_OUTDOOR,
+    CONF_TEMPERATURE_UNIT,
     CONF_TIME_FORMAT,
     DOMAIN,
     FRONTEND_URL,
     HOME_VALUE_COUNT,
 )
+from .hardware import (
+    CONF_HOME_BUTTONS,
+    CONF_HOME_ICONS,
+    DEFAULT_LABEL_COLOR,
+    HOME_BUTTON_COUNT,
+    button_entity,
+    button_on,
+    hardware_settings,
+    page_list,
+)
 from .icons import icon_names
 from .settings import is_entity, resolve_weather
 
 DATA_FILE = Path(__file__).parent / "data" / "preview.json"
+StateFn = Callable[[str], State | None]
 PREVIEW_DATA: HassKey[dict[str, Any]] = HassKey(f"{DOMAIN}_preview")
 PAGES = ["home", *BUTTON_PAGES]
 
@@ -51,7 +65,9 @@ WHITE = "#ffffff"
 GREEN = "#00ff00"
 RED = "#ff0000"
 INDOOR_ICON = "mdi:thermometer"
-RELAY_ICONS = ("mdi:numeric-1-box-outline", "mdi:numeric-2-box-outline")
+HOME_ICONS = ("utilities", "qrcode", "entities", "notific")
+# Hardware button bars and labels on the EU model (firmware hardware.h, hw_buttons.yaml).
+BAR_AREAS = ((47, 312, 120, 3), (288, 312, 120, 3))
 BUTTON_ON = "#cecfce"
 BUTTON_OFF = "#212421"
 ACTIVE_STATES = {STATE_ON, "open", "opening", "closing", "playing", "home", "heat", "cool", "heat_cool", "auto"}
@@ -127,6 +143,66 @@ def _tft_icon(text: str) -> str:
     return f"mdi:{names[index]}" if 0 <= index < len(names) else "mdi:help"
 
 
+def hex_color(rgb: Any, default: list[int]) -> str:
+    """#rrggbb for an [r, g, b] colour of the blueprint, or the default."""
+    if not (isinstance(rgb, (list, tuple)) and len(rgb) == 3):
+        rgb = default
+    return "#{:02x}{:02x}{:02x}".format(*(max(0, min(255, int(c))) for c in rgb))
+
+
+def icon_color(item: Mapping[str, Any], active: bool) -> str:
+    """The icon colour of a binding as the firmware paints it: its own colour, else on/off grey."""
+    return hex_color(item.get("icon_color"), COLOR_ON if active else COLOR_OFF)
+
+
+def language(code: str | None, dates: Mapping[str, Any]) -> str:
+    """The panel language for a Home Assistant language code (nl, en-GB, zh-Hant, ...)."""
+    code = (code or "en").lower()
+    aliases = {"zh-hans": "zh-cn", "zh-hant": "zh-tw", "no": "nb"}
+    for candidate in (aliases.get(code, code), code.split("-")[0]):
+        if candidate in dates:
+            return candidate
+    return "en"
+
+
+def format_date(now: datetime, fmt: str, names: Mapping[str, list[str]] | None) -> str:
+    """strftime with the weekday and month names of the panel language, as the firmware does."""
+    if names:
+        for key, index in (("A", now.weekday()), ("a", now.weekday()), ("B", now.month - 1), ("b", now.month - 1)):
+            fmt = fmt.replace(f"%{key}", names[key][index].replace("%", "%%"))
+    fmt = fmt.replace("%-d", str(now.day)).replace("%-m", str(now.month))
+    return now.strftime(fmt)
+
+
+def _temperature(state: State | None, compact: bool, unit: str, attribute: str = "") -> str:
+    """A temperature as the firmware writes it: one decimal (none in °F) and its own unit."""
+    if state is None:
+        return ""
+    raw: Any = state.attributes.get(attribute) if attribute else state.state
+    try:
+        number = float(raw)
+    except (TypeError, ValueError):
+        return "--"
+    separator = "" if compact else " "
+    if unit == "°F":
+        return f"{number:.0f}{separator}°F"
+    return f"{number:.1f}{separator}°C"
+
+
+def _hardware_label(put: Callable[..., None], side: str, button: Mapping[str, Any], state: StateFn) -> None:
+    """The label of a hardware button: its name, or its icon (label type), in the label colour."""
+    color = hex_color(button.get("color"), DEFAULT_LABEL_COLOR)
+    kind = button.get("label_type", "Text")
+    if kind == "Text" and button.get("name"):
+        put(f"{side}_bt_text", text=str(button["name"]), color=color)
+    elif kind == "Icon":
+        entity = button_entity(button)
+        st = state(entity) if entity else None
+        own = st.attributes.get("icon") if st is not None else None
+        icon = button.get("icon") or (own if isinstance(own, str) else "") or "mdi:alert-circle"
+        put(f"{side}_bt_text", icon=icon, color=color)
+
+
 def _value(state: State | None, compact: bool, attribute: str = "") -> str:
     if state is None:
         return ""
@@ -177,14 +253,22 @@ def render(
         entities.add(entity_id)
         return hass.states.get(entity_id)
 
+    def state_value(entity_id: str) -> str | None:
+        st = state(entity_id)
+        return st.state if st is not None else None
+
     def put(component: str, card: str | None = None, **values: Any) -> None:
         shown[component] = {**values, **({"card": card} if card else {})}
+
+    hardware = hardware_settings(settings)
+    unit = str(settings.get(CONF_TEMPERATURE_UNIT) or "°C")
 
     # The panel's own chips: a relay chip shows while the relay is on (firmware, hw_relays).
     for number in (1, 2):
         rst = state(panel.get(f"relay{number}", ""))
         if rst is not None and rst.state == STATE_ON:
-            put(f"chip_relay{number}", icon=RELAY_ICONS[number - 1], entity=rst.entity_id, color=GREY)
+            color = hex_color(hardware[f"relay{number}_icon_color"], COLOR_ON)
+            put(f"chip_relay{number}", icon=hardware[f"relay{number}_icon"], entity=rst.entity_id, color=color)
 
     # Chips: on both the home page and the button pages.
     for index, chip in enumerate(settings.get(CONF_CHIPS, [])[:CHIP_COUNT], start=1):
@@ -192,14 +276,17 @@ def render(
         st = state(entity_id)
         if st is None or (not _active(st) and st.domain in ("light", "switch", "binary_sensor", "input_boolean")):
             continue  # the firmware hides a chip whose entity is off
-        put(f"chip{index:02d}", "chips", icon=entity_icon(st, rules, chip.get("icon", "")), entity=entity_id)
+        icon = entity_icon(st, rules, chip.get("icon", ""))
+        put(f"chip{index:02d}", "chips", icon=icon, entity=entity_id, color=icon_color(chip, _active(st)))
 
     if page == "home":
         time_format = settings.get(CONF_TIME_FORMAT) or "%H:%M"
         put("time", "datetime", text=now.strftime(time_format.replace(" %p", "")).strip())
         if "%p" in time_format:
             put("meridiem", "datetime", text=now.strftime("%p"))
-        put("date", "datetime", text=now.strftime(settings.get(CONF_DATE_FORMAT) or "%A, %d.%m"))
+        dates = data.get("dates", {})
+        names = dates.get(language(hass.config.language, dates))
+        put("date", "datetime", text=format_date(now, settings.get(CONF_DATE_FORMAT) or "%A, %d.%m", names))
 
         weather_entities = sorted(hass.states.async_entity_ids("weather"))
         weather = resolve_weather(settings, weather_entities)
@@ -216,17 +303,17 @@ def render(
             put(
                 "outdoor_temp",
                 "home",
-                text=_value(ost, compact, "temperature" if outdoor == weather else ""),
+                text=_temperature(ost, compact, unit, "temperature" if outdoor == weather else ""),
                 entity=outdoor,
             )
         if settings.get(CONF_SHOW_INDOOR, True):
             # Without an indoor entity (or while it has no number) the panel shows its own sensor.
             indoor = settings.get(CONF_INDOOR_TEMP) or ""
             attribute = "current_temperature" if indoor.startswith("climate.") else ""
-            text = _value(state(indoor), compact, attribute) if indoor else ""
+            text = _temperature(state(indoor), compact, unit, attribute) if indoor else ""
             if text in ("", "--"):
                 own = panel.get("temperature", "")
-                text = _value(state(own), compact) or "--"
+                text = _temperature(state(own), compact, unit) or "--"
                 indoor = own or indoor
             put("indr_temp_icon", "home", icon=INDOOR_ICON, color=WHITE)
             put("indr_temp", "home", text=text, entity=indoor)
@@ -234,8 +321,24 @@ def render(
             entity_id = item.get("entity", "")
             if (vst := state(entity_id)) is None:
                 continue
-            put(f"value{index:02d}_icon", "home", icon=entity_icon(vst, rules, item.get("icon", "")), entity=entity_id)
+            icon = entity_icon(vst, rules, item.get("icon", ""))
+            put(f"value{index:02d}_icon", "home", icon=icon, entity=entity_id, color=icon_color(item, True))
             put(f"value{index:02d}", "home", text=_value(vst, compact), entity=entity_id)
+        # The home page's own buttons (button01-07) and the icons the blueprint shows there.
+        for index, button in enumerate(settings.get(CONF_HOME_BUTTONS, [])[:HOME_BUTTON_COUNT], start=1):
+            entity_id = button.get("entity", "")
+            if (hst := state(entity_id)) is None:
+                continue
+            icon = entity_icon(hst, rules, button.get("icon", ""))
+            put(f"button{index:02d}", "home", icon=icon, entity=entity_id, color=icon_color(button, _active(hst)))
+        icons = settings.get(CONF_HOME_ICONS) or {}
+        for name in HOME_ICONS:
+            if icons.get(name):
+                put(f"bt_{name}", "home")
+        # Labels of the hardware buttons, drawn on the page by the firmware (home only on this model).
+        if "home" in page_list(hardware["labels_pages"]):
+            for side in ("left", "right"):
+                _hardware_label(put, side, hardware[side], state)
     else:
         number = BUTTON_PAGES.index(page) + 1
         card = f"buttons_{number}"
@@ -263,20 +366,27 @@ def render(
     items = []
     for comp in layout["components"]:
         what = shown.get(comp["name"])
-        static = (
-            comp.get("txt") if comp["name"].startswith(("bt_", "button_back")) and comp["name"] != "bt_icon" else None
-        )
+        # Fixed icons of the TFT: the back button always, the home page icons only when the blueprint shows them.
+        static = comp.get("txt") if comp["name"] == "button_back" or (what == {"card": "home"}) else None
         if what is None and not static:
             continue
         item = {key: comp[key] for key in ("name", "x", "y", "w", "h") if key in comp}
         item["size"] = comp.get("size", 24)
         item["align"] = {0: "left", 1: "center", 2: "right"}.get(comp.get("xcen", 1), "center")
         item["color"] = comp.get("pco") or GREY
-        if what is None:
+        if static:
             item["icon"] = _tft_icon(str(static))  # a fixed icon of the TFT (utilities, QR code, back, ...)
-        else:
-            item.update(what)
+        item.update(what or {})
         items.append(item)
+    # Bars of the hardware buttons, drawn on the page by the firmware.
+    if page in page_list(hardware["bars_pages"]):
+        for (x, y, w, h), side in zip(BAR_AREAS, ("left", "right"), strict=True):
+            button = hardware[side]
+            if not (button.get("bar_always_visible") or button_entity(button)):
+                continue
+            on = button_on(button, state_value)
+            color = hex_color(hardware["bar_color_on" if on else "bar_color_off"], COLOR_ON)
+            items.append({"name": f"{side}_bt_bar", "x": x, "y": y, "w": w, "h": h, "fill": color})
     return {
         "page": page,
         "background": layout.get("bco", "#000000"),

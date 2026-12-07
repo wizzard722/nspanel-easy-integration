@@ -194,3 +194,15 @@ def test_icons() -> None:
     assert block == (7447, "vector-square,access-point-network")
     assert icon_names_block(-1, 2) is None
     assert icon_names_block(0, 2000) is None
+
+
+def test_hardware_label() -> None:
+    from custom_components.nspanel_easy.hardware import ALERT_ICON, icon_char, label
+
+    attrs = {("light.a", "icon"): "mdi:fan"}
+    get = lambda e, a: attrs.get((e, a))  # noqa: E731
+    assert icon_char("fan") == "" and icon_char(None) == ""
+    assert label({"label_type": "Icon", "entity": "light.a"}, get) == icon_char("mdi:fan")
+    assert label({"label_type": "Icon", "entity": "light.b"}, get) == ALERT_ICON
+    assert label({"label_type": "Icon"}, get) == ALERT_ICON
+    assert label({"label_type": "None", "name": "x"}, get) == ""

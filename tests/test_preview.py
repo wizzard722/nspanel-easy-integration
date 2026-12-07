@@ -10,7 +10,16 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.typing import WebSocketGenerator
 
 from custom_components.nspanel_easy.const import DOMAIN
-from custom_components.nspanel_easy.preview import _tft_icon, _value, async_get_preview_data, entity_icon, render
+from custom_components.nspanel_easy.preview import (
+    _tft_icon,
+    _value,
+    async_get_preview_data,
+    entity_icon,
+    format_date,
+    hex_color,
+    language,
+    render,
+)
 
 RULES = {
     "light": "mdi:lightbulb",
@@ -78,12 +87,16 @@ async def test_render_pages(hass: HomeAssistant) -> None:
     assert items["date"]["text"] == "07.12"
     assert items["weather"]["picture"] == "/nspanel_easy/frontend/pictures/picture-0004.png"
     assert items["wifi_icon"]["icon"] == "mdi:wifi" and items["indr_temp_icon"]["icon"] == "mdi:thermometer"
-    assert items["outdoor_temp"]["text"] == "7 °C"
+    assert items["outdoor_temp"]["text"] == "7.0 °C"
     assert items["indr_temp"]["text"] == "21.4 °C"
     assert items["value01"]["text"] == "350 W" and items["value01"]["card"] == "home"
     assert "value02" not in items
     assert items["chip01"]["icon"] == "mdi:lightbulb" and "chip02" not in items
-    assert items["bt_qrcode"]["icon"] == "mdi:qrcode-scan"
+    assert items["chip01"]["color"] == "#c8ccc8"
+    # The home page icons of pages the blueprint did not show stay hidden.
+    assert "bt_qrcode" not in items and "bt_utilities" not in items
+    # Hardware buttons without an entity: no bar, no label.
+    assert "left_bt_bar" not in items and "left_bt_text" not in items
     assert "bt_icon" not in items
     assert set(home["entities"]) >= {"weather.home", "sensor.indoor", "light.on"}
 
@@ -119,6 +132,65 @@ async def test_render_pages(hass: HomeAssistant) -> None:
     empty = _items(render(hass, data, {**settings, "show_outdoor_temp": False, "show_indoor_temp": False}, "home", now))
     assert "outdoor_temp" not in empty and "indr_temp" not in empty
     assert _items(render(hass, data, settings, "buttonpage04", now))["page_label"]["text"] == ""
+
+
+async def test_render_like_the_panel(hass: HomeAssistant) -> None:
+    """Dutch date, compact temperatures, colours, home buttons and the hardware buttons."""
+    hass.config.language = "nl"
+    hass.states.async_set("weather.home", "cloudy", {"temperature": 17})
+    hass.states.async_set("binary_sensor.motion", "on", {"device_class": "motion"})
+    hass.states.async_set("light.fan", "on", {"icon": "mdi:ceiling-fan"})
+    hass.states.async_set("light.desk", "off")
+    hass.states.async_set("switch.panel_relay_1", "on")
+    data = await async_get_preview_data(hass)
+    settings = {
+        "date_format": "%A, %d.%m",
+        "compact_unit_display": True,
+        "chips": [{"entity": "binary_sensor.motion", "icon_color": [255, 128, 0]}],
+        "home_buttons": [{"entity": "light.fan", "icon_color": [255, 0, 0]}, {}, {"entity": "light.desk"}],
+        "home_icons": {"qrcode": True},
+        "hardware": {
+            "left": {"entity": "light.fan", "name": "Licht ventilator", "color": [255, 255, 255]},
+            "right": {"entity": "light.desk", "label_type": "Icon"},
+            "bars_pages": ["home", "buttonpage01"],
+            "relay1_icon": "mdi:fan",
+            "relay1_icon_color": [0, 0, 255],
+        },
+    }
+    now = datetime(2026, 12, 7, 14, 5)
+    items = _items(render(hass, data, settings, "home", now, panel={"relay1": "switch.panel_relay_1"}))
+    assert items["date"]["text"] == "Maandag, 07.12"
+    assert items["outdoor_temp"]["text"] == "17.0°C"
+    assert items["chip01"]["color"] == "#ff8000"
+    assert items["chip_relay1"]["icon"] == "mdi:fan" and items["chip_relay1"]["color"] == "#0000ff"
+    assert items["button01"]["icon"] == "mdi:ceiling-fan" and items["button01"]["color"] == "#ff0000"
+    assert items["button03"]["color"] == "#5c5c5c" and "button02" not in items
+    assert items["bt_qrcode"]["icon"] == "mdi:qrcode-scan" and "bt_entities" not in items
+    assert items["left_bt_text"]["text"] == "Licht ventilator" and items["left_bt_text"]["color"] == "#ffffff"
+    assert items["right_bt_text"]["icon"] == "mdi:alert-circle"
+    assert items["left_bt_bar"]["fill"] == "#1fa9ff" and items["right_bt_bar"]["fill"] == "#2c2c2c"
+    page = _items(render(hass, data, settings, "buttonpage01", now))
+    assert "left_bt_bar" in page and "left_bt_text" not in page
+    assert "left_bt_bar" not in _items(render(hass, data, settings, "buttonpage02", now))
+    hass.states.async_set("weather.home", "cloudy", {"temperature": "n/a"})
+    assert (
+        _items(render(hass, data, {**settings, "temperature_unit": "°F"}, "home", now))["outdoor_temp"]["text"] == "--"
+    )
+    hass.states.async_set("weather.home", "cloudy", {"temperature": 63.4})
+    assert (
+        _items(render(hass, data, {**settings, "temperature_unit": "°F"}, "home", now))["outdoor_temp"]["text"]
+        == "63°F"
+    )
+
+
+def test_language_and_date() -> None:
+    dates = {"nl": {}, "zh-tw": {}, "en": {}}
+    assert language("nl", dates) == "nl" and language("nl-BE", dates) == "nl"
+    assert language("zh-Hant", dates) == "zh-tw" and language("xx", dates) == "en" and language(None, dates) == "en"
+    names = {"A": ["Ma%"] * 7, "a": ["ma"] * 7, "B": ["mei"] * 12, "b": ["m"] * 12}
+    assert format_date(datetime(2026, 5, 4), "%A %a %-d %B %b %-m", names) == "Ma% ma 4 mei m 5"
+    assert format_date(datetime(2026, 5, 4), "%d.%m", None) == "04.05"
+    assert hex_color("x", [1, 2, 3]) == "#010203" and hex_color([300, -1, 16], [0, 0, 0]) == "#ff0010"
 
 
 async def test_render_websocket(

@@ -68,15 +68,68 @@ def test_convert() -> None:
         {"label": "", "buttons": [{"entity": "cover.b"}]},
     ]
     assert summary(settings) == {"values": 2, "chips": 1, "buttons": 2}
-    assert not_taken({**inputs, "climate": "climate.x", "qrcode_label": "", "relay01_icon": "mdi:x"}) == [
+    assert not_taken({**inputs, "climate": "climate.x", "qrcode_label": "", "qrcode_value": "x"}) == [
         "climate",
-        "relay01_icon",
+        "qrcode_value",
     ]
     assert convert({"button_pages_icon_size": "7"})["button_icon_size"] == 7
     assert "button_icon_size" not in convert({"button_pages_icon_size": "x"})
     assert convert({"temperature_unit": "°F"})["temperature_unit"] == "°F"
     assert convert({"indoortemp": "sensor.x"})["indoor_temp_entity"] == "sensor.x"
     assert convert({})["button_pages"] == []
+    assert convert({})["home_icons"] == {"utilities": False, "qrcode": False, "entities": False}
+
+
+def test_convert_home_and_hardware() -> None:
+    settings = convert(
+        {
+            "home_custom_button01": "light.fan",
+            "home_custom_button01_icon": "mdi:fan",
+            "home_custom_button01_confirm": True,
+            "home_custom_button03": "light.desk",
+            "custom_buttons_font_size": "10",
+            "left_button_entity": "light.fan",
+            "left_button_name": "Licht ventilator",
+            "left_button_color": [255, 255, 255],
+            "hw_button_bar_left_always_show": True,
+            "right_button_entity": ["switch.desk"],
+            "right_button_state_entity": "light.desk",
+            "right_button_label_type": "Icon",
+            "right_button_icon": "",
+            "hw_buttons_bars_visible_pages": ["home", "buttonpage01,buttonpage02"],
+            "hw_buttons_labels_pages": [],
+            "hw_buttons_bar_color_on": [1, 2, 3],
+            "relay_1_local_fallback": True,
+            "relay01_icon": "mdi:fan",
+            "relay02_icon_color": [0, 0, 255],
+            "utilities_enabled": True,
+            "qrcode_value": "WIFI:x",
+            "entities_entity05": "light.a",
+        }
+    )
+    assert settings["home_buttons"] == [
+        {"entity": "light.fan", "icon": "mdi:fan", "confirm": True},
+        {},
+        {"entity": "light.desk"},
+    ]
+    assert settings["home_buttons_font"] == 10
+    assert settings["hardware"] == {
+        "left": {
+            "entity": "light.fan",
+            "name": "Licht ventilator",
+            "color": [255, 255, 255],
+            "bar_always_visible": True,
+        },
+        "right": {"entity": "switch.desk", "state_entity": "light.desk", "label_type": "Icon"},
+        "bars_pages": ["home", "buttonpage01,buttonpage02"],
+        "labels_pages": [],
+        "bar_color_on": [1, 2, 3],
+        "relay1_fallback": True,
+        "relay1_icon": "mdi:fan",
+        "relay2_icon_color": [0, 0, 255],
+    }
+    assert settings["home_icons"] == {"utilities": True, "qrcode": True, "entities": True}
+    assert "home_buttons_font" not in convert({"custom_buttons_font_size": "x"})
 
 
 def test_read_automations(tmp_path: Path) -> None:

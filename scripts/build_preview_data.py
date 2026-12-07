@@ -74,6 +74,30 @@ def build(root: Path, release: str) -> dict[str, Any]:
         "icon_rules": rules,
         "weather_pictures": weather_pictures(root),
         "button_pictures": button_pictures(root),
+        "dates": date_names(root),
+    }
+
+
+def date_names(root: Path) -> dict[str, dict[str, list[str]]]:
+    """Language -> weekday and month names (long, short), as the firmware puts them in the date."""
+    import yaml
+
+    src = (root / "esphome/nspanel_esphome_localization.yaml").read_text()
+    # The file is an ESPHome package with substitutions; only the LOCALIZATION mapping is read.
+    start = src.index("  LOCALIZATION:")
+    block = yaml.safe_load(
+        src[start:].split("\n\n", 1)[0].replace("  LOCALIZATION:", "LOCALIZATION:", 1).replace("\n  ", "\n")
+    )["LOCALIZATION"]
+    days = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+    months = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+    return {
+        lang: {
+            "A": [str(v["weekdays"][d]) for d in days],
+            "a": [str(v["weekdays_short"][d]) for d in days],
+            "B": [str(v["months"][m]) for m in months],
+            "b": [str(v["months_short"][m]) for m in months],
+        }
+        for lang, v in block.items()
     }
 
 

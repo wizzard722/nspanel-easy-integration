@@ -261,6 +261,18 @@ def short_click_action(entity_id: str, state: str | None, supported_features: in
     return "homeassistant.update_entity"
 
 
+def find_home_button(settings: Mapping[str, Any], page: str, component: str) -> dict[str, Any] | None:
+    """The home page's own button behind a click (button01-07 on page home)."""
+    if page != "home" or not component.startswith("button"):
+        return None
+    try:
+        index = int(component[len("button") :]) - 1
+    except ValueError:
+        return None
+    buttons = settings.get("home_buttons", [])
+    return dict(buttons[index]) if 0 <= index < len(buttons) and isinstance(buttons[index], Mapping) else None
+
+
 def find_button(settings: Mapping[str, Any], page: str, component: str) -> dict[str, Any] | None:
     """The configured button behind a click on a button page."""
     if page not in BUTTON_PAGES or not component.startswith("button"):

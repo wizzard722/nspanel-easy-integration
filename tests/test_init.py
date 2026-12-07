@@ -9,10 +9,12 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
 
 from custom_components.nspanel_easy.const import DOMAIN, ESPHOME_EVENT
+from custom_components.nspanel_easy.hardware import icon_char
 from custom_components.nspanel_easy.profiles import async_get_profile_store
 
 from .conftest import PREFIX
@@ -310,3 +312,74 @@ async def test_discovery_of_new_panel(hass: HomeAssistant, esphome_entry: MockCo
     flows = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
     assert len(flows) == 1
     assert flows[0]["context"]["unique_id"] == device.id
+
+
+async def test_hardware_and_home_buttons(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    panel_device: dr.DeviceEntry,
+    esphome_calls: dict[str, list[ServiceCall]],
+    hass_storage_profiles: Any,
+) -> None:
+    """The boot sends what the firmware needs to be ready; the bars follow their entities; clicks act."""
+    relay = er.async_get(hass).async_get_or_create(
+        "switch", "esphome", "relay1", device_id=panel_device.id, suggested_object_id=f"{PREFIX}_relay_1"
+    )
+    overrides = {
+        "home_buttons": [{"entity": "light.fan", "confirm": True}, {}, {"entity": "light.desk"}],
+        "home_buttons_font": 10,
+        "hardware": {
+            "left": {"entity": relay.entity_id, "name": "Licht"},
+            "right": {"entity": "light.desk", "state_entity": "light.lamp", "label_type": "Icon", "icon": "mdi:fan"},
+            "relay1_icon": "mdi:fan",
+            "relay1_icon_color": [0, 0, 255],
+        },
+    }
+    hass.config_entries.async_update_entry(config_entry, options={"overrides": overrides})
+    toggles = async_mock_service(hass, "light", "toggle")
+    switch_toggles = async_mock_service(hass, "switch", "toggle")
+    hass.states.async_set("light.fan", "on")
+    hass.states.async_set("light.desk", "off")
+    hass.states.async_set("light.lamp", "on")
+    hass.states.async_set(relay.entity_id, "on")
+    await _setup(hass, config_entry)
+    _event(hass, panel_device.id, type="boot", step="setup")
+    await hass.async_block_till_done()
+
+    vals = {c.data["id"]: c.data["val"] for c in esphome_calls["component_val"]}
+    assert vals["custom_buttons_font"] == 10 and vals["home_confirm_mask"] == 1
+    assert vals["relay_settings"] == 1 and vals["button_left"] == 1 and vals["button_right"] == 1
+    assert vals["hw_bt_left"] == 1 and vals["hw_bt_right"] == 1
+    lists = {c.data["id"]: c.data["txt_list"] for c in esphome_calls["component_text_list"]}
+    assert lists["buttons_bars_pages"] == ["home"] and lists["button_left_label"] == ["Licht"]
+    assert lists["relay1_icon"] == [icon_char("mdi:fan")] and lists["button_right_label"] == [icon_char("mdi:fan")]
+    colors = {c.data["id"]: c.data["color"] for c in esphome_calls["component_color"]}
+    assert colors["relay1_icon_color"] == [0, 0, 255] and colors["button_left_label_color"] == [200, 204, 200]
+    homes = [c.data for c in esphome_calls["api_subscribe"] if c.data["page"] == "home"]
+    assert {"button01", "button03"} <= {c["component"] for c in homes}
+
+    # The bar follows the state entity of the button.
+    hass.states.async_set("light.lamp", "off")
+    await hass.async_block_till_done()
+    assert esphome_calls["component_val"][-1].data == {"page": "mem", "id": "hw_bt_right", "val": 0}
+
+    # Clicks: the left button is the panel's own relay (switched locally), the right one is toggled here.
+    _event(hass, panel_device.id, type="button_click", page="home", component="hw_bt_left", command="short_click")
+    _event(hass, panel_device.id, type="button_click", page="home", component="hw_bt_right", command="short_click")
+    _event(hass, panel_device.id, type="button_click", page="home", component="button01", command="short_click")
+    _event(hass, panel_device.id, type="button_click", page="home", component="button02", command="short_click")
+    _event(hass, panel_device.id, type="button_click", page="home", component="buttonx", command="short_click")
+    await hass.async_block_till_done()
+    assert [c.data["entity_id"] for c in toggles] == ["light.desk", "light.fan"]
+    assert switch_toggles == []
+
+    # Without hardware entities nothing is tracked; unloading stops the tracking.
+    hass.config_entries.async_update_entry(config_entry, options={"overrides": {}})
+    await hass.async_block_till_done()
+    _event(hass, panel_device.id, type="boot", step="setup")
+    await hass.async_block_till_done()
+    count = len(esphome_calls["component_val"])
+    hass.states.async_set("light.lamp", "on")
+    await hass.async_block_till_done()
+    assert len(esphome_calls["component_val"]) == count
+    assert await hass.config_entries.async_unload(config_entry.entry_id)

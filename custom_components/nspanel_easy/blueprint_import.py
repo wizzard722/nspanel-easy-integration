@@ -42,6 +42,7 @@ from .const import (
     DOMAIN,
     HOME_VALUE_COUNT,
 )
+from .hardware import CONF_HARDWARE, CONF_HOME_BUTTONS, CONF_HOME_BUTTONS_FONT, CONF_HOME_ICONS, HOME_BUTTON_COUNT
 from .preview import panel_entities
 from .settings import is_entity
 
@@ -67,7 +68,11 @@ TAKEN = re.compile(
     + "|".join([*_PLAIN, *_ENTITIES, *_COLORS])
     + r"|home_value0[1-4](_icon|_icon_color)?|chip0[1-7](_icon|_icon_color|_inverted)?"
     + r"|button_page0[1-4]_label|entity(0[1-9]|[12][0-9]|3[0-2])"
-    + r"(_name|_icon|_icon_color|_confirm|_state_entity|_state_value)?)$"
+    + r"(_name|_icon|_icon_color|_confirm|_state_entity|_state_value)?"
+    + r"|custom_buttons_font_size|home_custom_button0[1-7](_icon|_name|_confirm)?"
+    + r"|(left|right)_button_(entity|state_entity|name|label_type|icon|color)"
+    + r"|hw_button_bar_(left|right)_always_show|hw_buttons_(bars_visible|labels)_pages|hw_buttons_bar_color_(on|off)"
+    + r"|relay_[12]_local_fallback|relay0[12]_icon(_color)?)$"
 )
 
 
@@ -146,7 +151,55 @@ def convert(inputs: Mapping[str, Any], own_temperature: str = "") -> dict[str, A
     while pages and not pages[-1]["label"] and not pages[-1]["buttons"]:
         pages.pop()
     settings[CONF_BUTTON_PAGES] = pages
+
+    home_buttons = [
+        _item(inputs, f"home_custom_button{n:02d}", {"icon": "icon", "name": "name", "confirm": "confirm"})
+        for n in range(1, HOME_BUTTON_COUNT + 1)
+    ]
+    settings[CONF_HOME_BUTTONS] = [b or {} for b in home_buttons]
+    while settings[CONF_HOME_BUTTONS] and not settings[CONF_HOME_BUTTONS][-1]:
+        settings[CONF_HOME_BUTTONS].pop()
+    with contextlib.suppress(KeyError, TypeError, ValueError):
+        settings[CONF_HOME_BUTTONS_FONT] = int(inputs["custom_buttons_font_size"])
+    settings[CONF_HARDWARE] = _hardware(inputs)
+    # Which fixed icons the home page shows (the pages behind them are not taken over yet).
+    settings[CONF_HOME_ICONS] = {
+        "utilities": bool(inputs.get("utilities_enabled")),
+        "qrcode": bool(_entity(inputs.get("qrcode_entity")) or inputs.get("qrcode_value")),
+        "entities": any(_entity(v) for k, v in inputs.items() if re.fullmatch(r"entities_entity\d+", k)),
+    }
     return settings
+
+
+def _hardware(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    hardware: dict[str, Any] = {}
+    for side in ("left", "right"):
+        button: dict[str, Any] = {}
+        for key in ("entity", "state_entity"):
+            if entity := _entity(inputs.get(f"{side}_button_{key}")):
+                button[key] = entity
+        for key in ("name", "label_type", "icon"):
+            if isinstance(value := inputs.get(f"{side}_button_{key}"), str) and value:
+                button[key] = value
+        if (color := _color(inputs.get(f"{side}_button_color"))) is not None:
+            button["color"] = color
+        if inputs.get(f"hw_button_bar_{side}_always_show"):
+            button["bar_always_visible"] = True
+        hardware[side] = button
+    for key, name in (("bars_pages", "hw_buttons_bars_visible_pages"), ("labels_pages", "hw_buttons_labels_pages")):
+        if isinstance(value := inputs.get(name), list):
+            hardware[key] = [str(v) for v in value]
+    for key in ("on", "off"):
+        if (color := _color(inputs.get(f"hw_buttons_bar_color_{key}"))) is not None:
+            hardware[f"bar_color_{key}"] = color
+    for n in (1, 2):
+        if f"relay_{n}_local_fallback" in inputs:
+            hardware[f"relay{n}_fallback"] = bool(inputs[f"relay_{n}_local_fallback"])
+        if isinstance(icon := inputs.get(f"relay0{n}_icon"), str) and icon:
+            hardware[f"relay{n}_icon"] = icon
+        if (color := _color(inputs.get(f"relay0{n}_icon_color"))) is not None:
+            hardware[f"relay{n}_icon_color"] = color
+    return hardware
 
 
 def not_taken(inputs: Mapping[str, Any]) -> list[str]:

@@ -18,3 +18,4 @@ set the status to *Proposed* until it is accepted.
 | [0011](0011-options-flow-points-to-page.md) | The options flow points to the NSPanels page | Accepted |
 | [0012](0012-preview-drawing.md) | Drawing the live preview | Accepted |
 | [0013](0013-take-over-from-blueprint.md) | Taking over settings from blueprint automations | Accepted |
+| [0014](0014-boot-settings-the-firmware-waits-for.md) | Always send the boot settings the firmware waits for | Accepted |

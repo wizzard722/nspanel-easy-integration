@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.7.0 – 2026-12-07
+
+**New**
+- **Hardware buttons and relays**: the integration now sends the hardware button and relay settings at boot
+  (entity, label as text or icon, label colour, bar colours, the pages with bars and labels, local relay control
+  and fallback, relay chip icons and colours), keeps the bars in step with their entities and acts on clicks.
+  A button that is the panel's own relay is switched by the panel itself.
+- **Home page buttons** (button01–07 under the date): shown, followed and clicked.
+- Taking over from the blueprint also takes these settings, and which home page icons (utilities, QR code,
+  entities) the blueprint shows.
+- **Swipe** over the live preview to go to the next or previous page.
+
+**Fixed**
+- The panel showed an orange house icon next to the clock (not ready) because the home page and hardware button
+  settings were never sent at boot.
+- The live preview now matches the panel better: weekday and month names in the panel language, temperatures
+  with one decimal (`17.0°C`), chip and value icon colours, relay chip icons, the hardware button labels and
+  bars, and the home page icons only where the blueprint shows them.
+- The preview note showed no NSPanel Easy release.
+
+
 ## v0.6.3 – 2026-12-07
 
 **New**
