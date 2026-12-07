@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.16.0 – 2026-12-07
+
+**New**
+- **Own actions** (blueprint "custom action"): per button on the button pages (on a tap, in addition), for the
+  hardware buttons (click in addition, double click, and hold when set to *custom*) and for the climate page
+  buttons (hold). They run as a script, with the panel event as `nspanel_event`; the actions are checked when
+  saved.
+- Everything that could only come from the blueprint can now also be edited on the NSPanels page: the buttons of
+  the button pages with all their options (name, icon, colour, confirm, state entity, actions), the home page
+  buttons, the hardware buttons and relays, and a *Colours, units and fonts* card (date and time colour,
+  temperature unit, decimal separator, icon and button sizes, entity pages icon).
+- Taking over from the blueprint also takes the own actions and the hold choice of the hardware buttons.
+
+
 ## v0.15.0 – 2026-12-07
 
 **New**

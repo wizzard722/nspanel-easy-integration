@@ -19,6 +19,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util.yaml import Secrets, load_yaml
 
+from .actions import HOLD_CUSTOM
 from .climate_page import (
     CHIP_ACTIVE_ONLY,
     CHIP_ALWAYS,
@@ -110,9 +111,10 @@ TAKEN = re.compile(
     + r"|home_value0[1-4](_icon|_icon_color|_label_color|_graph|_graph_min|_graph_max)?"
     + r"|home_(outdoor|indoor)_temp_label_color|chip0[1-7](_icon|_icon_color|_inverted)?"
     + r"|button_page0[1-4]_label|entity(0[1-9]|[12][0-9]|3[0-2])"
-    + r"(_name|_icon|_icon_color|_confirm|_state_entity|_state_value)?"
+    + r"(_name|_icon|_icon_color|_confirm|_state_entity|_state_value|_custom_action)?"
     + r"|custom_buttons_font_size|home_custom_button0[1-7](_icon|_name|_confirm)?"
-    + r"|(left|right)_button_(entity|state_entity|name|label_type|icon|color)"
+    + r"|(left|right)_button_(entity|state_entity|name|label_type|icon|color|hold_select)"
+    + r"|(left|right)_button_(click|double_click|hold)_custom_action|climate_button0[89]_hold_custom_action"
     + r"|hw_button_bar_(left|right)_always_show|hw_buttons_(bars_visible|labels)_pages|hw_buttons_bar_color_(on|off)"
     + r"|relay_[12]_local_fallback|relay0[12]_icon(_color)?"
     + r"|entity_page0[1-4]_label|entities_entity(0[1-9]|[12][0-9]|3[0-2])(_name|_icon)?"
@@ -144,6 +146,11 @@ def _color(value: Any) -> list[int] | None:
     return None
 
 
+def _actions(value: Any) -> bool:
+    """Own actions of an action selector (a list of actions, or one)."""
+    return bool(value) and isinstance(value, (list, dict))
+
+
 def _item(inputs: Mapping[str, Any], key: str, extras: Mapping[str, str]) -> dict[str, Any] | None:
     """One {entity, ...} item from an input and its companion inputs (icon, colour, name...)."""
     if not (entity := _entity(inputs.get(key))):
@@ -155,6 +162,8 @@ def _item(inputs: Mapping[str, Any], key: str, extras: Mapping[str, str]) -> dic
             value = _color(value)
         if field == "state_entity":
             value = _entity(value)
+        if field in ("action", "hold_action") and not _actions(value):
+            continue
         if value not in (None, "", [], False):
             item[field] = value
     return item
@@ -199,6 +208,7 @@ def convert(inputs: Mapping[str, Any], own_temperature: str = "") -> dict[str, A
         "confirm": "confirm",
         "state_entity": "state_entity",
         "state_value": "state_value",
+        "custom_action": "action",
     }
     pages = []
     for page in range(len(BUTTON_PAGES)):
@@ -310,7 +320,13 @@ def _panel_parts(inputs: Mapping[str, Any]) -> dict[str, Any]:
     """Climate page buttons, the temperature calibration reference and the panel entity overrides."""
     result: dict[str, Any] = {}
     buttons = [
-        _item(inputs, f"climate_button{n:02d}", {"icon": "icon", "icon_color": "icon_color"}) or {} for n in (8, 9)
+        _item(
+            inputs,
+            f"climate_button{n:02d}",
+            {"icon": "icon", "icon_color": "icon_color", "hold_custom_action": "hold_action"},
+        )
+        or {}
+        for n in (8, 9)
     ]
     while buttons and not buttons[-1]:
         buttons.pop()
@@ -423,6 +439,11 @@ def _hardware(inputs: Mapping[str, Any]) -> dict[str, Any]:
             button["color"] = color
         if inputs.get(f"hw_button_bar_{side}_always_show"):
             button["bar_always_visible"] = True
+        if inputs.get(f"{side}_button_hold_select") == "Custom Action":
+            button["hold_select"] = HOLD_CUSTOM
+        for kind in ("click", "double_click", "hold"):
+            if _actions(value := inputs.get(f"{side}_button_{kind}_custom_action")):
+                button[f"{kind}_action"] = value
         hardware[side] = button
     for key, name in (("bars_pages", "hw_buttons_bars_visible_pages"), ("labels_pages", "hw_buttons_labels_pages")):
         if isinstance(value := inputs.get(name), list):

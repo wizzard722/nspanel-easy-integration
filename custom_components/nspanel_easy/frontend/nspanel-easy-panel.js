@@ -8,7 +8,7 @@
  * and the profile, panel, preview and diagnostics commands listed in the README.
  */
 
-const VERSION = "0.15.0";
+const VERSION = "0.16.0";
 const PV_PAGES = ["home", "buttonpage01", "buttonpage02", "buttonpage03", "buttonpage04", "entitypage01", "entitypage02", "entitypage03", "entitypage04"];
 const SWIPE_MIN = 40; // px
 
@@ -1130,6 +1130,48 @@ Object.assign(TEXTS.en, {
   card_entities: "Entity page {n}",
   card_entity_options: "Entity pages: display",
   card_qrcode: "QR code",
+  card_home_buttons: "Home page buttons",
+  card_hardware: "Hardware buttons and relays",
+  card_display: "Colours, units and fonts",
+  f_home_buttons: "Buttons (max. 7, in order)",
+  f_home_buttons_font: "Icon size",
+  f_hw_left: "Left button",
+  f_hw_right: "Right button",
+  f_hw_bars_pages: "Pages with the button bars",
+  f_hw_labels_pages: "Pages with the button labels",
+  f_hw_bar_color_on: "Bar colour on",
+  f_hw_bar_color_off: "Bar colour off",
+  f_hw_relay1_fallback: "Relay 1: switch locally when Home Assistant is away",
+  f_hw_relay2_fallback: "Relay 2: switch locally when Home Assistant is away",
+  f_hw_relay1_icon: "Relay 1 chip icon",
+  f_hw_relay2_icon: "Relay 2 chip icon",
+  f_hw_relay1_icon_color: "Relay 1 chip colour",
+  f_hw_relay2_icon_color: "Relay 2 chip colour",
+  f_date_color: "Date colour",
+  f_time_color: "Time colour",
+  f_temperature_unit: "Temperature unit",
+  f_decimal_separator: "Decimal separator",
+  f_button_icon_size: "Icon size on button pages",
+  f_button_back_font: "Back button size",
+  f_climate_button_font: "Climate page button size",
+  f_entities_icon: "Entity pages icon on the home page",
+  f_entities_icon_color: "Its colour",
+  o_f_entity: "Entity",
+  o_f_name: "Name",
+  o_f_icon: "Icon",
+  o_f_icon_color: "Icon colour",
+  o_f_confirm: "Ask to confirm",
+  o_f_state_entity: "State from another entity",
+  o_f_action: "Own actions on a tap (in addition)",
+  o_f_hold_action: "Own actions on hold",
+  o_f_label_type: "Label",
+  o_f_color: "Label colour",
+  o_f_bar_always_visible: "Always show the bar",
+  o_f_hold_select: "On hold (default: details page; custom: own actions)",
+  o_f_click_action: "Own actions on a click (in addition)",
+  o_f_double_click_action: "Own actions on a double click",
+  s_left: "left",
+  s_right: "right",
   card_home_value: "Home value {n}",
   f_hv_icon: "Icon",
   f_hv_icon_color: "Icon colour",
@@ -1309,6 +1351,48 @@ Object.assign(TEXTS.nl, {
   card_entities: "Entiteitpagina {n}",
   card_entity_options: "Entiteitpagina's: weergave",
   card_qrcode: "QR-code",
+  card_home_buttons: "Knoppen startpagina",
+  card_hardware: "Hardwareknoppen en relais",
+  card_display: "Kleuren, eenheden en lettergroottes",
+  f_home_buttons: "Knoppen (max. 7, op volgorde)",
+  f_home_buttons_font: "Icoongrootte",
+  f_hw_left: "Linkerknop",
+  f_hw_right: "Rechterknop",
+  f_hw_bars_pages: "Pagina's met de knopbalken",
+  f_hw_labels_pages: "Pagina's met de knoplabels",
+  f_hw_bar_color_on: "Balkkleur aan",
+  f_hw_bar_color_off: "Balkkleur uit",
+  f_hw_relay1_fallback: "Relais 1: lokaal schakelen als Home Assistant weg is",
+  f_hw_relay2_fallback: "Relais 2: lokaal schakelen als Home Assistant weg is",
+  f_hw_relay1_icon: "Chip-icoon relais 1",
+  f_hw_relay2_icon: "Chip-icoon relais 2",
+  f_hw_relay1_icon_color: "Chipkleur relais 1",
+  f_hw_relay2_icon_color: "Chipkleur relais 2",
+  f_date_color: "Kleur datum",
+  f_time_color: "Kleur tijd",
+  f_temperature_unit: "Temperatuureenheid",
+  f_decimal_separator: "Decimaalteken",
+  f_button_icon_size: "Icoongrootte op knoppenpagina's",
+  f_button_back_font: "Grootte terugknop",
+  f_climate_button_font: "Grootte knoppen klimaatpagina",
+  f_entities_icon: "Icoon entiteitpagina's op de startpagina",
+  f_entities_icon_color: "Kleur daarvan",
+  o_f_entity: "Entiteit",
+  o_f_name: "Naam",
+  o_f_icon: "Icoon",
+  o_f_icon_color: "Icoonkleur",
+  o_f_confirm: "Om bevestiging vragen",
+  o_f_state_entity: "Stand van een andere entiteit",
+  o_f_action: "Eigen acties bij tikken (extra)",
+  o_f_hold_action: "Eigen acties bij vasthouden",
+  o_f_label_type: "Label",
+  o_f_color: "Labelkleur",
+  o_f_bar_always_visible: "Balk altijd tonen",
+  o_f_hold_select: "Bij vasthouden (default: detailpagina; custom: eigen acties)",
+  o_f_click_action: "Eigen acties bij klikken (extra)",
+  o_f_double_click_action: "Eigen acties bij dubbelklikken",
+  s_left: "links",
+  s_right: "rechts",
   card_home_value: "Startwaarde {n}",
   f_hv_icon: "Icoon",
   f_hv_icon_color: "Icoonkleur",
@@ -1527,6 +1611,52 @@ const homeValueField = (n, key, selector, fallback) => ({
     else item[key] = value;
   },
 });
+const ACTION = { action: {} };
+const COLOR = { color_rgb: {} };
+const BUTTON_FIELDS = [
+  ["entity", { entity: {} }, true],
+  ["name", { text: {} }],
+  ["icon", { icon: {} }],
+  ["icon_color", COLOR],
+  ["confirm", { boolean: {} }],
+  ["state_entity", { entity: {} }],
+  ["action", ACTION],
+];
+const HARDWARE_FIELDS = [
+  ["entity", { entity: {} }],
+  ["state_entity", { entity: {} }],
+  ["label_type", { select: { options: ["Text", "Icon"], mode: "dropdown" } }],
+  ["name", { text: {} }],
+  ["icon", { icon: {} }],
+  ["color", COLOR],
+  ["bar_always_visible", { boolean: {} }],
+  ["hold_select", { select: { options: ["default", "custom"], mode: "dropdown" } }],
+  ["click_action", ACTION],
+  ["double_click_action", ACTION],
+  ["hold_action", ACTION],
+];
+const PAGE_OPTIONS = [
+  "home",
+  "buttonpage01,buttonpage02,buttonpage03,buttonpage04",
+  "entitypage01,entitypage02,entitypage03,entitypage04",
+  "notification",
+  "qrcode",
+  "screensaver",
+  "settings",
+  "utilities",
+  "weather01,weather02,weather03,weather04,weather05",
+  "alarm",
+  "climate",
+  "cover",
+  "fan",
+  "light",
+  "media_player",
+  "confirm",
+  "keyb_num",
+];
+/** Drop empty values from an object item, so the settings stay small. */
+const clean = (item) => Object.fromEntries(Object.entries(item || {}).filter(([, v]) => v !== "" && v !== null && v !== undefined && v !== false && !(Array.isArray(v) && !v.length)));
+const hw = (s) => (s.hardware = s.hardware || {});
 /** A select of whole numbers stored as numbers; labels name each option. */
 const numberSelect = (key, options, fallback, labels) => ({
   key,
@@ -1617,11 +1747,11 @@ const CARDS = [
       {
         key: "buttons",
         max: 8,
-        selector: { entity: { multiple: true } },
-        get: (s) => ids(s.button_pages?.[n - 1]?.buttons),
+        object: { multiple: true, fields: BUTTON_FIELDS },
+        selector: {},
+        get: (s) => s.button_pages?.[n - 1]?.buttons || [],
         set: (s, v) => {
-          const p = page(s, n);
-          p.buttons = items(p.buttons, v);
+          page(s, n).buttons = (Array.isArray(v) ? v : []).map(clean).filter((b) => b.entity).slice(0, 8);
         },
       },
     ],
@@ -1672,7 +1802,13 @@ const CARDS = [
         get: (s) => s.climate_chip_visibility || "active_only",
         set: (s, v) => (s.climate_chip_visibility = v || "active_only"),
       },
-      entityList("climate_buttons", 2),
+      {
+        key: "climate_buttons",
+        object: { multiple: true, fields: [["entity", { entity: {} }, true], ["icon", { icon: {} }], ["icon_color", COLOR], ["hold_action", ACTION]] },
+        selector: {},
+        get: (s) => s.climate_buttons || [],
+        set: (s, v) => (s.climate_buttons = (Array.isArray(v) ? v : []).map(clean).slice(0, 2)),
+      },
     ],
     summary: (s, t) => [s.climate_entity ? t._name(s.climate_entity) : t._t("s_no_climate")],
   },
@@ -1757,6 +1893,75 @@ const CARDS = [
       return v ? [t._name(v.entity), v.graph ? t._t("s_graph") : null] : [t._t("s_hv_empty")];
     },
   })),
+  {
+    id: "home_buttons",
+    icon: "mdi:gesture-tap-box",
+    tone: "on",
+    keys: ["home_buttons", "home_buttons_font"],
+    fields: [
+      {
+        key: "home_buttons",
+        object: { multiple: true, fields: [["entity", { entity: {} }], ["name", { text: {} }], ["icon", { icon: {} }], ["confirm", { boolean: {} }]] },
+        selector: {},
+        get: (s) => s.home_buttons || [],
+        set: (s, v) => (s.home_buttons = (Array.isArray(v) ? v : []).map(clean).slice(0, 7)),
+      },
+      numberSelect("home_buttons_font", [7, 8], 8, { 7: "o_px24", 8: "o_px32" }),
+    ],
+    summary: (s, t) => [t._count("s_buttons", (s.home_buttons || []).filter((b) => b.entity).length)],
+  },
+  {
+    id: "hardware",
+    icon: "mdi:gesture-double-tap",
+    tone: "on",
+    keys: ["hardware"],
+    fields: [
+      { key: "hw_left", object: { fields: HARDWARE_FIELDS }, selector: {}, get: (s) => s.hardware?.left || {}, set: (s, v) => (hw(s).left = clean(v)) },
+      { key: "hw_right", object: { fields: HARDWARE_FIELDS }, selector: {}, get: (s) => s.hardware?.right || {}, set: (s, v) => (hw(s).right = clean(v)) },
+      {
+        key: "hw_bars_pages",
+        selector: { select: { options: PAGE_OPTIONS, multiple: true, mode: "list" } },
+        get: (s) => s.hardware?.bars_pages ?? ["home"],
+        set: (s, v) => (hw(s).bars_pages = Array.isArray(v) ? v : String(v || "").split(",").map((x) => x.trim()).filter(Boolean)),
+      },
+      {
+        key: "hw_labels_pages",
+        selector: { select: { options: PAGE_OPTIONS, multiple: true, mode: "list" } },
+        get: (s) => s.hardware?.labels_pages ?? ["home"],
+        set: (s, v) => (hw(s).labels_pages = Array.isArray(v) ? v : String(v || "").split(",").map((x) => x.trim()).filter(Boolean)),
+      },
+      nested("hardware", "bar_color_on", "hw_bar_color_on", COLOR, [31, 169, 255]),
+      nested("hardware", "bar_color_off", "hw_bar_color_off", COLOR, [44, 44, 44]),
+      nested("hardware", "relay1_fallback", "hw_relay1_fallback", { boolean: {} }, false),
+      nested("hardware", "relay2_fallback", "hw_relay2_fallback", { boolean: {} }, false),
+      nested("hardware", "relay1_icon", "hw_relay1_icon", { icon: {} }, "mdi:numeric-1-box-outline"),
+      nested("hardware", "relay2_icon", "hw_relay2_icon", { icon: {} }, "mdi:numeric-2-box-outline"),
+      nested("hardware", "relay1_icon_color", "hw_relay1_icon_color", COLOR, null),
+      nested("hardware", "relay2_icon_color", "hw_relay2_icon_color", COLOR, null),
+    ],
+    summary: (s, t) => [
+      s.hardware?.left?.entity ? `${t._t("s_left")} ${t._name(s.hardware.left.entity)}` : null,
+      s.hardware?.right?.entity ? `${t._t("s_right")} ${t._name(s.hardware.right.entity)}` : null,
+    ],
+  },
+  {
+    id: "display",
+    icon: "mdi:palette-outline",
+    tone: "info",
+    keys: ["date_color", "time_color", "temperature_unit", "decimal_separator", "button_icon_size", "button_back_font", "climate_button_font", "entities_icon", "entities_icon_color"],
+    fields: [
+      { ...plain("date_color", COLOR), get: (s) => s.date_color ?? [255, 255, 255], set: (s, v) => (s.date_color = rgb(v)) },
+      { ...plain("time_color", COLOR), get: (s) => s.time_color ?? [255, 255, 255], set: (s, v) => (s.time_color = rgb(v)) },
+      { key: "temperature_unit", selector: { select: { options: ["\u00b0C", "\u00b0F"], mode: "dropdown" } }, get: (s) => s.temperature_unit || "\u00b0C", set: (s, v) => (s.temperature_unit = v || "\u00b0C") },
+      { key: "decimal_separator", selector: { select: { options: [".", ","], mode: "dropdown" } }, get: (s) => s.decimal_separator || ".", set: (s, v) => (s.decimal_separator = v || ".") },
+      numberSelect("button_icon_size", [7, 8, 10], 8, { 7: "o_px24", 8: "o_px32", 10: "o_px48" }),
+      numberSelect("button_back_font", [7, 8, 10], 8, { 7: "o_px24", 8: "o_px32", 10: "o_px48" }),
+      numberSelect("climate_button_font", [7, 8, 10], 8, { 7: "o_px24", 8: "o_px32", 10: "o_px48" }),
+      plain("entities_icon", { icon: {} }),
+      { ...plain("entities_icon_color", COLOR), set: (s, v) => (s.entities_icon_color = rgb(v)) },
+    ],
+    summary: (s) => [s.temperature_unit || "\u00b0C", `${s.decimal_separator || "."}`],
+  },
   {
     id: "utilities",
     icon: "mdi:gauge",
@@ -2243,7 +2448,9 @@ class NSPanelEasyEditor extends HTMLElement {
       if (haveSelector) {
         const el = document.createElement("ha-selector");
         el.hass = this._hass;
-        el.selector = field.labels
+        el.selector = field.object
+          ? this._objectSelector(field.object)
+          : field.labels
           ? {
               select: {
                 ...field.selector.select,
@@ -2268,10 +2475,35 @@ class NSPanelEasyEditor extends HTMLElement {
   }
 
   /** Plain inputs when Home Assistant's selectors are not available. */
+  /** HA's object selector with a form per item; the field labels are translated here. */
+  _objectSelector(spec) {
+    const fields = {};
+    for (const [name, selector, required] of spec.fields) {
+      fields[name] = { label: this._t(`o_f_${name}`), selector, required: Boolean(required) };
+    }
+    return { object: { multiple: Boolean(spec.multiple), label_field: spec.fields[0][0], fields } };
+  }
+
   _fallbackField(field, label, value, disabled, changed) {
     const wrap = document.createElement("label");
     wrap.className = "fallback";
     wrap.textContent = label;
+    if (field.object) {
+      // Without HA's selectors: the items as JSON.
+      const area = document.createElement("textarea");
+      area.disabled = disabled;
+      area.rows = 4;
+      area.value = JSON.stringify(value ?? (field.object.multiple ? [] : {}));
+      area.addEventListener("change", () => {
+        try {
+          changed(JSON.parse(area.value));
+        } catch (_err) {
+          // keep the last valid value
+        }
+      });
+      wrap.appendChild(area);
+      return wrap;
+    }
     const input = document.createElement("input");
     input.disabled = disabled;
     if (field.selector.boolean) {

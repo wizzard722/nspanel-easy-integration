@@ -77,7 +77,10 @@ integration entry only points there. Settings belong to a profile; a panel can h
 | | Weather pages: maximum first | The weather pages (today and the next four days) show the maximum temperature before the minimum. |
 | Chips | Chips | Up to 7 status icons at the top. |
 | Button page 1–4 | Page title | Title at the top. |
-| | Buttons | Up to 8 entities. A short press toggles (light, switch, cover, scene, script, ...). |
+| | Buttons | Up to 8 buttons: entity, name, icon, colour, confirm, state from another entity and own actions on a tap (run in addition). A short press toggles (light, switch, cover, scene, script, ...). |
+| Home page buttons | Buttons, Icon size | The 7 buttons of the home page (entity, name, icon, confirm). |
+| Hardware buttons and relays | Left/right button, bars, labels, relays | Entity, label, colour, bar; own actions on a click (in addition), a double click and a hold (*custom*). Relay local fallback and chip icons. |
+| Colours, units and fonts | Date/time colour, temperature unit, decimal separator, sizes | The panel-wide display options. |
 | Entity page 1–4 | Page title, Entities | Up to 8 entities with their value (rounded as in Home Assistant, states translated). |
 | Entity pages: display | Value alignment, Show icons | As the blueprint's entity page options. |
 | Climate | Main climate entity, Climate chip | Chip on the home page and the climate page. The panel's own thermostat is left to the panel. |
@@ -280,7 +283,10 @@ don't ask at the same moment.
 
 ## Known limitations
 
-- Not yet converted from the blueprint: alarm page (code), custom actions for hold and double click, and custom icons/colours per button in the form.
+- Own actions run as a script of the integration, with the panel event as `nspanel_event`; they are not shown
+  in the automation traces.
+- The alarm page (code, arm and disarm) is handled by the panel firmware itself; the integration only sends the
+  page's snapshot.
 - Taking over from the blueprint reads `automations.yaml`; blueprint automations kept in YAML packages are not
   found.
 - The live preview covers the home page, the four button pages and the four entity pages, not the weather pages.

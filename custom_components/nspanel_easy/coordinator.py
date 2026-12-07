@@ -22,6 +22,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event, async_track_time_interval
 from homeassistant.util import dt as dt_util
 
+from . import actions as act
 from . import climate_page as cl
 from . import details as d
 from . import home_values as hv
@@ -420,6 +421,15 @@ class NSPanelCoordinator:
 
         self._page_unsub = async_track_state_change_event(self.hass, entities, _changed)
 
+    async def _run_actions(self, value: Any, name: str, event: Mapping[str, Any]) -> None:
+        if not act.has_actions(value):
+            return
+        if error := await act.async_run(self.hass, value, f"NSPanel {self._prefix} {name}", event):
+            _LOGGER.warning("NSPanel %s: own action of %s failed: %s", self._prefix, name, error)
+            self._record("action_failed", f"{name}: {error}", error=True)
+        else:
+            self._record("button", f"own action {name}")
+
     async def _open_graph(self, entity: str) -> None:
         """Fill the graph page of a home value, and keep its current value up to date while it is open."""
         rules = (await async_get_preview_data(self.hass))["icon_rules"]
@@ -771,17 +781,34 @@ class NSPanelCoordinator:
 
     async def _handle_button_click(self, data: Mapping[str, Any]) -> None:
         command = data.get("command")
-        if command not in ("short_click", "long_click"):
+        if command not in ("short_click", "long_click", "double_click"):
             return
         page, component = str(data.get("page", "")), str(data.get("component", ""))
         cfg = self.settings
+        hardware = component in ("hw_bt_left", "hw_bt_right")
+        climate_button = cl.find_climate_button(cfg, page, component)
         button = (
             s.find_button(cfg, page, component)
             or hardware_button(cfg, component)
             or s.find_home_button(cfg, page, component)
-            or cl.find_climate_button(cfg, page, component)
+            or climate_button
         )
-        if button is None or not s.is_entity(button.get("entity")):
+        if button is None:
+            return
+        # Own actions (blueprint "custom action"): double click and hold of the hardware buttons and the hold of
+        # the climate page buttons replace the default; a click runs its own actions in addition.
+        if command == "double_click":
+            if hardware:
+                await self._run_actions(button.get("double_click_action"), f"{component} double click", data)
+            return
+        if command == "long_click" and (
+            (hardware and button.get("hold_select") == act.HOLD_CUSTOM) or climate_button is not None
+        ):
+            await self._run_actions(button.get("hold_action"), f"{component} hold", data)
+            return
+        if command == "short_click" and hardware:
+            await self._run_actions(button.get("click_action"), f"{component} click", data)
+        if not s.is_entity(button.get("entity")):
             return
         relays = panel_entities(self.hass, self.device_id, self.settings)
         if component in ("hw_bt_left", "hw_bt_right") and button["entity"] == relays.get(
@@ -792,7 +819,7 @@ class NSPanelCoordinator:
         state = self.hass.states.get(entity_id)
         if state is None or state.state == "unavailable":
             return
-        hardware = component in ("hw_bt_left", "hw_bt_right")  # not affected by the tap behaviour
+        # The hardware buttons are not affected by the tap behaviour.
         tap = d.TAP_TOGGLE if hardware else str(cfg.get(d.CONF_TAP_BEHAVIOR) or d.TAP_TOGGLE)
         if d.has_details(state) and (command == "long_click" or d.tap_opens_details(state, tap)):
             back = page if page in BUTTON_PAGES else PAGE_HOME
@@ -803,6 +830,8 @@ class NSPanelCoordinator:
             return
         if command != "short_click":
             return
+        if not hardware:
+            await self._run_actions(button.get("action"), f"{page} {component} click", data)
         action = s.short_click_action(entity_id, state.state, int(state.attributes.get("supported_features", 0) or 0))
         domain, service = action.split(".")
         try:

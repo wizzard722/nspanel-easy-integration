@@ -7,6 +7,7 @@ from typing import Any
 import voluptuous as vol
 from homeassistant.helpers import config_validation as cv
 
+from . import actions as act
 from .climate_page import (
     CHIP_ACTIVE_ONLY,
     CHIP_ALWAYS,
@@ -14,6 +15,7 @@ from .climate_page import (
     CLIMATE_BUTTONS,
     CONF_CALIBRATION,
     CONF_CLIMATE,
+    CONF_CLIMATE_BUTTON_FONT,
     CONF_CLIMATE_BUTTONS,
     CONF_CLIMATE_CHIP,
     CONF_USE_REFERENCE,
@@ -22,24 +24,32 @@ from .const import (
     BUTTON_PAGES,
     BUTTONS_PER_PAGE,
     CHIP_COUNT,
+    CONF_BACK_FONT,
     CONF_BUTTON_PAGES,
     CONF_CHIPS,
     CONF_COMPACT_UNITS,
+    CONF_DATE_COLOR,
     CONF_DATE_FORMAT,
+    CONF_DECIMAL_SEPARATOR,
     CONF_HOME_VALUES,
+    CONF_ICON_SIZE,
     CONF_INDOOR_TEMP,
     CONF_OUTDOOR_TEMP,
     CONF_RELAY1_ENTITY,
     CONF_RELAY2_ENTITY,
     CONF_SHOW_INDOOR,
     CONF_SHOW_OUTDOOR,
+    CONF_TEMPERATURE_UNIT,
     CONF_THERMOSTAT_ENTITY,
+    CONF_TIME_COLOR,
     CONF_TIME_FORMAT,
     CONF_WEATHER,
     HOME_VALUE_COUNT,
 )
 from .details import CONF_TAP_BEHAVIOR, TAP_DETAILS, TAP_TOGGLE
 from .entity_pages import (
+    CONF_ENTITIES_ICON,
+    CONF_ENTITIES_ICON_COLOR,
     CONF_ENTITY_PAGES,
     CONF_ENTITY_PAGES_ALIGNMENT,
     CONF_ENTITY_PAGES_ICONS,
@@ -47,6 +57,7 @@ from .entity_pages import (
     ENTITIES_PER_PAGE,
     ENTITY_PAGES,
 )
+from .hardware import CONF_HARDWARE, CONF_HOME_BUTTONS, CONF_HOME_BUTTONS_FONT, HOME_BUTTON_COUNT
 from .home_values import CONF_INDOOR_COLOR, CONF_OUTDOOR_COLOR
 from .screen import (
     CHIP_FONTS,
@@ -94,6 +105,19 @@ GROUPS: dict[str, list[str]] = {
         CONF_RELAY2_ENTITY,
         CONF_THERMOSTAT_ENTITY,
     ],
+    "home_buttons": [CONF_HOME_BUTTONS, CONF_HOME_BUTTONS_FONT],
+    "hardware": [CONF_HARDWARE],
+    "display": [
+        CONF_DATE_COLOR,
+        CONF_TIME_COLOR,
+        CONF_TEMPERATURE_UNIT,
+        CONF_DECIMAL_SEPARATOR,
+        CONF_ICON_SIZE,
+        CONF_BACK_FONT,
+        CONF_CLIMATE_BUTTON_FONT,
+        CONF_ENTITIES_ICON,
+        CONF_ENTITIES_ICON_COLOR,
+    ],
     "utilities": [CONF_UTILITIES],
     "screensaver": [CONF_SCREENSAVER, CONF_WAKE_UP],
     "notification": [CONF_NOTIFICATION],
@@ -106,6 +130,63 @@ _ENTITY_ITEM = vol.Schema({vol.Required("entity"): cv.entity_id}, extra=vol.ALLO
 _FORMAT = vol.All(str, vol.Length(min=1, max=64))
 # An entity page keeps the place of each entity: an empty slot is {}.
 _COLOR = vol.All([vol.All(vol.Coerce(int), vol.Range(min=0, max=255))], vol.Length(min=3, max=3))
+_TEXT = vol.All(str, vol.Length(max=64))
+_FONT = vol.All(vol.Coerce(int), vol.Range(min=0, max=20))
+_BUTTON = vol.Schema(
+    {
+        vol.Required("entity"): cv.entity_id,
+        vol.Optional("name"): _TEXT,
+        vol.Optional("icon"): _TEXT,
+        vol.Optional("icon_color"): _COLOR,
+        vol.Optional("confirm"): bool,
+        vol.Optional("state_entity"): _OPTIONAL_ENTITY,
+        vol.Optional("action"): act.ACTIONS,
+        vol.Optional("hold_action"): act.ACTIONS,
+    },
+    extra=vol.ALLOW_EXTRA,
+)
+_HOME_BUTTON = vol.Schema(
+    {
+        vol.Optional("entity"): _OPTIONAL_ENTITY,
+        vol.Optional("name"): _TEXT,
+        vol.Optional("icon"): _TEXT,
+        vol.Optional("confirm"): bool,
+    },
+    extra=vol.ALLOW_EXTRA,
+)
+_HARDWARE_BUTTON = vol.Schema(
+    {
+        vol.Optional("entity"): _OPTIONAL_ENTITY,
+        vol.Optional("state_entity"): _OPTIONAL_ENTITY,
+        vol.Optional("name"): vol.All(str, vol.Length(max=32)),
+        vol.Optional("label_type"): vol.In(["Text", "Icon"]),
+        vol.Optional("icon"): _TEXT,
+        vol.Optional("color"): _COLOR,
+        vol.Optional("bar_always_visible"): bool,
+        vol.Optional("hold_select"): vol.In([act.HOLD_DEFAULT, act.HOLD_CUSTOM]),
+        vol.Optional("click_action"): act.ACTIONS,
+        vol.Optional("double_click_action"): act.ACTIONS,
+        vol.Optional("hold_action"): act.ACTIONS,
+    },
+    extra=vol.ALLOW_EXTRA,
+)
+_HARDWARE = vol.Schema(
+    {
+        vol.Optional("left"): _HARDWARE_BUTTON,
+        vol.Optional("right"): _HARDWARE_BUTTON,
+        vol.Optional("bars_pages"): [str],
+        vol.Optional("labels_pages"): [str],
+        vol.Optional("bar_color_on"): _COLOR,
+        vol.Optional("bar_color_off"): _COLOR,
+        vol.Optional("relay1_fallback"): bool,
+        vol.Optional("relay2_fallback"): bool,
+        vol.Optional("relay1_icon"): _TEXT,
+        vol.Optional("relay2_icon"): _TEXT,
+        vol.Optional("relay1_icon_color"): vol.Any(None, _COLOR),
+        vol.Optional("relay2_icon_color"): vol.Any(None, _COLOR),
+    },
+    extra=vol.ALLOW_EXTRA,
+)
 _HOME_VALUE = vol.Schema(
     {
         vol.Required("entity"): cv.entity_id,
@@ -139,9 +220,7 @@ SETTINGS_SCHEMA = vol.Schema(
                 vol.Schema(
                     {
                         vol.Optional("label", default=""): vol.All(str, vol.Length(max=32)),
-                        vol.Optional("buttons", default=list): vol.All(
-                            [_ENTITY_ITEM], vol.Length(max=BUTTONS_PER_PAGE)
-                        ),
+                        vol.Optional("buttons", default=list): vol.All([_BUTTON], vol.Length(max=BUTTONS_PER_PAGE)),
                     }
                 )
             ],
@@ -161,7 +240,19 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional(CONF_ENTITY_PAGES_ALIGNMENT): vol.All(vol.Coerce(int), vol.Range(min=0, max=2)),
         vol.Optional(CONF_ENTITY_PAGES_ICONS): bool,
         vol.Optional(CONF_CLIMATE): _OPTIONAL_ENTITY,
-        vol.Optional(CONF_CLIMATE_BUTTONS): vol.All([_ENTITY_ITEM], vol.Length(max=len(CLIMATE_BUTTONS))),
+        vol.Optional(CONF_CLIMATE_BUTTONS): vol.All([vol.Any(_BUTTON, {})], vol.Length(max=len(CLIMATE_BUTTONS))),
+        vol.Optional(CONF_HOME_BUTTONS): vol.All([_HOME_BUTTON], vol.Length(max=HOME_BUTTON_COUNT)),
+        vol.Optional(CONF_HOME_BUTTONS_FONT): _FONT,
+        vol.Optional(CONF_HARDWARE): _HARDWARE,
+        vol.Optional(CONF_DATE_COLOR): _COLOR,
+        vol.Optional(CONF_TIME_COLOR): _COLOR,
+        vol.Optional(CONF_TEMPERATURE_UNIT): vol.In(["°C", "°F"]),
+        vol.Optional(CONF_DECIMAL_SEPARATOR): vol.All(str, vol.Length(min=1, max=1)),
+        vol.Optional(CONF_ICON_SIZE): _FONT,
+        vol.Optional(CONF_BACK_FONT): _FONT,
+        vol.Optional(CONF_CLIMATE_BUTTON_FONT): _FONT,
+        vol.Optional(CONF_ENTITIES_ICON): _TEXT,
+        vol.Optional(CONF_ENTITIES_ICON_COLOR): _COLOR,
         vol.Optional(CONF_CALIBRATION): _OPTIONAL_ENTITY,
         vol.Optional(CONF_USE_REFERENCE): bool,
         vol.Optional(CONF_RELAY1_ENTITY): _OPTIONAL_ENTITY,

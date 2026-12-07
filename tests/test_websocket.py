@@ -283,7 +283,6 @@ async def test_profiles_and_panel_editing(
     assert profile["panels"] == [config_entry.entry_id]
     assert profile["settings"]["chips"] == [{"entity": "light.hal"}]
     assert profile["settings"]["date_format"] == "%A, %d.%m"
-    assert "button_icon_size" not in profile["settings"]
     assert "chips" in msg["result"]["groups"]["chips"]
 
     # Save the profile: renamed, new chips, the panel is told.
@@ -326,7 +325,7 @@ async def test_profiles_and_panel_editing(
     assert msg["error"]["code"] == "not_found"
     msg = await call(type=f"{DOMAIN}/panel/overrides", entry_id="nope")
     assert msg["error"]["code"] == "not_found"
-    msg = await call(type=f"{DOMAIN}/panel/overrides", entry_id=config_entry.entry_id, reset=["button_icon_size"])
+    msg = await call(type=f"{DOMAIN}/panel/overrides", entry_id=config_entry.entry_id, reset=["home_icons"])
     assert msg["error"]["code"] == "invalid_format"
 
     # Another profile for the panel.
