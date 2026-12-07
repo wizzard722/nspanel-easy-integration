@@ -8,7 +8,7 @@
  * and the profile, panel, preview and diagnostics commands listed in the README.
  */
 
-const VERSION = "0.25.2";
+const VERSION = "0.25.3";
 // NSPanel Easy documentation of each add-on (upstream docs site).
 const UPSTREAM_DOCS = "https://edwardtfn.github.io/NSPanel-Easy/";
 const ADDON_DOCS = {
@@ -2966,7 +2966,10 @@ class NSPanelEasyEditor extends HTMLElement {
       <div class="pv">
         <div class="pv-head">
           <b>${esc(this._t("pv_title"))}</b>
-          <label class="pv-compare ${this.dirty ? "" : "hidden"}"><input type="checkbox" data-pv-compare ${this._pvCompare ? "checked" : ""} /> ${esc(this._t("pv_compare"))}</label>
+          <span class="pv-tools ${this.dirty ? "" : "hidden"}">
+            <span class="chip warn">${esc(this._t("unsaved"))}</span>
+            <label class="pv-compare"><input type="checkbox" data-pv-compare ${this._pvCompare ? "checked" : ""} />${esc(this._t("pv_compare"))}</label>
+          </span>
         </div>
         <div class="pv-screens">${this._previewScreens()}</div>
         <div class="pv-pages">${pages
@@ -2987,7 +2990,7 @@ class NSPanelEasyEditor extends HTMLElement {
         </div>`;
     }
     const shown = dirty ? this._pv.draft : this._pv.now;
-    return `${dirty ? `<span class="chip warn pv-badge">${esc(this._t("unsaved"))}</span>` : ""}${this._screen(shown)}`;
+    return this._screen(shown);
   }
 
   _screen(r) {
@@ -3014,8 +3017,8 @@ class NSPanelEasyEditor extends HTMLElement {
     if (host) host.innerHTML = this._previewScreens();
     const release = this.querySelector(".pv-release");
     if (release) release.textContent = this._t("pv_note", { release: this._pv.now.release || "" });
-    const compare = this.querySelector(".pv-compare");
-    if (compare) compare.classList.toggle("hidden", !this.dirty);
+    const tools = this.querySelector(".pv-tools");
+    if (tools) tools.classList.toggle("hidden", !this.dirty);
     this._fitTexts();
   }
 
@@ -3745,10 +3748,12 @@ const STYLE = `
   }
   .pv { background: var(--card-background-color); border: 1px solid var(--divider-color); border-radius: 12px; padding: 12px; }
   .pv-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-  .pv-compare.hidden { display: none; }
+  .pv-tools { display: inline-flex; align-items: center; gap: 10px; }
+  .pv-tools.hidden { display: none; }
+  .pv-compare { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+  .pv-compare input { margin: 0; }
   .pv-screens { position: relative; touch-action: pan-y; user-select: none; }
   .pv-screen { width: 100%; height: auto; display: block; border-radius: 8px; background: #000; aspect-ratio: 3 / 2; }
-  .pv-badge { position: absolute; top: -10px; right: 8px; z-index: 1; }
   .pv-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .pv-pair figure { margin: 0; }
   .pv-pair figcaption { text-align: center; font-size: 12px; color: var(--secondary-text-color); }

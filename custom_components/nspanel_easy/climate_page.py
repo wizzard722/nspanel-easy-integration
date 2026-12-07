@@ -66,6 +66,19 @@ def boot_calls(settings: Mapping[str, Any], thermostat: str | None, friendly_nam
         calls.append(
             ("component_text_list", {"page": "mem", "id": "addon_climate_friendly_name", "txt_list": [friendly_name]})
         )
+    # The panel's own thermostat draws its chip itself and needs to know when to show it (blueprint: Home page >
+    # Chips > climate_chip_visibility): 0 active only, 1 always, 2 never.
+    visibility = settings.get(CONF_CLIMATE_CHIP)
+    calls.append(
+        (
+            "component_val",
+            {
+                "page": "mem",
+                "id": "climate_chip_visibility",
+                "val": {CHIP_ALWAYS: 1, CHIP_NEVER: 2}.get(str(visibility), 0),
+            },
+        )
+    )
     calls.append(
         (
             "component_val",

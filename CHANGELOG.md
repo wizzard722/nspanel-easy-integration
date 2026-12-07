@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.25.3 – 2026-12-07
+
+**Fixed**
+- Climate chip setting had no effect on a panel whose main climate is its own thermostat (Climate add-on): the
+  firmware draws that chip itself and was never told *Always* / *Never* (`mem.climate_chip_visibility`, as the
+  blueprint sends at boot). It is now sent with the other boot settings.
+- Live preview: *Unsaved* and *Compare* sit together, aligned, in the header instead of overlapping the screen.
+
 ## v0.25.2 – 2026-12-07
 
 **Changed**

@@ -326,8 +326,12 @@ def test_climate_chip(hass: HomeAssistant) -> None:
         ("component_val", {"page": "mem", "id": "is_climate", "val": 1}),
         ("component_val", {"page": "mem", "id": "embedded_climate", "val": 1}),
         ("component_text_list", {"page": "mem", "id": "addon_climate_friendly_name", "txt_list": ["Thermostaat"]}),
+        ("component_val", {"page": "mem", "id": "climate_chip_visibility", "val": 0}),
         ("component_val", {"page": "climate", "id": "button_font", "val": 8}),
     ]
+    for visibility, val in (("always", 1), ("never", 2), ("active_only", 0)):
+        calls = cl.boot_calls({"climate_entity": "climate.t", "climate_chip_visibility": visibility}, None)
+        assert ("component_val", {"page": "mem", "id": "climate_chip_visibility", "val": val}) in calls
 
 
 async def test_climate_flow(
