@@ -7,7 +7,7 @@
  *   nspanel_easy/panel/resync  send the settings again (admin)
  */
 
-const VERSION = "0.2.0";
+const VERSION = "0.2.1";
 
 const TEXTS = {
   en: {
@@ -25,6 +25,15 @@ const TEXTS = {
     no_match: "No panel matches your search.",
     no_attention: "All panels are online and compatible.",
     no_profile: "No profile",
+    no_floor: "No floor",
+    tab_general: "General",
+    admin_only: "Only administrators see this page",
+    admin_only_hint: "Off: every user sees the overview; only administrators can change settings. On: the page disappears from the sidebar of other users.",
+    saved: "Saved",
+    version: "Integration {v}",
+    no_area: "No area",
+    by_profile: "Per profile",
+    by_floor: "Per floor",
     select_all: "Select all",
     select_none: "Select none",
     resync: "Send settings again",
@@ -71,6 +80,15 @@ const TEXTS = {
     no_match: "Geen paneel gevonden voor je zoekopdracht.",
     no_attention: "Alle panelen zijn online en compatibel.",
     no_profile: "Geen profiel",
+    no_floor: "Geen etage",
+    tab_general: "Algemeen",
+    admin_only: "Alleen beheerders zien deze pagina",
+    admin_only_hint: "Uit: iedere gebruiker ziet het overzicht; alleen beheerders kunnen instellingen wijzigen. Aan: de pagina verdwijnt uit de zijbalk van andere gebruikers.",
+    saved: "Opgeslagen",
+    version: "Integratie {v}",
+    no_area: "Geen ruimte",
+    by_profile: "Per profiel",
+    by_floor: "Per etage",
     select_all: "Alles selecteren",
     select_none: "Niets selecteren",
     resync: "Instellingen opnieuw sturen",
@@ -124,11 +142,13 @@ class NSPanelEasyPanel extends HTMLElement {
     this._tab = "overview";
     this._search = "";
     this._open = new Set();
+    this._groupBy = localStorage.getItem("nspanel_easy.group_by") === "floor" ? "floor" : "profile";
     this._selected = new Set();
     this._busy = false;
     this._results = {};
     this._unsub = null;
     this._built = false;
+    this._page = null;
   }
 
   set hass(hass) {
@@ -290,6 +310,11 @@ class NSPanelEasyPanel extends HTMLElement {
       <button class="tab ${this._tab === "attention" ? "active" : ""}" data-tab="attention">${esc(this._t("tab_attention"))}${
         attention ? ` <span class="badge">${attention}</span>` : ""
       }</button>
+      ${this._hass?.user?.is_admin ? `<button class="tab ${this._tab === "general" ? "active" : ""}" data-tab="general">${esc(this._t("tab_general"))}</button>` : ""}
+      <span class="seg">
+        <button class="${this._groupBy === "profile" ? "on" : ""}" data-groupby="profile">${esc(this._t("by_profile"))}</button>
+        <button class="${this._groupBy === "floor" ? "on" : ""}" data-groupby="floor">${esc(this._t("by_floor"))}</button>
+      </span>
       <span class="chip ${attention ? "warn" : "ok"}">${esc(attention ? this._count("attention", attention) : this._t("all_ok"))}</span>`;
     this._renderBody();
   }
@@ -297,6 +322,11 @@ class NSPanelEasyPanel extends HTMLElement {
   _renderBody() {
     if (!this._built || this._panels === null) return;
     const body = this.shadowRoot.getElementById("body");
+    this.shadowRoot.getElementById("search").style.display = this._tab === "general" ? "none" : "";
+    if (this._tab === "general") {
+      body.innerHTML = this._renderGeneral();
+      return;
+    }
     if (!this._panels.length) {
       body.innerHTML = `<p class="empty">${esc(this._t("no_panels"))}</p>`;
       return;
@@ -307,11 +337,24 @@ class NSPanelEasyPanel extends HTMLElement {
       return;
     }
     const admin = this._hass?.user?.is_admin;
+    const byFloor = this._groupBy === "floor";
     const groups = new Map();
     for (const p of visible) {
-      const key = p.profile_id || "";
-      if (!groups.has(key)) groups.set(key, { name: p.profile_name || this._t("no_profile"), panels: [] });
+      const key = byFloor ? `floor:${p.floor ?? ""}` : p.profile_id || "";
+      if (!groups.has(key)) {
+        groups.set(key, {
+          name: byFloor ? p.floor || this._t("no_floor") : p.profile_name || this._t("no_profile"),
+          // Floors by level (lowest first), "no floor" last; profiles by name.
+          order: byFloor ? (p.floor ? (p.floor_level ?? 0) : Infinity) : 0,
+          panels: [],
+        });
+      }
       groups.get(key).panels.push(p);
+    }
+    if (byFloor) {
+      for (const g of groups.values()) {
+        g.panels.sort((a, b) => (a.area || "\uffff").localeCompare(b.area || "\uffff") || a.name.localeCompare(b.name));
+      }
     }
     const searching = Boolean(this._search.trim()) || this._tab === "attention";
     const selected = [...this._selected].filter((id) => visible.some((p) => p.entry_id === id));
@@ -326,9 +369,47 @@ class NSPanelEasyPanel extends HTMLElement {
     body.innerHTML =
       bulk +
       [...groups.entries()]
-        .sort((a, b) => a[1].name.localeCompare(b[1].name))
+        .sort((a, b) => a[1].order - b[1].order || a[1].name.localeCompare(b[1].name))
         .map(([key, group]) => this._renderGroup(key, group, searching || this._open.has(key), admin))
         .join("");
+  }
+
+  _renderGeneral() {
+    if (!this._page) {
+      this._loadPage();
+      return `<p class="empty">${esc(this._t("loading"))}</p>`;
+    }
+    return `
+      <div class="grp open">
+        <div class="grp-head">
+          <span class="tile plain"><ha-icon icon="mdi:shield-account"></ha-icon></span>
+          <span class="grp-text"><span class="grp-title">${esc(this._t("admin_only"))}</span>
+            <span class="grp-sum">${esc(this._t("admin_only_hint"))}</span></span>
+          <input type="checkbox" class="switch" data-setting="admin_only" ${this._page.admin_only ? "checked" : ""} />
+        </div>
+      </div>
+      <p class="empty">${esc(this._t("version", { v: VERSION }))}</p>`;
+  }
+
+  async _loadPage() {
+    if (this._pageLoading) return;
+    this._pageLoading = true;
+    try {
+      this._page = await this._hass.connection.sendMessagePromise({ type: "nspanel_easy/page/settings" });
+    } finally {
+      this._pageLoading = false;
+    }
+    this._renderBody();
+  }
+
+  async _savePage(changes) {
+    try {
+      this._page = await this._hass.connection.sendMessagePromise({ type: "nspanel_easy/page/settings/update", ...changes });
+      this._toast(this._t("saved"));
+    } catch (err) {
+      this._toast(this._t("resync_failed", { error: err?.message || err?.code || err }));
+    }
+    this._renderBody();
   }
 
   _renderGroup(key, group, open, admin) {
@@ -361,7 +442,8 @@ class NSPanelEasyPanel extends HTMLElement {
     const compatOk = ["compatible", "unknown"].includes(p.compatibility);
     const result = this._results[p.entry_id];
     const meta = [
-      p.area,
+      this._groupBy === "floor" ? p.area || this._t("no_area") : p.area,
+      this._groupBy === "floor" ? p.profile_name || this._t("no_profile") : null,
       p.firmware ? `${this._t("firmware")} ${p.firmware.split(" ")[0]}` : null,
       `${this._t("last_sent")} ${this._ago(p.last_settings_sent)}`,
       p.overrides.length ? this._count("overrides", p.overrides.length) : null,
@@ -392,7 +474,12 @@ class NSPanelEasyPanel extends HTMLElement {
   _onClick(ev) {
     const el = ev.target.closest("button");
     if (!el || el.disabled) return;
-    if (el.dataset.tab) {
+    if (el.dataset.groupby) {
+      this._groupBy = el.dataset.groupby;
+      localStorage.setItem("nspanel_easy.group_by", this._groupBy);
+      this._open.clear();
+      this._render();
+    } else if (el.dataset.tab) {
       this._tab = el.dataset.tab;
       this._render();
     } else if (el.dataset.group !== undefined) {
@@ -415,6 +502,11 @@ class NSPanelEasyPanel extends HTMLElement {
   }
 
   _onChange(ev) {
+    const setting = ev.target.dataset?.setting;
+    if (setting) {
+      this._savePage({ [setting]: ev.target.checked });
+      return;
+    }
     const id = ev.target.dataset?.select;
     if (!id) return;
     if (ev.target.checked) this._selected.add(id);
@@ -434,7 +526,9 @@ const STYLE = `
   .tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; border-bottom: 1px solid var(--divider-color); margin-bottom: 12px; }
   .tab { background: none; border: none; border-bottom: 2px solid transparent; padding: 10px 14px; font: inherit; color: var(--secondary-text-color); cursor: pointer; }
   .tab.active { color: var(--primary-color); border-bottom-color: var(--primary-color); }
-  .tabs .chip { margin-left: auto; }
+  .seg { margin-left: auto; display: inline-flex; border: 1px solid var(--divider-color); border-radius: 16px; overflow: hidden; }
+  .seg button { background: none; border: none; padding: 4px 12px; font-size: 13px; color: var(--secondary-text-color); }
+  .seg button.on { background: var(--primary-color); color: var(--text-primary-color, #fff); }
   .badge { background: var(--tone-on); color: #000; border-radius: 10px; padding: 0 6px; font-size: 12px; }
   .search { width: 100%; box-sizing: border-box; padding: 10px 12px; margin-bottom: 12px; border-radius: 8px; border: 1px solid var(--divider-color);
     background: var(--card-background-color); color: inherit; font: inherit; }
@@ -447,8 +541,10 @@ const STYLE = `
   .primary ha-icon { --mdc-icon-size: 18px; }
   .grp { background: var(--card-background-color); border-radius: var(--ha-card-border-radius, 12px); box-shadow: var(--ha-card-box-shadow, none);
     border: 1px solid var(--divider-color); margin-bottom: 12px; overflow: hidden; }
-  .grp-head { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 16px; background: none; border: none; color: inherit; text-align: left; }
+  .grp-head { display: flex; align-items: center; gap: 12px; width: 100%; box-sizing: border-box; padding: 12px 16px; background: none; border: none; color: inherit; text-align: left; }
   .tile { width: 36px; height: 36px; flex: none; border-radius: 10px; display: grid; place-items: center; }
+  .tile.plain { background: var(--secondary-background-color); color: var(--secondary-text-color); }
+  .switch { width: 20px; height: 20px; flex: none; }
   .tile.green { background: color-mix(in srgb, var(--tone-green) 20%, transparent); color: var(--tone-green); }
   .tile.on { background: color-mix(in srgb, var(--tone-on) 20%, transparent); color: var(--tone-on); }
   .tile.alarm { background: color-mix(in srgb, var(--tone-alarm) 20%, transparent); color: var(--tone-alarm); }

@@ -2,10 +2,6 @@
 
 from __future__ import annotations
 
-import logging
-from pathlib import Path
-
-from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import SOURCE_INTEGRATION_DISCOVERY
 from homeassistant.const import Platform
 from homeassistant.core import Event, HomeAssistant, callback
@@ -14,25 +10,13 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.typing import ConfigType
 
-from .const import (
-    CONF_DEVICE_ID,
-    DEVICE_MODELS,
-    DOMAIN,
-    FRONTEND_URL,
-    PANEL_COMPONENT,
-    PANEL_ICON,
-    PANEL_TITLE,
-    PANEL_URL_PATH,
-)
+from .const import CONF_DEVICE_ID, DEVICE_MODELS, DOMAIN
 from .coordinator import NSPanelCoordinator
 from .models import NSPanelConfigEntry
+from .page import async_setup_page
 from .profiles import async_get_profile_store
 from .services import async_setup_services
 from .websocket import async_setup_websocket
-
-_LOGGER = logging.getLogger(__name__)
-FRONTEND_DIR = Path(__file__).parent / "frontend"
-BUNDLE = f"{PANEL_COMPONENT}.js"
 
 PLATFORMS: list[Platform] = [Platform.BUTTON, Platform.SENSOR]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -42,7 +26,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Set up the actions and the discovery of new panels."""
     async_setup_services(hass)
     async_setup_websocket(hass)
-    await async_register_panel(hass)
+    await async_setup_page(hass)
 
     @callback
     def _device_registry_updated(event: Event[dr.EventDeviceRegistryUpdatedData]) -> None:
@@ -56,34 +40,6 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     for device in list(dr.async_get(hass).devices.values()):
         async_discover_device(hass, device)
     return True
-
-
-def _bundle_version() -> str:
-    """Modification time of the bundle: a new bundle gets a new URL."""
-    return str(int((FRONTEND_DIR / BUNDLE).stat().st_mtime))
-
-
-async def async_register_panel(hass: HomeAssistant) -> None:
-    """Serve the frontend bundle and add the NSPanels page to the sidebar."""
-    bundle_found = await hass.async_add_executor_job((FRONTEND_DIR / BUNDLE).is_file)
-    if "frontend" not in hass.config.components or not bundle_found:
-        _LOGGER.debug("Frontend or bundle not available: the NSPanels page is not registered")
-        return
-    from homeassistant.components import panel_custom  # only with the frontend loaded
-
-    await hass.http.async_register_static_paths(
-        [StaticPathConfig(FRONTEND_URL, str(FRONTEND_DIR), cache_headers=False)]
-    )
-    version = await hass.async_add_executor_job(_bundle_version)
-    await panel_custom.async_register_panel(
-        hass,
-        webcomponent_name=PANEL_COMPONENT,
-        frontend_url_path=PANEL_URL_PATH,
-        module_url=f"{FRONTEND_URL}/{BUNDLE}?v={version}",
-        sidebar_title=PANEL_TITLE,
-        sidebar_icon=PANEL_ICON,
-        require_admin=False,
-    )
 
 
 @callback

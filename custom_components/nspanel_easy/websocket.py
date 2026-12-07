@@ -20,6 +20,16 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from .const import CONF_DEVICE_ID, CONF_OVERRIDES, CONF_PROFILE_ID, DOMAIN, SIGNAL_PANELS_UPDATED
 from .coordinator import NSPanelCoordinator
 from .models import NSPanelConfigEntry
+from .page import CONF_ADMIN_ONLY, PAGE_SETTINGS
+
+
+def _may_read(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> bool:
+    """Everyone may read, unless an admin limited the page to admins."""
+    settings = hass.data.get(PAGE_SETTINGS)
+    if settings is not None and settings.admin_only and not connection.user.is_admin:
+        connection.send_error(msg["id"], "unauthorized", "The NSPanels page is limited to administrators")
+        return False
+    return True
 
 
 @callback
@@ -28,6 +38,8 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     async_register_command(hass, ws_panels)
     async_register_command(hass, ws_subscribe)
     async_register_command(hass, ws_resync)
+    async_register_command(hass, ws_page_settings)
+    async_register_command(hass, ws_page_settings_update)
 
 
 def _panel(hass: HomeAssistant, entry: NSPanelConfigEntry) -> dict[str, Any]:
@@ -71,6 +83,8 @@ def async_panels(hass: HomeAssistant) -> list[dict[str, Any]]:
 @callback
 def ws_panels(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """Return all panels."""
+    if not _may_read(hass, connection, msg):
+        return
     connection.send_result(msg["id"], {"panels": async_panels(hass)})
 
 
@@ -78,6 +92,8 @@ def ws_panels(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, 
 @callback
 def ws_subscribe(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """Send all panels now and again after each change."""
+    if not _may_read(hass, connection, msg):
+        return
 
     @callback
     def _send() -> None:
@@ -128,3 +144,27 @@ async def ws_resync(hass: HomeAssistant, connection: ActiveConnection, msg: dict
             else:
                 results[entry_id] = "ok"
     connection.send_result(msg["id"], {"results": results})
+
+
+@websocket_command({vol.Required("type"): f"{DOMAIN}/page/settings"})
+@callback
+def ws_page_settings(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """General settings of the page."""
+    if not _may_read(hass, connection, msg):
+        return
+    connection.send_result(msg["id"], dict(hass.data[PAGE_SETTINGS].data))
+
+
+@websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/page/settings/update",
+        vol.Optional(CONF_ADMIN_ONLY): bool,
+    }
+)
+@require_admin
+@async_response
+async def ws_page_settings_update(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Change the general settings of the page (admins)."""
+    settings = hass.data[PAGE_SETTINGS]
+    await settings.async_update({key: value for key, value in msg.items() if key not in ("id", "type")})
+    connection.send_result(msg["id"], dict(settings.data))

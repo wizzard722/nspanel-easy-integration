@@ -33,6 +33,7 @@ HOME_VALUE_COUNT = 4
 
 # Storage
 STORAGE_KEY_PROFILES = f"{DOMAIN}.profiles"
+STORAGE_KEY_PAGE = f"{DOMAIN}.page"
 STORAGE_VERSION = 1
 
 # Config entry keys
