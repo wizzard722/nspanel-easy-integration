@@ -135,7 +135,13 @@ class NSPanelEasyConfigFlow(ConfigFlow, domain=DOMAIN):
                     data={CONF_DEVICE_ID: self._device_id, CONF_PROFILE_ID: profile_id},
                     options={CONF_OVERRIDES: {}},
                 )
-        return self.async_show_form(step_id="profile", data_schema=_profile_schema(store.profiles), errors=errors)
+        return self.async_show_form(
+            step_id="profile",
+            data_schema=self.add_suggested_values_to_schema(
+                _profile_schema(store.profiles), {CONF_PROFILE_NAME: self._name}
+            ),
+            errors=errors,
+        )
 
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         entry = self._get_reconfigure_entry()
@@ -155,7 +161,7 @@ class NSPanelEasyConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="reconfigure",
             data_schema=self.add_suggested_values_to_schema(
                 _profile_schema(store.profiles, with_formats=False),
-                {CONF_PROFILE_ID: entry.data.get(CONF_PROFILE_ID)},
+                {CONF_PROFILE_ID: entry.data.get(CONF_PROFILE_ID), CONF_PROFILE_NAME: entry.title},
             ),
             errors=errors,
         )
@@ -188,13 +194,30 @@ def _format_selector(values: list[str]) -> selector.SelectSelector:
 
 
 class NSPanelOptionsFlow(OptionsFlow):
-    """Points to the NSPanels page, where panels and profiles are edited."""
+    """Renames the panel's profile; everything else is edited on the NSPanels page."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        store = await async_get_profile_store(self.hass)
+        profile_id: str = self.config_entry.data.get(CONF_PROFILE_ID) or ""
+        has_profile = profile_id in store.profiles
+        errors: dict[str, str] = {}
         if user_input is not None:
-            return self.async_create_entry(data=dict(self.config_entry.options))
+            name = (user_input.get(CONF_PROFILE_NAME) or "").strip()
+            if has_profile and not name:
+                errors[CONF_PROFILE_NAME] = "profile_name_required"
+            else:
+                if has_profile and name != store.name(profile_id):
+                    await store.async_rename(profile_id, name[:64])
+                return self.async_create_entry(data=dict(self.config_entry.options))
+        schema = vol.Schema({})
+        if has_profile:
+            schema = self.add_suggested_values_to_schema(
+                vol.Schema({vol.Required(CONF_PROFILE_NAME): selector.TextSelector()}),
+                {CONF_PROFILE_NAME: store.name(profile_id)},
+            )
         return self.async_show_form(
             step_id="init",
-            data_schema=vol.Schema({}),
+            data_schema=schema,
             description_placeholders={"url": f"/{PANEL_URL_PATH}"},
+            errors=errors,
         )

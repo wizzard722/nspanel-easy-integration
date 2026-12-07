@@ -59,8 +59,17 @@
     "step": {
       "init": {
         "title": "Paneelinstellingen",
-        "description": "De instellingen van dit paneel en zijn profiel bewerk je op de [NSPanels-pagina]({url}) in de zijbalk: open daar het paneel of zijn profiel. Een ander profiel kiezen kan via **Opnieuw configureren** of op de NSPanels-pagina."
+        "description": "Wijzig hier de naam van het profiel van dit paneel. De naam geldt voor alle panelen met dit profiel. Alle andere instellingen van het paneel en zijn profiel bewerk je op de [NSPanels-pagina]({url}) in de zijbalk. Een ander profiel kiezen kan via **Opnieuw configureren** of op de NSPanels-pagina.",
+        "data": {
+          "profile_name": "Naam van het profiel"
+        },
+        "data_description": {
+          "profile_name": "Geldt voor alle panelen met dit profiel."
+        }
       }
+    },
+    "error": {
+      "profile_name_required": "Vul een naam in voor het profiel."
     }
   },
   "selector": {

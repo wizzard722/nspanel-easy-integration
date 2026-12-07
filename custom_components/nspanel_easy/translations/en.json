@@ -59,8 +59,17 @@
     "step": {
       "init": {
         "title": "Panel settings",
-        "description": "The settings of this panel and its profile are edited on the [NSPanels page]({url}) in the sidebar: open the panel there, or its profile. To give this panel another profile, use **Reconfigure** or the NSPanels page."
+        "description": "Change the name of this panel's profile here. The name applies to every panel with this profile. All other settings of the panel and its profile are edited on the [NSPanels page]({url}) in the sidebar. To give this panel another profile, use **Reconfigure** or the NSPanels page.",
+        "data": {
+          "profile_name": "Profile name"
+        },
+        "data_description": {
+          "profile_name": "Shared by every panel with this profile."
+        }
       }
+    },
+    "error": {
+      "profile_name_required": "Enter a name for the profile."
     }
   },
   "selector": {

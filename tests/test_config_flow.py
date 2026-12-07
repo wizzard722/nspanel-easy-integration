@@ -86,6 +86,8 @@ async def test_discovery_flow(hass: HomeAssistant, panel_device: dr.DeviceEntry,
     assert result["step_id"] == "discovery_confirm"
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["step_id"] == "profile"
+    field = next(k for k in result["data_schema"].schema if k == "profile_name")
+    assert field.description == {"suggested_value": "NSPanel Test"}
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"profile_id": "p1"})
     assert result["type"] is FlowResultType.CREATE_ENTRY
 
@@ -126,6 +128,30 @@ async def test_options_point_to_the_page(
     assert result["type"] is FlowResultType.FORM
     assert result["description_placeholders"] == {"url": "/nspanel_easy"}
     before = dict(config_entry.options)
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    store = await async_get_profile_store(hass)
+    old = store.name(config_entry.data["profile_id"])
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"profile_name": old})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert dict(config_entry.options) == before
+    assert store.name(config_entry.data["profile_id"]) == old
+
+
+async def test_options_rename_profile(
+    hass: HomeAssistant, config_entry: MockConfigEntry, hass_storage_profiles: Any
+) -> None:
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"profile_name": "  "})
+    assert result["errors"] == {"profile_name": "profile_name_required"}
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"profile_name": " Beneden "})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    store = await async_get_profile_store(hass)
+    assert store.name(config_entry.data["profile_id"]) == "Beneden"
+
+
+async def test_options_without_profile(hass: HomeAssistant, hass_storage_profiles: Any) -> None:
+    entry = MockConfigEntry(domain="nspanel_easy", data={"device_id": "x", "profile_id": "gone"}, options={})
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["type"] is FlowResultType.FORM
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    assert result["type"] is FlowResultType.CREATE_ENTRY

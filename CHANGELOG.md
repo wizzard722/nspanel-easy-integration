@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.22.1 – 2026-12-07
+
+**Changed**
+- Adding a panel: the name of a new profile is filled in with the panel's name.
+- **Configure** on the integration now renames the panel's profile (the name applies to every panel with
+  that profile). Renaming also stays possible on the NSPanels page, via the pencil next to a profile.
+  Reconfigure suggests the panel's name for a new profile.
+
 ## v0.22.0 – 2026-12-07
 
 **New**
