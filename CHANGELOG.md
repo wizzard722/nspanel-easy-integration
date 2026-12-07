@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.17.1 – 2026-12-07
+
+**Fixed**
+- The texts of *Take over from the blueprint* no longer say that some pages stay in the automation.
+
+
 ## v0.17.0 – 2026-12-07
 
 **New**

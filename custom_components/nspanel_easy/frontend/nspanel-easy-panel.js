@@ -8,7 +8,7 @@
  * and the profile, panel, preview and diagnostics commands listed in the README.
  */
 
-const VERSION = "0.17.0";
+const VERSION = "0.17.1";
 const PV_PAGES = ["home", "buttonpage01", "buttonpage02", "buttonpage03", "buttonpage04", "entitypage01", "entitypage02", "entitypage03", "entitypage04"];
 const SWIPE_MIN = 40; // px
 
@@ -1066,7 +1066,7 @@ Object.assign(TEXTS.nl, {
 
 Object.assign(TEXTS.en, {
   imp_title: "Take over from the blueprint",
-  imp_hint: "Makes profiles from your NSPanel Easy blueprint automations: date and time, weather, temperatures, values, chips and button pages. Automations with the same settings share one profile.",
+  imp_hint: "Makes profiles from your NSPanel Easy blueprint automations, with all their settings. Automations with the same settings share one profile.",
   imp_load: "Find blueprint automations",
   imp_none: "No NSPanel Easy blueprint automations found in automations.yaml.",
   imp_no_panel: "panel not set up in the integration",
@@ -1077,13 +1077,13 @@ Object.assign(TEXTS.en, {
   imp_done: "{p} profiles made from {n} automations.",
   imp_done_one: "{p} profile made from {n} automations.",
   imp_counts: "{v} values \u00b7 {c} chips \u00b7 {b} buttons",
-  imp_rest: "Pages the integration does not handle yet (entities, climate, alarm, ...) stay in the automation. All inputs are kept with the profile, so later versions can take over more without importing again.",
+  imp_rest: "All blueprint inputs are taken over, except a few that only matter to the blueprint itself (delays, version checks). All inputs are also kept with the profile.",
   imp_not_taken: "{n} settings not taken over yet",
   imp_not_taken_one: "{n} setting not taken over yet",
 });
 Object.assign(TEXTS.nl, {
   imp_title: "Overnemen uit de blueprint",
-  imp_hint: "Maakt profielen van je NSPanel Easy blueprint-automatiseringen: datum en tijd, weer, temperaturen, waarden, chips en knoppenpagina's. Automatiseringen met dezelfde instellingen delen \u00e9\u00e9n profiel.",
+  imp_hint: "Maakt profielen van je NSPanel Easy blueprint-automatiseringen, met al hun instellingen. Automatiseringen met dezelfde instellingen delen \u00e9\u00e9n profiel.",
   imp_load: "Blueprint-automatiseringen zoeken",
   imp_none: "Geen NSPanel Easy blueprint-automatiseringen gevonden in automations.yaml.",
   imp_no_panel: "paneel niet ingesteld in de integratie",
@@ -1094,7 +1094,7 @@ Object.assign(TEXTS.nl, {
   imp_done: "{p} profielen gemaakt van {n} automatiseringen.",
   imp_done_one: "{p} profiel gemaakt van {n} automatiseringen.",
   imp_counts: "{v} waarden \u00b7 {c} chips \u00b7 {b} knoppen",
-  imp_rest: "Pagina's die de integratie nog niet doet (entiteiten, klimaat, alarm, ...) blijven in de automatisering. Alle instellingen worden bij het profiel bewaard, zodat latere versies meer kunnen overnemen zonder opnieuw te importeren.",
+  imp_rest: "Alle blueprint-instellingen worden overgenomen, behalve een paar die alleen voor de blueprint zelf zijn (vertragingen, versiecontrole). Alle instellingen worden ook bij het profiel bewaard.",
   imp_not_taken: "{n} instellingen nog niet overgenomen",
   imp_not_taken_one: "{n} instelling nog niet overgenomen",
 });
