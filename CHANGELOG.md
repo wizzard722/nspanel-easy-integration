@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.3.0 – 2026-12-07
+
+Panels and profiles are now set up on the **NSPanels** page.
+
+**New**
+- Profile screen: name, search field and collapsible cards with a summary (Date and time, Home page, Chips,
+  Button page 1–4), a Panels tab, and a save bar ("Not saved") with Save and Cancel.
+- Panel screen: Overview tab (status, area, floor, firmware, change profile, send settings again) and a Settings
+  tab where each card is *From profile* or *Own setting*, with "Own setting for this panel" to override a card
+  or go back to the profile.
+- **New profile** on the overview; a pencil on each profile card opens it; a panel opens by its name or the cog.
+- Websocket: `profiles`, `profiles/create`, `profiles/save`, `panel/get`, `panel/overrides`,
+  `panel/set_profile`, with validation of all settings and administrator checks on every write.
+- ADR 0011: the options flow points to the NSPanels page.
+
+**Changed**
+- **Configure** on the integration entry no longer edits settings; it points to the NSPanels page. Existing
+  profiles and own settings stay as they are.
+
+
 ## v0.2.1 – 2026-12-07
 
 **New**

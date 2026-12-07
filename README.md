@@ -4,8 +4,8 @@ A Home Assistant integration for Sonoff NSPanels running the [NSPanel Easy](http
 firmware. It replaces the NSPanel Easy blueprint: no more automation per panel, but setup through
 **Devices & services**, shared **profiles** for many panels, and an **NSPanels** page in the sidebar.
 
-> Status: v0.2.x. The home page (weather, temperatures, values), chips, four button pages, date/time and
-> icons work, and the NSPanels page shows all panels. The other pages follow; see
+> Status: v0.3.x. The home page (weather, temperatures, values), chips, four button pages, date/time and
+> icons work. All panels and profiles are set up on the NSPanels page. The other panel pages follow; see
 > [Known limitations](#known-limitations).
 
 ## What it does
@@ -54,16 +54,16 @@ Requirements: Home Assistant 2026.11 or newer, and the panel must already be in 
 | Name of the new profile | Only for a new profile. |
 | Date format, Time format | `strftime` format, for example `%A, %d.%m` and `%H:%M`. Only for a new profile. |
 
-To pick another profile later, use **⋮ → Reconfigure**.
+To pick another profile later, use **⋮ → Reconfigure** or the panel's Overview tab on the NSPanels page.
 
-## Configuration (options)
+## Configuration
 
-Through **Configure** on the panel. Each form has **Apply to**: the profile (every panel that uses it) or only
-this panel. From v0.3.0 these settings move to the NSPanels page.
+Panels and profiles are set up on the **NSPanels** page in the sidebar (see below). **Configure** on the
+integration entry only points there. Settings belong to a profile; a panel can have its own setting per card.
 
-| Part | Option | Description |
+| Card | Setting | Description |
 | --- | --- | --- |
-| Date, time and units | Date format, Time format | `strftime` format of the date and the clock. |
+| Date and time | Date format, Time format | `strftime` format of the date and the clock; pick one or type your own. |
 | | Compact units | Values without a space before the unit (21°C). |
 | Home page | Weather | Weather entity; empty = the first one found. |
 | | Outdoor temperature | Sensor or weather entity; empty = the weather's temperature. |
@@ -91,7 +91,29 @@ After installation **NSPanels** appears in the Home Assistant sidebar, with all 
   overview and only administrators can change anything. On: the page disappears from other users' sidebar and
   its websocket commands refuse them.
 
-The page updates live. Editing profiles and the live preview of the panel follow in v0.3.0 and v0.4.0.
+The page updates live.
+
+### Editing a profile
+
+Open a profile with the pencil on its card (grouping *Per profile*), or create one with **New profile**.
+
+- **Settings** tab: the name, a search field and one collapsible card per part (Date and time, Home page,
+  Chips, Button page 1–4), each with a one-line summary.
+- **Panels** tab: the panels that use the profile.
+- Changes are kept until you press **Save** (the head shows *Not saved*). On save, every panel with the
+  profile fetches its new settings.
+
+### Editing a panel
+
+Open a panel by its name or the cog.
+
+- **Overview** tab: status, compatibility, area, floor, firmware, when the settings were last sent, the
+  **profile** (change it here) and **Send settings again**.
+- **Settings** tab: the same cards as the profile. Each card shows *From profile* or *Own setting*. Turn on
+  **Own setting for this panel** to change that card for this panel only; turn it off to go back to the
+  profile. The four button pages are one setting: an own setting covers all four.
+
+Only administrators can change settings; other users see everything read-only.
 
 ### Websocket API
 
@@ -102,6 +124,14 @@ The page updates live. Editing profiles and the live preview of the panel follow
 | `nspanel_easy/panel/resync` | Send the settings again to `entry_ids`; result per panel | admins |
 | `nspanel_easy/page/settings` | General settings of the page | everyone (admins only when limited) |
 | `nspanel_easy/page/settings/update` | Change `admin_only` | admins |
+| `nspanel_easy/profiles` | All profiles with their settings and panels, plus the card groups | everyone (admins only when limited) |
+| `nspanel_easy/profiles/create` | New profile (`name`, optional `copy_from`) | admins |
+| `nspanel_easy/profiles/save` | Rename a profile and/or change `settings` | admins |
+| `nspanel_easy/panel/get` | A panel's profile settings, overrides and effective settings | everyone (admins only when limited) |
+| `nspanel_easy/panel/overrides` | Set own settings (`set`) or go back to the profile (`reset`) | admins |
+| `nspanel_easy/panel/set_profile` | Give `entry_ids` another profile | admins |
+
+Settings are validated by the integration (entity ids, at most 4 values, 7 chips, 4 button pages of 8 buttons).
 
 ## Entities
 
@@ -174,7 +204,9 @@ don't ask at the same moment.
   weather and QR pages, hardware buttons, screensaver, notifications, long press (detail pages) and custom
   icons/colours per button in the form.
 - Importing settings from an existing blueprint automation follows later.
-- Editing profiles on the NSPanels page follows in v0.3.0, the live preview in v0.4.0.
+- The live preview of the panel screen follows in v0.4.0; deleting and duplicating profiles and bulk
+  "apply profile" in v0.5.0.
+- The panel settings can't be changed in the integration's options any more: use the NSPanels page.
 - Only the landscape layout has been tested.
 
 ## Troubleshooting
