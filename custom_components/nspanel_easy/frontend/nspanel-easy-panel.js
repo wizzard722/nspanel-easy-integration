@@ -8,7 +8,7 @@
  * and the profile, panel, preview and diagnostics commands listed in the README.
  */
 
-const VERSION = "0.21.2";
+const VERSION = "0.22.0";
 const ESP_CLIMATE = ["climate_heat", "climate_cool", "climate_dual", "climate_pid_single", "climate_pid_dual"];
 const ESP_RELAYS = ["heater_relay", "cooler_relay", "backup_heater_relay", "backup_cooler_relay"];
 const PV_PAGES = ["home", "buttonpage01", "buttonpage02", "buttonpage03", "buttonpage04", "entitypage01", "entitypage02", "entitypage03", "entitypage04"];
@@ -58,6 +58,15 @@ const TEXTS = {
     live_browsing: "You are looking at {page}; the panel itself shows {page_panel}. Drawn from its settings and the current states.",
     live_controls: "Tap a button to switch it, as on the panel; hold for its details. Swipe for the other pages. Tap a chip or value for its entity.",
     live_follow: "Follow the panel",
+    update_title: "NSPanel Easy {tag} is available (panel: {fw}). Build and install",
+    update_title_ro: "NSPanel Easy {tag} is available (panel: {fw})",
+    release_title: "NSPanel Easy release",
+    release_summary: "Newest: {tag} (checked {when}); {n} panel(s) run an older version",
+    release_unknown: "Not checked yet",
+    release_failed: "Checking failed: {error}",
+    release_check: "Check now",
+    release_checked: "Newest release: {tag}; {n} panel(s) can be updated.",
+    release_notes: "release notes",
     build: "Build and install",
     build_n: "Build and install ({n})",
     build_title: "Firmware",
@@ -153,6 +162,15 @@ const TEXTS = {
     live_browsing: "Je bekijkt {page}; het paneel zelf toont {page_panel}. Getekend uit de instellingen en de huidige standen.",
     live_controls: "Tik op een knop om hem te schakelen, net als op het paneel; houd vast voor de details. Swipe voor de andere pagina's. Tik op een chip of waarde voor de entiteit.",
     live_follow: "Paneel volgen",
+    update_title: "NSPanel Easy {tag} is beschikbaar (paneel: {fw}). Bouwen en installeren",
+    update_title_ro: "NSPanel Easy {tag} is beschikbaar (paneel: {fw})",
+    release_title: "NSPanel Easy-release",
+    release_summary: "Nieuwste: {tag} (gecontroleerd {when}); {n} paneel/panelen hebben een oudere versie",
+    release_unknown: "Nog niet gecontroleerd",
+    release_failed: "Controleren mislukt: {error}",
+    release_check: "Nu controleren",
+    release_checked: "Nieuwste release: {tag}; {n} paneel/panelen kunnen bijgewerkt worden.",
+    release_notes: "releasenotes",
     build: "Bouwen en installeren",
     build_n: "Bouwen en installeren ({n})",
     build_title: "Firmware",
@@ -368,6 +386,7 @@ class NSPanelEasyPanel extends HTMLElement {
     this._unsub = this._hass.connection.subscribeMessage(
       (msg) => {
         this._panels = msg.panels;
+        this._release = msg.release || this._release;
         const ids = new Set(this._panels.map((p) => p.entry_id));
         for (const id of [...this._selected]) if (!ids.has(id)) this._selected.delete(id);
         if (this._view) this._editor.panelsChanged();
@@ -406,6 +425,20 @@ class NSPanelEasyPanel extends HTMLElement {
       this._toast(this._t("save_failed", { error: err?.message || err?.code || err }));
     }
     this._loadBuilds();
+  }
+
+  async _checkRelease() {
+    this._releaseBusy = true;
+    this._renderBody();
+    try {
+      this._release = await this._hass.connection.sendMessagePromise({ type: "nspanel_easy/release/check" });
+      const behind = (this._panels || []).filter((p) => p.update_available).length;
+      this._toast(this._release.error ? this._t("release_failed", { error: this._release.error }) : this._t("release_checked", { tag: this._release.tag || "-", n: behind }));
+    } catch (err) {
+      this._toast(this._t("release_failed", { error: err?.message || err?.code || err }));
+    }
+    this._releaseBusy = false;
+    this._renderBody();
   }
 
   async _cancelBuild(entryId) {
@@ -898,8 +931,26 @@ class NSPanelEasyPanel extends HTMLElement {
           <input type="checkbox" class="switch" data-setting="admin_only" ${this._page.admin_only ? "checked" : ""} />
         </div>
       </div>
+      ${this._renderRelease()}
       ${this._renderImport()}
       <p class="empty">${esc(this._t("version", { v: VERSION }))}</p>`;
+  }
+
+  _renderRelease() {
+    const r = this._release || {};
+    const behind = (this._panels || []).filter((p) => p.update_available);
+    const summary = r.tag
+      ? this._t("release_summary", { tag: r.tag, when: r.checked ? this._ago(r.checked) : "-", n: behind.length })
+      : this._t(r.error ? "release_failed" : "release_unknown", { error: r.error || "" });
+    return `
+      <div class="grp open">
+        <div class="grp-head">
+          <span class="tile plain"><ha-icon icon="mdi:tag-arrow-up-outline"></ha-icon></span>
+          <span class="grp-text"><span class="grp-title">${esc(this._t("release_title"))}</span>
+            <span class="grp-sum">${esc(summary)}${r.url ? ` \u00b7 <a href="${esc(r.url)}" target="_blank" rel="noreferrer">${esc(this._t("release_notes"))}</a>` : ""}</span></span>
+          <button class="primary ghost" data-act="release-check" ${this._releaseBusy ? "disabled" : ""}>${esc(this._t("release_check"))}</button>
+        </div>
+      </div>`;
   }
 
   _renderImport() {
@@ -1073,6 +1124,12 @@ class NSPanelEasyPanel extends HTMLElement {
           ${this._recentBuild(p.entry_id) ? this._buildBar(this._builds[p.entry_id], true) : ""}
         </div>
         <div class="row-actions">
+          ${
+            p.update_available
+              ? `<button class="icon update" data-act="update" data-entry="${esc(p.entry_id)}" ${admin && !this._builds?.[p.entry_id]?.active ? "" : "disabled"}
+                  title="${esc(this._t(admin ? "update_title" : "update_title_ro", { tag: this._release?.tag || "", fw: (p.firmware || "").split(" ")[0] }))}"><ha-icon icon="mdi:arrow-up-circle"></ha-icon></button>`
+              : ""
+          }
           ${admin ? `<button class="icon" data-act="resync" data-entry="${esc(p.entry_id)}" title="${esc(this._t("resync"))}" ${p.loaded && !this._busy ? "" : "disabled"}><ha-icon icon="mdi:sync"></ha-icon></button>` : ""}
           <button class="icon" data-act="live" data-entry="${esc(p.entry_id)}" title="${esc(this._t("live_title", { name: p.name }))}"><ha-icon icon="mdi:monitor-eye"></ha-icon></button>
           <button class="icon" data-open-panel="${esc(p.entry_id)}" title="${esc(this._t("settings"))}"><ha-icon icon="mdi:cog"></ha-icon></button>
@@ -1147,6 +1204,10 @@ class NSPanelEasyPanel extends HTMLElement {
       }
     } else if (el.dataset.act === "resync") {
       this._resync([el.dataset.entry]);
+    } else if (el.dataset.act === "update") {
+      this._startBuild([el.dataset.entry]);
+    } else if (el.dataset.act === "release-check") {
+      this._checkRelease();
     } else if (el.dataset.act === "build-selected") {
       this._startBuild(this._visible().map((p) => p.entry_id).filter((id) => this._selected.has(id)));
     } else if (el.dataset.act === "resync-selected") {
@@ -3421,6 +3482,7 @@ const STYLE = `
   .back { color: inherit; }
   .link.name { color: inherit; font: inherit; padding: 0; text-align: left; display: inline; }
   .link.name:hover { text-decoration: underline; }
+  .icon.update { color: var(--tone-on, #ff9800); }
   .link ha-icon { --mdc-icon-size: 18px; flex: none; }
   .newprof { display: inline-flex; gap: 8px; align-items: center; }
   .newprof input, .namefield input, select { padding: 6px 8px; border-radius: 6px; border: 1px solid var(--divider-color);

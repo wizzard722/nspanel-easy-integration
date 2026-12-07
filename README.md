@@ -137,6 +137,10 @@ After installation **NSPanels** appears in the Home Assistant sidebar, with all 
   page) shows Home Assistant's more-info dialog instead, and tapping a chip or value shows its entity.
   **Swipe** left or right to look at the other pages; the real panel stays on its page (*Follow the panel*
   goes back).
+- An orange **update** icon when a newer NSPanel Easy release exists than the panel's firmware (checked on
+  GitHub at most every six hours; **General → NSPanel Easy release → Check now** checks at once). For
+  administrators the icon builds and installs the firmware (ESPHome Device Builder). The build installs what
+  the panel's YAML asks for: with `ref: latest` that is the new release.
 - A shortcut to the panel's settings.
 - **General** tab (administrators): **Only administrators see this page**. Off (default): every user sees the
   overview and only administrators can change anything. On: the page disappears from other users' sidebar and
@@ -241,6 +245,7 @@ profile uses the profile's settings; a panel's preview includes its own settings
 | `nspanel_easy/panel/esphome` | The ESPHome configuration of an `entry_id` (file, versions, add-ons, substitutions) | admins |
 | `nspanel_easy/panel/esphome/addons` | Switch `addons` and set climate relay `substitutions` in the panel's YAML (keeps a copy) | admins |
 | `nspanel_easy/panel/esphome/restore` | Put the last kept copy of the panel's YAML back | admins |
+| `nspanel_easy/release/check` | Look up the newest NSPanel Easy release now | admins |
 | `nspanel_easy/builds` | The last firmware build of every panel (phase, progress, last output lines) | everyone (admins only when limited) |
 | `nspanel_easy/panel/build/start` | Build and install the firmware of `entry_ids`; result per panel | admins |
 | `nspanel_easy/panel/build/cancel` | Stop the build of an `entry_id` | admins |

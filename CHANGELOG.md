@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.22.0 – 2026-12-07
+
+**New**
+- **New NSPanel Easy release check**: the integration looks up the newest NSPanel Easy release on GitHub (at
+  most every six hours, one anonymous request). A panel with older firmware gets an orange update icon left
+  of *Send settings again*; for administrators it builds and installs the firmware. **General → NSPanel Easy
+  release** shows the newest release, when it was checked, how many panels are behind, and **Check now**.
+
+
 ## v0.21.2 – 2026-12-07
 
 **Fixed**

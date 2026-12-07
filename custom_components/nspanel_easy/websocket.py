@@ -18,6 +18,7 @@ from homeassistant.helpers import floor_registry as fr
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from . import esphome_config as esp
+from . import upstream
 from .blueprint_import import async_find
 from .const import (
     API_VERSION,
@@ -73,6 +74,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     async_register_command(hass, ws_panel_esphome_addons)
     async_register_command(hass, ws_panel_esphome_restore)
     async_register_command(hass, ws_builds)
+    async_register_command(hass, ws_release_check)
     async_register_command(hass, ws_build_start)
     async_register_command(hass, ws_build_cancel)
 
@@ -107,6 +109,7 @@ def _panel(hass: HomeAssistant, entry: NSPanelConfigEntry) -> dict[str, Any]:
         "last_event": coordinator.last_event.isoformat() if coordinator and coordinator.last_event else None,
         "api_version": coordinator.api_version if coordinator else None,
         "errors": coordinator.errors if coordinator else 0,
+        "update_available": upstream.release(hass).newer_than(device.sw_version if device else None),
     }
 
 
@@ -123,6 +126,7 @@ def ws_panels(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, 
     """Return all panels."""
     if not _may_read(hass, connection, msg):
         return
+    upstream.check_if_due(hass)
     connection.send_result(msg["id"], {"panels": async_panels(hass)})
 
 
@@ -135,7 +139,12 @@ def ws_subscribe(hass: HomeAssistant, connection: ActiveConnection, msg: dict[st
 
     @callback
     def _send() -> None:
-        connection.send_message(event_message(msg["id"], {"panels": async_panels(hass)}))
+        panels = async_panels(hass)
+        connection.send_message(
+            event_message(msg["id"], {"panels": panels, "release": upstream.release(hass).as_dict()})
+        )
+
+    upstream.check_if_due(hass)
 
     @callback
     def _entry_changed(_change: ConfigEntryChange, entry: ConfigEntry) -> None:
@@ -557,6 +566,14 @@ async def ws_panel_esphome_restore(hass: HomeAssistant, connection: ActiveConnec
     await _esphome_change(
         hass, connection, msg, entry, esp.async_restore(hass, entry.data[CONF_DEVICE_ID], _prefix(entry))
     )
+
+
+@websocket_command({vol.Required("type"): f"{DOMAIN}/release/check"})
+@require_admin
+@async_response
+async def ws_release_check(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Look up the newest NSPanel Easy release now (admins)."""
+    connection.send_result(msg["id"], (await upstream.async_check(hass)).as_dict())
 
 
 @websocket_command({vol.Required("type"): f"{DOMAIN}/builds"})

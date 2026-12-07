@@ -66,6 +66,7 @@ async def test_panels(
         "last_event": None,
         "api_version": None,
         "errors": 0,
+        "update_available": False,
     }
     assert other["loaded"] is False
     assert other["available"] is False
