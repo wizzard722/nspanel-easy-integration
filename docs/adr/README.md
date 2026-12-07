@@ -25,3 +25,4 @@ set the status to *Proposed* until it is accepted.
 | [0018](0018-release-check-on-github.md) | Looking up the newest NSPanel Easy release on GitHub | Accepted |
 | [0019](0019-panel-health-repairs.md) | Panel health in Repairs | Accepted |
 | [0020](0020-profile-templates.md) | Ready-made profiles from a room type and an area | Accepted |
+| [0021](0021-backup-and-back-to-blueprint.md) | Backups, and always a way back to the blueprint | Accepted |

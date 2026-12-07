@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.26.0 – 2026-12-07
+
+**New**
+- **Backup and restore**: General → *Download backup* saves profiles and per-panel settings as JSON; *Restore
+  backup* puts them back (merge, or replace).
+- **Back to the blueprint**: *Export as blueprint automations* writes one NSPanel Easy blueprint automation per
+  panel as YAML, the exact reverse of taking over from the blueprint (checked by a round-trip test), keeping the
+  inputs and automation id from the original automation (ADR 0021).
+
 ## v0.25.3 – 2026-12-07
 
 **Fixed**

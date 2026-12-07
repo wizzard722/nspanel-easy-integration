@@ -16,9 +16,10 @@ from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import floor_registry as fr
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.loader import async_get_integration
 
+from . import backup, templates, upstream
 from . import esphome_config as esp
-from . import templates, upstream
 from .blueprint_import import async_find
 from .const import (
     API_VERSION,
@@ -60,6 +61,9 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     async_register_command(hass, ws_profiles)
     async_register_command(hass, ws_profile_create)
     async_register_command(hass, ws_template_preview)
+    async_register_command(hass, ws_backup)
+    async_register_command(hass, ws_backup_restore)
+    async_register_command(hass, ws_export_blueprint)
     async_register_command(hass, ws_profile_save)
     async_register_command(hass, ws_profile_delete)
     async_register_command(hass, ws_panel_diagnostics)
@@ -743,3 +747,47 @@ async def ws_import_apply(hass: HomeAssistant, connection: ActiveConnection, msg
             await hass.services.async_call("automation", "turn_off", {"entity_id": targets}, blocking=True)
             disabled = targets
     connection.send_result(msg["id"], {"profiles": profiles, "disabled": disabled})
+
+
+@websocket_command({vol.Required("type"): f"{DOMAIN}/backup"})
+@require_admin
+@async_response
+async def ws_backup(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """The integration's backup: profiles and, per panel, its profile and own settings."""
+    integration = await async_get_integration(hass, DOMAIN)
+    connection.send_result(msg["id"], await backup.async_backup(hass, str(integration.version)))
+
+
+@websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/backup/restore",
+        vol.Required("backup"): dict,
+        vol.Optional("replace", default=False): bool,
+    }
+)
+@require_admin
+@async_response
+async def ws_backup_restore(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Put a backup back; the panels it names fetch their settings again."""
+    try:
+        result = await backup.async_restore(hass, msg["backup"], msg["replace"])
+    except vol.Invalid as err:
+        connection.send_error(msg["id"], "invalid_backup", str(err))
+        return
+    for entry_id in result["panels"]:
+        if (entry := hass.config_entries.async_get_entry(entry_id)) is not None:
+            await _mark_stale(entry)
+    connection.send_result(msg["id"], result)
+
+
+@websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/export/blueprint",
+        vol.Optional("entry_ids"): [str],
+    }
+)
+@require_admin
+@async_response
+async def ws_export_blueprint(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Blueprint automations for the panels (YAML), to go back to the NSPanel Easy blueprint."""
+    connection.send_result(msg["id"], await backup.async_blueprint_export(hass, msg.get("entry_ids")))

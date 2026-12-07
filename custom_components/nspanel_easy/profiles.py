@@ -70,6 +70,15 @@ class ProfileStore:
         await self._async_save()
         async_dispatcher_send(self.hass, SIGNAL_PANELS_UPDATED)
 
+    async def async_restore(self, profiles: dict[str, dict[str, Any]], replace: bool) -> None:
+        """Profiles from a backup, by their own ids: added or overwritten; with `replace` the others go."""
+        restored = copy.deepcopy(profiles)
+        self._profiles = restored if replace else {**self._profiles, **restored}
+        await self._async_save()
+        for profile_id in restored:
+            self._notify(profile_id)
+        async_dispatcher_send(self.hass, SIGNAL_PANELS_UPDATED)
+
     async def async_delete(self, profile_id: str) -> None:
         self._profiles.pop(profile_id)
         await self._async_save()

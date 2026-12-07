@@ -155,6 +155,18 @@ After installation **NSPanels** appears in the Home Assistant sidebar, with all 
 
 The page updates live.
 
+### Backup, and back to the blueprint
+
+**NSPanels → General → Backup and back to the blueprint**:
+
+- **Download backup** saves all profiles and, per panel, its profile and own settings as a JSON file.
+  **Restore backup** puts them back (profiles by id; panels set up here, matched by device, get their settings
+  back and fetch them again). Tick *Remove profiles that are not in the backup* for an exact restore.
+- **Export as blueprint automations** writes one NSPanel Easy blueprint automation per panel (selected panels,
+  or all) as YAML. It holds everything the integration knows, plus inputs kept from the automation a profile
+  was taken over from. Paste it into `automations.yaml`, remove the panel from the integration, then turn the
+  automation on.
+
 ### Ready-made profiles
 
 **+ New profile** can start from a template: living room, bedroom, kitchen, hallway, bathroom or office. Pick

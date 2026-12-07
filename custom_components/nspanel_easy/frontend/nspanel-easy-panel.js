@@ -8,7 +8,7 @@
  * and the profile, panel, preview and diagnostics commands listed in the README.
  */
 
-const VERSION = "0.25.3";
+const VERSION = "0.26.0";
 // NSPanel Easy documentation of each add-on (upstream docs site).
 const UPSTREAM_DOCS = "https://edwardtfn.github.io/NSPanel-Easy/";
 const ADDON_DOCS = {
@@ -85,6 +85,18 @@ const TEXTS = {
     release_check: "Check now",
     release_checked: "Newest release: {tag}; {n} panel(s) can be updated.",
     release_notes: "release notes",
+    bk_title: "Backup and back to the blueprint",
+    bk_summary: "Save or restore profiles and panel settings, or write blueprint automations",
+    bk_download: "Download backup",
+    bk_restore: "Restore backup",
+    bk_replace: "Remove profiles that are not in the backup",
+    bk_restore_hint: "The backup (JSON) holds all profiles and, per panel, its profile and own settings. Restoring adds or overwrites profiles and gives panels that are set up here their settings back; they then fetch them again.",
+    bk_blueprint: "Export as blueprint automations",
+    bk_blueprint_hint: "Writes one NSPanel Easy blueprint automation per panel (the selected panels, or all), with everything the integration knows, plus the inputs it kept from the automation it was taken over from. Paste them into automations.yaml and turn them on only after removing the panel from the integration, or the panel gets its settings twice.",
+    bk_blueprint_none: "There are no panels to export.",
+    bk_blueprint_done: "{n} automation(s) exported for blueprint {path}.",
+    bk_bad_file: "This file is not an NSPanel Easy backup.",
+    bk_restored: "Backup restored: {p} profile(s), {n} panel(s).",
     build: "Build and install",
     build_n: "Build and install ({n})",
     build_title: "Firmware",
@@ -189,6 +201,18 @@ const TEXTS = {
     release_check: "Nu controleren",
     release_checked: "Nieuwste release: {tag}; {n} paneel/panelen kunnen bijgewerkt worden.",
     release_notes: "releasenotes",
+    bk_title: "Back-up en terug naar de blueprint",
+    bk_summary: "Profielen en paneelinstellingen bewaren of terugzetten, of blueprint-automatiseringen maken",
+    bk_download: "Back-up downloaden",
+    bk_restore: "Back-up terugzetten",
+    bk_replace: "Profielen die niet in de back-up staan verwijderen",
+    bk_restore_hint: "De back-up (JSON) bevat alle profielen en per paneel het profiel en de eigen instellingen. Terugzetten voegt profielen toe of overschrijft ze, en geeft panelen die hier zijn ingesteld hun instellingen terug; die halen ze daarna opnieuw op.",
+    bk_blueprint: "Exporteren als blueprint-automatiseringen",
+    bk_blueprint_hint: "Maakt per paneel (de geselecteerde panelen, of alle) een NSPanel Easy-blueprintautomatisering met alles wat de integratie weet, plus de inputs die bewaard zijn van de automatisering waaruit het profiel is overgenomen. Plak ze in automations.yaml en zet ze pas aan nadat het paneel uit de integratie is verwijderd, anders krijgt het paneel zijn instellingen dubbel.",
+    bk_blueprint_none: "Er zijn geen panelen om te exporteren.",
+    bk_blueprint_done: "{n} automatisering(en) geexporteerd voor blueprint {path}.",
+    bk_bad_file: "Dit bestand is geen NSPanel Easy-back-up.",
+    bk_restored: "Back-up teruggezet: {p} profiel(en), {n} paneel/panelen.",
     build: "Bouwen en installeren",
     build_n: "Bouwen en installeren ({n})",
     build_title: "Firmware",
@@ -1016,7 +1040,98 @@ class NSPanelEasyPanel extends HTMLElement {
       </div>
       ${this._renderRelease()}
       ${this._renderImport()}
+      ${this._renderBackup()}
       <p class="empty">${esc(this._t("version", { v: VERSION }))}</p>`;
+  }
+
+  _renderBackup() {
+    return `
+      <div class="grp open">
+        <div class="grp-head">
+          <span class="tile plain"><ha-icon icon="mdi:backup-restore"></ha-icon></span>
+          <span class="grp-text"><span class="grp-title">${esc(this._t("bk_title"))}</span>
+            <span class="grp-sum">${esc(this._t("bk_summary"))}</span></span>
+        </div>
+        <div class="grp-body pinfo">
+          <div class="actions">
+            <button class="primary ghost" data-act="bk-download" ${this._busy ? "disabled" : ""}><ha-icon icon="mdi:download"></ha-icon>${esc(this._t("bk_download"))}</button>
+            <label class="primary ghost filebtn ${this._busy ? "disabled" : ""}"><ha-icon icon="mdi:upload"></ha-icon>${esc(this._t("bk_restore"))}
+              <input type="file" id="bk-file" accept=".json,application/json" hidden /></label>
+            <label class="opt"><input type="checkbox" id="bk-replace" ${this._bkReplace ? "checked" : ""} /> ${esc(this._t("bk_replace"))}</label>
+          </div>
+          <p class="note">${esc(this._t("bk_restore_hint"))}</p>
+          <div class="actions">
+            <button class="primary ghost" data-act="bk-blueprint" ${this._busy ? "disabled" : ""}><ha-icon icon="mdi:file-export-outline"></ha-icon>${esc(this._t("bk_blueprint"))}</button>
+          </div>
+          <p class="note">${esc(this._t("bk_blueprint_hint"))}</p>
+        </div>
+      </div>`;
+  }
+
+  _saveFile(name, text, type) {
+    const url = URL.createObjectURL(new Blob([text], { type }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    this.shadowRoot.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  _stamp() {
+    return new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "");
+  }
+
+  async _backupDownload() {
+    try {
+      const data = await this._hass.connection.sendMessagePromise({ type: "nspanel_easy/backup" });
+      this._saveFile(`nspanel_easy_backup_${this._stamp()}.json`, JSON.stringify(data, null, 2), "application/json");
+    } catch (err) {
+      this._toast(this._t("save_failed", { error: err?.message || err?.code || err }));
+    }
+  }
+
+  async _backupRestore(file) {
+    let data;
+    try {
+      data = JSON.parse(await file.text());
+    } catch (err) {
+      this._toast(this._t("bk_bad_file"));
+      return;
+    }
+    this._busy = true;
+    this._renderBody();
+    try {
+      const result = await this._hass.connection.sendMessagePromise({
+        type: "nspanel_easy/backup/restore",
+        backup: data,
+        replace: Boolean(this._bkReplace),
+      });
+      this._toast(this._t("bk_restored", { p: result.profiles, n: result.panels.length }));
+    } catch (err) {
+      this._toast(err?.code === "invalid_backup" ? this._t("bk_bad_file") : this._t("save_failed", { error: err?.message || err?.code || err }));
+    } finally {
+      this._busy = false;
+      this._renderBody();
+    }
+  }
+
+  async _blueprintExport() {
+    const selected = [...this._selected];
+    const msg = { type: "nspanel_easy/export/blueprint" };
+    if (selected.length) msg.entry_ids = selected;
+    try {
+      const result = await this._hass.connection.sendMessagePromise(msg);
+      if (!result.count) {
+        this._toast(this._t("bk_blueprint_none"));
+        return;
+      }
+      this._saveFile(`nspanel_easy_automations_${this._stamp()}.yaml`, result.yaml, "text/yaml");
+      this._toast(this._t("bk_blueprint_done", { n: result.count, path: result.path }));
+    } catch (err) {
+      this._toast(this._t("save_failed", { error: err?.message || err?.code || err }));
+    }
   }
 
   _renderRelease() {
@@ -1290,6 +1405,10 @@ class NSPanelEasyPanel extends HTMLElement {
       this._resync([el.dataset.entry]);
     } else if (el.dataset.act === "update") {
       this._startBuild([el.dataset.entry]);
+    } else if (el.dataset.act === "bk-download") {
+      this._backupDownload();
+    } else if (el.dataset.act === "bk-blueprint") {
+      this._blueprintExport();
     } else if (el.dataset.act === "release-check") {
       this._checkRelease();
     } else if (el.dataset.act === "build-selected") {
@@ -1305,6 +1424,16 @@ class NSPanelEasyPanel extends HTMLElement {
   }
 
   _onChange(ev) {
+    if (ev.target.id === "bk-replace") {
+      this._bkReplace = ev.target.checked;
+      return;
+    }
+    if (ev.target.id === "bk-file") {
+      const file = ev.target.files?.[0];
+      ev.target.value = "";
+      if (file) this._backupRestore(file);
+      return;
+    }
     if (ev.target.id === "newtemplate" || ev.target.id === "newarea") {
       this._tpl.name = this.shadowRoot.getElementById("newname")?.value || "";
       if (ev.target.id === "newtemplate") {
@@ -3685,6 +3814,8 @@ const STYLE = `
   .addon-info { margin: -4px 0 8px; padding: 8px 12px; border-radius: 8px; background: var(--secondary-background-color);
     color: var(--secondary-text-color); font-size: 13px; line-height: 1.5; }
   .addon-info a { color: var(--primary-color); }
+  .filebtn { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+  .filebtn.disabled { pointer-events: none; opacity: 0.5; }
   .tplinfo { display: flex; gap: 10px; align-items: flex-start; padding: 10px 16px; margin-bottom: 12px; border-radius: 12px;
     background: var(--secondary-background-color); color: var(--secondary-text-color); font-size: 13px; line-height: 1.5; }
   .tplinfo ha-icon { color: var(--primary-color); flex: none; }
