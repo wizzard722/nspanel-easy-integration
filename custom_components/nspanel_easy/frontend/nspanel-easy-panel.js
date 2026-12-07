@@ -8,7 +8,7 @@
  * and the profile, panel, preview and diagnostics commands listed in the README.
  */
 
-const VERSION = "0.17.2";
+const VERSION = "0.17.3";
 const PV_PAGES = ["home", "buttonpage01", "buttonpage02", "buttonpage03", "buttonpage04", "entitypage01", "entitypage02", "entitypage03", "entitypage04"];
 const SWIPE_MIN = 40; // px
 
@@ -744,15 +744,16 @@ class NSPanelEasyPanel extends HTMLElement {
         <p class="note">${esc(this._t("imp_rest"))}</p>
         <div class="actions"><button class="primary" data-act="imp-apply" ${imp.selected.size && !this._busy ? "" : "disabled"}>${esc(this._t("imp_go", { n: imp.selected.size }))}</button></div>`;
     }
+    const open = Boolean(imp);
     return `
-      <div class="grp open">
-        <div class="grp-head">
+      <div class="grp ${open ? "open" : ""}">
+        <button class="grp-head" data-act="imp-toggle">
           <span class="tile plain"><ha-icon icon="mdi:file-import-outline"></ha-icon></span>
           <span class="grp-text"><span class="grp-title">${esc(this._t("imp_title"))}</span>
             <span class="grp-sum">${esc(this._t("imp_hint"))}</span></span>
-          <button class="primary ghost" data-act="imp-load" ${imp?.loading ? "disabled" : ""}>${esc(this._t("imp_load"))}</button>
-        </div>
-        ${body ? `<div class="grp-body pinfo">${body}</div>` : ""}
+          <ha-icon class="chev" icon="mdi:chevron-down"></ha-icon>
+        </button>
+        ${open && body ? `<div class="grp-body pinfo">${body}</div>` : ""}
       </div>`;
   }
 
@@ -906,8 +907,11 @@ class NSPanelEasyPanel extends HTMLElement {
       this.shadowRoot.getElementById("newname")?.focus();
     } else if (el.dataset.act === "create-profile") {
       this._createProfile();
-    } else if (el.dataset.act === "imp-load") {
-      this._loadImport();
+    } else if (el.dataset.act === "imp-toggle") {
+      if (this._import) {
+        this._import = null;
+        this._renderBody();
+      } else this._loadImport();
     } else if (el.dataset.act === "imp-apply") {
       this._applyImport();
     } else if (el.dataset.act === "apply-open") {

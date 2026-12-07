@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.17.3 – 2026-12-07
+
+**Changed**
+- *Take over from the blueprint* is a card you fold open: opening it finds the blueprint automations, no
+  separate button.
+
+
 ## v0.17.2 – 2026-12-07
 
 **Changed**
