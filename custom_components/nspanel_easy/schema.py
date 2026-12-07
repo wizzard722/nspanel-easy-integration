@@ -7,7 +7,17 @@ from typing import Any
 import voluptuous as vol
 from homeassistant.helpers import config_validation as cv
 
-from .climate_page import CHIP_ACTIVE_ONLY, CHIP_ALWAYS, CHIP_NEVER, CONF_CLIMATE, CONF_CLIMATE_CHIP
+from .climate_page import (
+    CHIP_ACTIVE_ONLY,
+    CHIP_ALWAYS,
+    CHIP_NEVER,
+    CLIMATE_BUTTONS,
+    CONF_CALIBRATION,
+    CONF_CLIMATE,
+    CONF_CLIMATE_BUTTONS,
+    CONF_CLIMATE_CHIP,
+    CONF_USE_REFERENCE,
+)
 from .const import (
     BUTTON_PAGES,
     BUTTONS_PER_PAGE,
@@ -19,8 +29,11 @@ from .const import (
     CONF_HOME_VALUES,
     CONF_INDOOR_TEMP,
     CONF_OUTDOOR_TEMP,
+    CONF_RELAY1_ENTITY,
+    CONF_RELAY2_ENTITY,
     CONF_SHOW_INDOOR,
     CONF_SHOW_OUTDOOR,
+    CONF_THERMOSTAT_ENTITY,
     CONF_TIME_FORMAT,
     CONF_WEATHER,
     HOME_VALUE_COUNT,
@@ -68,7 +81,14 @@ GROUPS: dict[str, list[str]] = {
     "entity_options": [CONF_ENTITY_PAGES_ALIGNMENT, CONF_ENTITY_PAGES_ICONS],
     "qrcode": [CONF_QRCODE],
     "tap": [CONF_TAP_BEHAVIOR],
-    "climate": [CONF_CLIMATE, CONF_CLIMATE_CHIP],
+    "climate": [CONF_CLIMATE, CONF_CLIMATE_CHIP, CONF_CLIMATE_BUTTONS],
+    "panel_parts": [
+        CONF_CALIBRATION,
+        CONF_USE_REFERENCE,
+        CONF_RELAY1_ENTITY,
+        CONF_RELAY2_ENTITY,
+        CONF_THERMOSTAT_ENTITY,
+    ],
     "screensaver": [CONF_SCREENSAVER, CONF_WAKE_UP],
     "notification": [CONF_NOTIFICATION],
     "home_display": [CONF_CHIP_FONT, CONF_CALENDAR_LEAD, CONF_UNAVAILABLE, CONF_OUTDOOR_FONT, CONF_HIDE_ZERO],
@@ -122,6 +142,12 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional(CONF_ENTITY_PAGES_ALIGNMENT): vol.All(vol.Coerce(int), vol.Range(min=0, max=2)),
         vol.Optional(CONF_ENTITY_PAGES_ICONS): bool,
         vol.Optional(CONF_CLIMATE): _OPTIONAL_ENTITY,
+        vol.Optional(CONF_CLIMATE_BUTTONS): vol.All([_ENTITY_ITEM], vol.Length(max=len(CLIMATE_BUTTONS))),
+        vol.Optional(CONF_CALIBRATION): _OPTIONAL_ENTITY,
+        vol.Optional(CONF_USE_REFERENCE): bool,
+        vol.Optional(CONF_RELAY1_ENTITY): _OPTIONAL_ENTITY,
+        vol.Optional(CONF_RELAY2_ENTITY): _OPTIONAL_ENTITY,
+        vol.Optional(CONF_THERMOSTAT_ENTITY): _OPTIONAL_ENTITY,
         vol.Optional(CONF_CLIMATE_CHIP): vol.In([CHIP_ACTIVE_ONLY, CHIP_ALWAYS, CHIP_NEVER]),
         vol.Optional(CONF_TAP_BEHAVIOR): vol.In([TAP_TOGGLE, TAP_DETAILS]),
         vol.Optional(CONF_SCREENSAVER): vol.Schema(

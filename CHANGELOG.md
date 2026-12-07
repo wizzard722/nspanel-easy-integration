@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.13.0 – 2026-12-07
+
+**New**
+- **Temperature calibration**: a room sensor or climate entity as reference; the panel calibrates its own
+  temperature sensor against it, and optionally its own thermostat regulates on the reference.
+- **Climate page buttons**: the two own buttons of the climate page (entity, icon, colour); a tap switches.
+- **Renamed panel entities**: relay 1, relay 2 and the panel's own thermostat can be named when their entity ids
+  were renamed.
+- New card *Panel sensor, relays and thermostat*; taking over from the blueprint also takes all of these.
+
+
 ## v0.12.0 – 2026-12-07
 
 **New**

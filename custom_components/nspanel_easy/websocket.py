@@ -422,7 +422,7 @@ async def ws_preview_render(hass: HomeAssistant, connection: ActiveConnection, m
     data = await async_get_preview_data(hass)
     panel: dict[str, Any] = {}
     if source is not None:
-        panel = {**panel_entities(hass, source.data[CONF_DEVICE_ID])}
+        panel = {**panel_entities(hass, source.data[CONF_DEVICE_ID], settings)}
         panel["online"] = source.state is ConfigEntryState.LOADED and source.runtime_data.available
     connection.send_result(msg["id"], render(hass, data, settings, msg["page"], panel=panel))
 
@@ -444,7 +444,7 @@ async def ws_panel_live(hass: HomeAssistant, connection: ActiveConnection, msg: 
         settings = merge_settings(
             store.get_settings(entry.data.get(CONF_PROFILE_ID)), entry.options.get(CONF_OVERRIDES, {})
         )
-        panel = {**panel_entities(hass, entry.data[CONF_DEVICE_ID]), "online": True}
+        panel = {**panel_entities(hass, entry.data[CONF_DEVICE_ID], settings), "online": True}
         data = await async_get_preview_data(hass)
         result["render"] = render(hass, data, settings, page or "home", panel=panel)
     connection.send_result(msg["id"], result)

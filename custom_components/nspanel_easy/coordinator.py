@@ -381,7 +381,7 @@ class NSPanelCoordinator:
             # The climate page opened from the home page: the main climate entity, unless the panel runs it.
             climate = cl.climate_entity(self.settings)
             if not climate or cl.is_embedded(
-                self.settings, panel_entities(self.hass, self.device_id).get("thermostat")
+                self.settings, panel_entities(self.hass, self.device_id, self.settings).get("thermostat")
             ):
                 return
             entity = climate
@@ -506,7 +506,7 @@ class NSPanelCoordinator:
     async def _send_climate_chip(self) -> None:
         cfg = self.settings
         entity = cl.climate_entity(cfg)
-        thermostat = panel_entities(self.hass, self.device_id).get("thermostat")
+        thermostat = panel_entities(self.hass, self.device_id, self.settings).get("thermostat")
         if chip := cl.chip_call(cfg, self.hass.states.get(entity) if entity else None, thermostat):
             await self._call(*chip)
 
@@ -592,8 +592,14 @@ class NSPanelCoordinator:
 
         # API subscriptions
         weather = s.resolve_weather(cfg, sorted(self.hass.states.async_entity_ids("weather")))
+        own = panel_entities(self.hass, self.device_id, cfg)
+        thermostat_state = self.hass.states.get(own["thermostat"]) if own.get("thermostat") else None
         bindings = (
-            s.build_bindings(cfg, weather, self._get_attr) + home_button_bindings(cfg) + screen.wake_up_bindings(cfg)
+            s.build_bindings(cfg, weather, self._get_attr)
+            + home_button_bindings(cfg)
+            + cl.climate_button_bindings(cfg)
+            + screen.wake_up_bindings(cfg)
+            + cl.calibration_bindings(cfg, own, thermostat_state is not None)
         )
         push_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%f")
         for binding in bindings:
@@ -604,7 +610,7 @@ class NSPanelCoordinator:
             await self._call("buttons_setup", payload)
 
         # Home page buttons, relays and hardware buttons; the panel needs these to call itself ready.
-        relays = panel_entities(self.hass, self.device_id)
+        relays = panel_entities(self.hass, self.device_id, self.settings)
         for action, data in boot_calls(cfg, relays, self._state, self._get_attr):
             await self._call(action, data, DELAY_BOOT_MS)
         self._track_hardware_buttons()
@@ -701,10 +707,11 @@ class NSPanelCoordinator:
             s.find_button(cfg, page, component)
             or hardware_button(cfg, component)
             or s.find_home_button(cfg, page, component)
+            or cl.find_climate_button(cfg, page, component)
         )
         if button is None or not s.is_entity(button.get("entity")):
             return
-        relays = panel_entities(self.hass, self.device_id)
+        relays = panel_entities(self.hass, self.device_id, self.settings)
         if component in ("hw_bt_left", "hw_bt_right") and button["entity"] == relays.get(
             "relay1" if component == "hw_bt_left" else "relay2"
         ):

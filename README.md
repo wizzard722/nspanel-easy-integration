@@ -79,6 +79,10 @@ integration entry only points there. Settings belong to a profile; a panel can h
 | Entity page 1–4 | Page title, Entities | Up to 8 entities with their value (rounded as in Home Assistant, states translated). |
 | Entity pages: display | Value alignment, Show icons | As the blueprint's entity page options. |
 | Climate | Main climate entity, Climate chip | Chip on the home page and the climate page. The panel's own thermostat is left to the panel. |
+| | Climate page buttons | Two own buttons on the climate page (entity, icon, colour). |
+| Panel sensor, relays and thermostat | Calibration reference | A room sensor or climate the panel calibrates its own temperature sensor against (the panel does the calibration itself). |
+| | Own thermostat regulates on the reference | The panel's thermostat (Climate add-on) uses the reference directly. |
+| | Relay 1/2 entity, Own thermostat entity | Only when the panel's entities were renamed and are not recognised. |
 | Tapping a button | A tap | *Switch*, or *open the details page when there is something to adjust*. A long press always opens the details page. |
 | QR code | Title, Fixed value, Entity | The QR code page; the entity's value goes before the fixed value. |
 | Screensaver | Time while sleeping, font size, colours | What the panel shows while it sleeps. |
@@ -94,7 +98,8 @@ temperature unit, weather, outdoor and indoor temperature, the four home values 
 button pages (name, icon, colour, confirm, state entity, icon size), the home page's own buttons, and the
 hardware buttons and relays (entity, label, colours, bar and label pages, local fallback, relay chip icons), the
 entity pages, the QR code, the climate settings, the weather page order, the screensaver and wake-up sensors, the notification icon, the
-home page display options and the tap behaviour. Automations with exactly the same settings share
+home page display options, the climate page buttons, the calibration reference, the entity overrides and the
+tap behaviour. Automations with exactly the same settings share
 one profile. Optionally the panels get their new profile right away, and the blueprint automations are turned
 off so they don't act on the panels as well. Settings of pages the integration does not handle yet (entities,
 climate, alarm, media, screensaver, ...) stay in the automation; the list shows them per automation. All
@@ -271,7 +276,7 @@ don't ask at the same moment.
 
 ## Known limitations
 
-- Not yet converted from the blueprint: utilities page, alarm page (code), temperature calibration, custom actions for hold and double click, and custom icons/colours per button in the form.
+- Not yet converted from the blueprint: utilities page, alarm page (code), custom actions for hold and double click, and custom icons/colours per button in the form.
 - Taking over from the blueprint reads `automations.yaml`; blueprint automations kept in YAML packages are not
   found.
 - The live preview covers the home page, the four button pages and the four entity pages, not the weather pages.

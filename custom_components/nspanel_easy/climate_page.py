@@ -19,6 +19,10 @@ from .settings import is_entity
 CONF_CLIMATE = "climate_entity"
 CONF_CLIMATE_CHIP = "climate_chip_visibility"
 CONF_CLIMATE_BUTTON_FONT = "climate_button_font"
+CONF_CLIMATE_BUTTONS = "climate_buttons"  # the climate page's own buttons (button08 and button09)
+CONF_CALIBRATION = "temp_calibration_entity"
+CONF_USE_REFERENCE = "thermostat_use_temp_reference"
+CLIMATE_BUTTONS = ("button08", "button09")
 CHIP_ACTIVE_ONLY = "active_only"
 CHIP_ALWAYS = "always"
 CHIP_NEVER = "never"
@@ -104,3 +108,64 @@ def _int(value: Any, default: int) -> int:
         return int(value)
     except (TypeError, ValueError):
         return default
+
+
+def climate_button_bindings(settings: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """API subscriptions of the climate page's own buttons; the panel draws them itself."""
+    items = []
+    for component, button in zip(CLIMATE_BUTTONS, settings.get(CONF_CLIMATE_BUTTONS) or [], strict=False):
+        if isinstance(button, Mapping) and is_entity(button.get("entity")):
+            items.append(
+                {
+                    "entity": button["entity"],
+                    "page": "climate",
+                    "component": component,
+                    "icon": button.get("icon") or "",
+                    "icon_color_rgb": button.get("icon_color"),
+                }
+            )
+    return items
+
+
+def find_climate_button(settings: Mapping[str, Any], page: str, component: str) -> dict[str, Any] | None:
+    """The climate page's own button behind a click."""
+    if page != "climate" or component not in CLIMATE_BUTTONS:
+        return None
+    buttons = settings.get(CONF_CLIMATE_BUTTONS) or []
+    index = CLIMATE_BUTTONS.index(component)
+    button = buttons[index] if index < len(buttons) else None
+    return dict(button) if isinstance(button, Mapping) else None
+
+
+def calibration_entity(settings: Mapping[str, Any], panel: Mapping[str, str]) -> str:
+    """The reference that calibrates the panel's temperature sensor; never the panel's own sensor or thermostat."""
+    entity = settings.get(CONF_CALIBRATION)
+    if not is_entity(entity) or entity in (panel.get("temperature"), panel.get("thermostat")):
+        return ""
+    return str(entity)
+
+
+def calibration_bindings(
+    settings: Mapping[str, Any], panel: Mapping[str, str], has_thermostat: bool
+) -> list[dict[str, Any]]:
+    """API subscriptions of the calibration reference (blueprint: page "calibration").
+
+    The panel adjusts its temperature correction towards the reference by itself; with "regulate on the reference"
+    its own thermostat uses the reference directly. A climate reference also reports its availability.
+    """
+    entity = calibration_entity(settings, panel)
+    if not entity:
+        return []
+    is_climate = entity.startswith("climate.")
+    use_reference = bool(settings.get(CONF_USE_REFERENCE)) and has_thermostat
+    items: list[dict[str, Any]] = [
+        {
+            "entity": entity,
+            "attribute": "current_temperature" if is_climate else "",
+            "page": "calibration",
+            "component": "thermostat" if use_reference else "temperature",
+        }
+    ]
+    if is_climate:
+        items.append({"entity": entity, "page": "calibration", "component": "availability"})
+    return items

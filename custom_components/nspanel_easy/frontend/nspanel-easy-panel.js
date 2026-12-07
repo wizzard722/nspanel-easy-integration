@@ -8,7 +8,7 @@
  * and the profile, panel, preview and diagnostics commands listed in the README.
  */
 
-const VERSION = "0.12.0";
+const VERSION = "0.13.0";
 const PV_PAGES = ["home", "buttonpage01", "buttonpage02", "buttonpage03", "buttonpage04", "entitypage01", "entitypage02", "entitypage03", "entitypage04"];
 const SWIPE_MIN = 40; // px
 
@@ -1130,6 +1130,16 @@ Object.assign(TEXTS.en, {
   card_entities: "Entity page {n}",
   card_entity_options: "Entity pages: display",
   card_qrcode: "QR code",
+  card_panel_parts: "Panel sensor, relays and thermostat",
+  f_temp_calibration_entity: "Calibration reference for the panel's temperature sensor",
+  f_thermostat_use_temp_reference: "Own thermostat regulates on the reference",
+  f_relay1_entity: "Relay 1 entity (only when renamed)",
+  f_relay2_entity: "Relay 2 entity (only when renamed)",
+  f_thermostat_entity: "Own thermostat entity (only when renamed)",
+  f_climate_buttons: "Climate page buttons (max. 2)",
+  s_calibrated: "calibrated on",
+  s_not_calibrated: "no calibration",
+  s_overrides: "own entities set",
   card_screensaver: "Screensaver",
   card_notification: "Notification icon",
   card_home_display: "Home page: display",
@@ -1266,6 +1276,16 @@ Object.assign(TEXTS.nl, {
   card_entities: "Entiteitpagina {n}",
   card_entity_options: "Entiteitpagina's: weergave",
   card_qrcode: "QR-code",
+  card_panel_parts: "Paneelsensor, relais en thermostaat",
+  f_temp_calibration_entity: "Kalibratiereferentie voor de temperatuursensor van het paneel",
+  f_thermostat_use_temp_reference: "Eigen thermostaat regelt op de referentie",
+  f_relay1_entity: "Entiteit relais 1 (alleen als hernoemd)",
+  f_relay2_entity: "Entiteit relais 2 (alleen als hernoemd)",
+  f_thermostat_entity: "Entiteit eigen thermostaat (alleen als hernoemd)",
+  f_climate_buttons: "Knoppen klimaatpagina (max. 2)",
+  s_calibrated: "gekalibreerd op",
+  s_not_calibrated: "geen kalibratie",
+  s_overrides: "eigen entiteiten ingesteld",
   card_screensaver: "Screensaver",
   card_notification: "Meldingsicoon",
   card_home_display: "Startpagina: weergave",
@@ -1545,7 +1565,7 @@ const CARDS = [
     id: "climate",
     icon: "mdi:thermostat",
     tone: "on",
-    keys: ["climate_entity", "climate_chip_visibility"],
+    keys: ["climate_entity", "climate_chip_visibility", "climate_buttons"],
     fields: [
       entity("climate_entity", "climate"),
       {
@@ -1555,6 +1575,7 @@ const CARDS = [
         get: (s) => s.climate_chip_visibility || "active_only",
         set: (s, v) => (s.climate_chip_visibility = v || "active_only"),
       },
+      entityList("climate_buttons", 2),
     ],
     summary: (s, t) => [s.climate_entity ? t._name(s.climate_entity) : t._t("s_no_climate")],
   },
@@ -1601,6 +1622,23 @@ const CARDS = [
       { key: "qr_entity", selector: { entity: {} }, get: (s) => s.qrcode?.entity ?? "", set: (s, v) => (qr(s).entity = v || "") },
     ],
     summary: (s, t) => [s.qrcode?.value || s.qrcode?.entity ? s.qrcode.title || t._t("s_qrcode_on") : t._t("s_qrcode_off")],
+  },
+  {
+    id: "panel_parts",
+    icon: "mdi:thermometer-check",
+    tone: "on",
+    keys: ["temp_calibration_entity", "thermostat_use_temp_reference", "relay1_entity", "relay2_entity", "thermostat_entity"],
+    fields: [
+      entity("temp_calibration_entity", ["sensor", "climate"]),
+      plain("thermostat_use_temp_reference", { boolean: {} }),
+      entity("relay1_entity", "switch"),
+      entity("relay2_entity", "switch"),
+      entity("thermostat_entity", "climate"),
+    ],
+    summary: (s, t) => [
+      s.temp_calibration_entity ? `${t._t("s_calibrated")} ${t._name(s.temp_calibration_entity)}` : t._t("s_not_calibrated"),
+      s.relay1_entity || s.relay2_entity || s.thermostat_entity ? t._t("s_overrides") : null,
+    ],
   },
   {
     id: "screensaver",

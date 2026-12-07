@@ -23,9 +23,12 @@ from .climate_page import (
     CHIP_ACTIVE_ONLY,
     CHIP_ALWAYS,
     CHIP_NEVER,
+    CONF_CALIBRATION,
     CONF_CLIMATE,
     CONF_CLIMATE_BUTTON_FONT,
+    CONF_CLIMATE_BUTTONS,
     CONF_CLIMATE_CHIP,
+    CONF_USE_REFERENCE,
 )
 from .const import (
     BUTTON_PAGES,
@@ -43,9 +46,12 @@ from .const import (
     CONF_ICON_SIZE,
     CONF_INDOOR_TEMP,
     CONF_OUTDOOR_TEMP,
+    CONF_RELAY1_ENTITY,
+    CONF_RELAY2_ENTITY,
     CONF_SHOW_INDOOR,
     CONF_SHOW_OUTDOOR,
     CONF_TEMPERATURE_UNIT,
+    CONF_THERMOSTAT_ENTITY,
     CONF_TIME_COLOR,
     CONF_TIME_FORMAT,
     CONF_WEATHER,
@@ -112,7 +118,9 @@ TAKEN = re.compile(
     + r"|alarm|weather_forecast_max_first"
     + r"|screensaver_(display_time(_font_size|_font_color)?|background_color)|wake_up_sensors"
     + r"|home_button04_icon(_color0[12])?|chip_font_size|chip_calendar_lead|unavailable_behavior"
-    + r"|home_outdoor_temp_font|value_hide_when_zero)$"
+    + r"|home_outdoor_temp_font|value_hide_when_zero"
+    + r"|climate_button0[89](_icon|_icon_color)?|temp_calibration_reference|thermostat_use_temp_reference"
+    + r"|relay_[12]_entity|thermostat_embedded_entity)$"
 )
 
 
@@ -222,6 +230,7 @@ def convert(inputs: Mapping[str, Any], own_temperature: str = "") -> dict[str, A
     if inputs.get("button_tap_behavior") in (TAP_TOGGLE, TAP_DETAILS):
         settings[CONF_TAP_BEHAVIOR] = inputs["button_tap_behavior"]
     settings.update(_screen(inputs))
+    settings.update(_panel_parts(inputs))
     # Which fixed icons the home page shows (the pages behind them are not taken over yet).
     settings[CONF_HOME_ICONS] = {
         "utilities": bool(inputs.get("utilities_enabled")),
@@ -229,6 +238,29 @@ def convert(inputs: Mapping[str, Any], own_temperature: str = "") -> dict[str, A
         "entities": any(_entity(v) for k, v in inputs.items() if re.fullmatch(r"entities_entity\d+", k)),
     }
     return settings
+
+
+def _panel_parts(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """Climate page buttons, the temperature calibration reference and the panel entity overrides."""
+    result: dict[str, Any] = {}
+    buttons = [
+        _item(inputs, f"climate_button{n:02d}", {"icon": "icon", "icon_color": "icon_color"}) or {} for n in (8, 9)
+    ]
+    while buttons and not buttons[-1]:
+        buttons.pop()
+    if buttons:
+        result[CONF_CLIMATE_BUTTONS] = buttons
+    for key, name in (
+        (CONF_CALIBRATION, "temp_calibration_reference"),
+        (CONF_RELAY1_ENTITY, "relay_1_entity"),
+        (CONF_RELAY2_ENTITY, "relay_2_entity"),
+        (CONF_THERMOSTAT_ENTITY, "thermostat_embedded_entity"),
+    ):
+        if entity := _entity(inputs.get(name)):
+            result[key] = entity
+    if "thermostat_use_temp_reference" in inputs:
+        result[CONF_USE_REFERENCE] = bool(inputs["thermostat_use_temp_reference"])
+    return result
 
 
 def _screen(inputs: Mapping[str, Any]) -> dict[str, Any]:

@@ -87,3 +87,8 @@ PANEL_TITLE = "NSPanels"
 PANEL_ICON = "mdi:tablet-dashboard"
 PANEL_COMPONENT = "nspanel-easy-panel"
 FRONTEND_URL = f"/{DOMAIN}/frontend"
+
+# Overrides of the panel's own entities, for when their entity ids were renamed (blueprint "Entity override").
+CONF_RELAY1_ENTITY = "relay1_entity"
+CONF_RELAY2_ENTITY = "relay2_entity"
+CONF_THERMOSTAT_ENTITY = "thermostat_entity"

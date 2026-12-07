@@ -32,9 +32,12 @@ from .const import (
     CONF_HOME_VALUES,
     CONF_INDOOR_TEMP,
     CONF_OUTDOOR_TEMP,
+    CONF_RELAY1_ENTITY,
+    CONF_RELAY2_ENTITY,
     CONF_SHOW_INDOOR,
     CONF_SHOW_OUTDOOR,
     CONF_TEMPERATURE_UNIT,
+    CONF_THERMOSTAT_ENTITY,
     CONF_TIME_FORMAT,
     DOMAIN,
     FRONTEND_URL,
@@ -96,8 +99,26 @@ def _read_data() -> dict[str, Any]:
     return data
 
 
-def panel_entities(hass: HomeAssistant, device_id: str | None) -> dict[str, str]:
-    """The panel's own entities: its temperature sensor, its two relays and its thermostat (Climate add-on)."""
+def panel_entities(
+    hass: HomeAssistant, device_id: str | None, settings: Mapping[str, Any] | None = None
+) -> dict[str, str]:
+    """The panel's own entities: its temperature sensor, its two relays and its thermostat (Climate add-on).
+
+    The settings can name the relays and the thermostat when their entity ids were renamed.
+    """
+    found = _panel_entities(hass, device_id)
+    for key, conf in (
+        ("relay1", CONF_RELAY1_ENTITY),
+        ("relay2", CONF_RELAY2_ENTITY),
+        ("thermostat", CONF_THERMOSTAT_ENTITY),
+    ):
+        own = (settings or {}).get(conf)
+        if isinstance(own, str) and "." in own:
+            found[key] = own
+    return found
+
+
+def _panel_entities(hass: HomeAssistant, device_id: str | None) -> dict[str, str]:
     found: dict[str, str] = {}
     if not device_id:
         return found
