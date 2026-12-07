@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.4.0 – 2026-12-07
+
+**New**
+- **Live preview** of the panel screen next to the settings of a profile or panel: the screen as it is now
+  (saved settings, live states and clock) and, while you edit, the screen with your unsaved change, with a
+  **Compare** view side by side. Pages Home and Buttons 1–4; opening a card jumps to its page; tapping a button,
+  chip or value opens its setting.
+- The layout comes from the NSPanel Easy TFT sources and the icons from the firmware's icon rules
+  (`data/preview.json`, built by `scripts/build_preview_data.py` for v2026.12.0).
+- Websocket `nspanel_easy/preview/render`.
+- ADR 0012: how the preview is drawn.
+
+
 ## v0.3.0 – 2026-12-07
 
 Panels and profiles are now set up on the **NSPanels** page.

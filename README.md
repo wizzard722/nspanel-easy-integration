@@ -4,7 +4,7 @@ A Home Assistant integration for Sonoff NSPanels running the [NSPanel Easy](http
 firmware. It replaces the NSPanel Easy blueprint: no more automation per panel, but setup through
 **Devices & services**, shared **profiles** for many panels, and an **NSPanels** page in the sidebar.
 
-> Status: v0.3.x. The home page (weather, temperatures, values), chips, four button pages, date/time and
+> Status: v0.4.x. The home page (weather, temperatures, values), chips, four button pages, date/time and
 > icons work. All panels and profiles are set up on the NSPanels page. The other panel pages follow; see
 > [Known limitations](#known-limitations).
 
@@ -115,6 +115,22 @@ Open a panel by its name or the cog.
 
 Only administrators can change settings; other users see everything read-only.
 
+### Live preview
+
+Next to the settings of a profile or panel (above them on narrow screens) the page draws the panel screen:
+
+- **Now**: the screen as the panel shows it with the saved settings and the current states (a light that is on
+  is a light button, the clock and temperatures are live). It follows Home Assistant while you look.
+- **With your change**: as soon as you change something that is not saved yet, the preview shows the new
+  screen with a *Not saved* badge. **Compare** puts *Now* and *With your change* side by side.
+- **Pages**: Home and Buttons 1–4. Opening a card jumps to its page (a button page card shows that page).
+- **Tap** a button, chip or value in the preview to open its setting.
+
+The layout (position, size, colour and font size of every component) is read from the NSPanel Easy TFT source
+files of the release the integration follows, and the icons follow the firmware's icon rules. Fonts and button
+pictures are drawn by the browser, so the preview is close to the panel but not pixel-exact. The preview of a
+profile uses the profile's settings; a panel's preview includes its own settings.
+
 ### Websocket API
 
 | Command | Does | Who |
@@ -130,6 +146,7 @@ Only administrators can change settings; other users see everything read-only.
 | `nspanel_easy/panel/get` | A panel's profile settings, overrides and effective settings | everyone (admins only when limited) |
 | `nspanel_easy/panel/overrides` | Set own settings (`set`) or go back to the profile (`reset`) | admins |
 | `nspanel_easy/panel/set_profile` | Give `entry_ids` another profile | admins |
+| `nspanel_easy/preview/render` | The screen of a `page` for an `entry_id` or `profile_id`, optionally with unsaved `settings` | everyone (admins only when limited) |
 
 Settings are validated by the integration (entity ids, at most 4 values, 7 chips, 4 button pages of 8 buttons).
 
@@ -204,8 +221,8 @@ don't ask at the same moment.
   weather and QR pages, hardware buttons, screensaver, notifications, long press (detail pages) and custom
   icons/colours per button in the form.
 - Importing settings from an existing blueprint automation follows later.
-- The live preview of the panel screen follows in v0.4.0; deleting and duplicating profiles and bulk
-  "apply profile" in v0.5.0.
+- The live preview covers the home page and the four button pages; deleting and duplicating profiles and bulk
+  "apply profile" follow in v0.5.0.
 - The panel settings can't be changed in the integration's options any more: use the NSPanels page.
 - Only the landscape layout has been tested.
 
@@ -236,6 +253,8 @@ Download diagnostics with **⋮ → Download diagnostics** on the panel.
 pip install -r requirements_test.txt
 ruff check . && mypy custom_components/nspanel_easy && pytest --cov
 node --check custom_components/nspanel_easy/frontend/nspanel-easy-panel.js
+# after following a new NSPanel Easy release (needs a checkout of NSPanel-Easy):
+python scripts/build_preview_data.py ../NSPanel-Easy v2026.12.0
 ```
 
 Architecture and decisions: [docs/architecture.md](docs/architecture.md) and [docs/adr](docs/adr/README.md).

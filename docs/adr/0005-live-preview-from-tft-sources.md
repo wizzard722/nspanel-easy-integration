@@ -18,4 +18,4 @@ files per supported upstream version.
 
 - The preview matches the TFT on the panel.
 - On an upstream release the upstream check reports changed `*.page.toml` files and icons.
-- The preview itself comes in v0.4.0, on the NSPanels page.
+- The preview is on the NSPanels page since v0.4.0; how it is drawn is in ADR 0012.

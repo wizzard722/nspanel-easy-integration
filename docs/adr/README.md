@@ -16,3 +16,4 @@ set the status to *Proposed* until it is accepted.
 | [0009](0009-own-sidebar-page.md) | Own NSPanels sidebar page next to the config flow | Accepted |
 | [0010](0010-frontend-as-one-bundle.md) | Frontend as one JS bundle without a build | Accepted |
 | [0011](0011-options-flow-points-to-page.md) | The options flow points to the NSPanels page | Accepted |
+| [0012](0012-preview-drawing.md) | Drawing the live preview | Accepted |

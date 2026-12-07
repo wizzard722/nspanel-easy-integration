@@ -7,7 +7,7 @@
  *   nspanel_easy/panel/resync  send the settings again (admin)
  */
 
-const VERSION = "0.3.0";
+const VERSION = "0.4.0";
 
 const TEXTS = {
   en: {
@@ -611,6 +611,14 @@ class NSPanelEasyPanel extends HTMLElement {
 // ----- editor: profile and panel screens (v0.3.0) --------------------------
 
 Object.assign(TEXTS.en, {
+  pv_title: "Live preview",
+  pv_page_home: "Home",
+  pv_page_buttons: "Buttons {n}",
+  pv_compare: "Compare",
+  pv_now: "Now",
+  pv_change: "With your change",
+  pv_hint: "Tap a button, chip or value to open its setting.",
+  pv_note: "Layout of NSPanel Easy {release}; fonts and button pictures are close, not exact.",
   back: "Back",
   unsaved: "Not saved",
   save: "Save",
@@ -673,6 +681,14 @@ Object.assign(TEXTS.en, {
   not_found: "Not found. It may have been removed.",
 });
 Object.assign(TEXTS.nl, {
+  pv_title: "Live voorbeeld",
+  pv_page_home: "Home",
+  pv_page_buttons: "Knoppen {n}",
+  pv_compare: "Vergelijk",
+  pv_now: "Nu",
+  pv_change: "Met je wijziging",
+  pv_hint: "Tik op een knop, chip of waarde om de instelling te openen.",
+  pv_note: "Indeling van NSPanel Easy {release}; lettertypen en knopafbeeldingen lijken, maar zijn niet exact.",
   back: "Terug",
   unsaved: "Niet opgeslagen",
   save: "Opslaan",
@@ -867,13 +883,25 @@ class NSPanelEasyEditor extends HTMLElement {
     this._search = "";
     this._data = null;
     this._error = null;
+    this._pvPage = "home";
+    this._pvCompare = false;
+    this._pv = {};
     this._load();
     loadSelectors().then(() => this._render());
   }
 
   set hass(hass) {
+    const old = this._hass;
     this._hass = hass;
     for (const el of this.querySelectorAll("ha-selector")) el.hass = hass;
+    const watched = this._pv?.now?.entities || [];
+    if (old && watched.some((e) => old.states[e] !== hass.states[e])) this._schedulePreview(1500);
+  }
+
+  disconnectedCallback() {
+    clearTimeout(this._pvTimer);
+    clearInterval(this._pvClock);
+    this._pvClock = null;
   }
 
   _t(key, vars) {
@@ -921,6 +949,8 @@ class NSPanelEasyEditor extends HTMLElement {
       }
       this._draft = clone(this._base);
       this._error = null;
+      this._schedulePreview(0);
+      if (!this._pvClock) this._pvClock = setInterval(() => this._schedulePreview(0), 30000);
     } catch (err) {
       this._error = err?.message || err?.code || String(err);
     }
@@ -971,6 +1001,7 @@ class NSPanelEasyEditor extends HTMLElement {
         <button class="primary" data-eact="save" ${this._invalid() || this._saving ? "disabled" : ""}>${esc(this._t("save"))}</button>
       </div>`;
     this._mountFields();
+    this._fitTexts();
     const search = this.querySelector("#esearch");
     if (search) {
       search.addEventListener("input", (ev) => {
@@ -1005,6 +1036,7 @@ class NSPanelEasyEditor extends HTMLElement {
       bar.querySelector("[data-eact=save]").disabled = Boolean(this._invalid() || this._saving);
     }
     this._main._renderHead();
+    this._schedulePreview(400);
   }
 
   _summary(card) {
@@ -1042,9 +1074,115 @@ class NSPanelEasyEditor extends HTMLElement {
              <input id="ename" type="text" maxlength="64" value="${esc(this._name_)}" ${this.admin ? "" : "disabled"} /></label>`
         : "";
     return `
-      ${name}
-      <input class="search" id="esearch" type="search" placeholder="${esc(this._t("search_settings"))}" value="${esc(this._search)}" />
-      ${cards.map((card) => this._renderCard(card, Boolean(query) || this._open.has(card.id))).join("") || `<p class="empty">${esc(this._t("no_match"))}</p>`}`;
+      <div class="split">
+        <div class="split-main">
+          ${name}
+          <input class="search" id="esearch" type="search" placeholder="${esc(this._t("search_settings"))}" value="${esc(this._search)}" />
+          ${cards.map((card) => this._renderCard(card, Boolean(query) || this._open.has(card.id))).join("") || `<p class="empty">${esc(this._t("no_match"))}</p>`}
+        </div>
+        <div class="split-side">${this._renderPreview()}</div>
+      </div>`;
+  }
+
+  // ----- live preview ----------------------------------------------------
+
+  _renderPreview() {
+    const pages = ["home", "buttonpage01", "buttonpage02", "buttonpage03", "buttonpage04"];
+    const label = (pg) => (pg === "home" ? this._t("pv_page_home") : this._t("pv_page_buttons", { n: Number(pg.slice(-2)) }));
+    return `
+      <div class="pv">
+        <div class="pv-head">
+          <b>${esc(this._t("pv_title"))}</b>
+          <label class="pv-compare ${this.dirty ? "" : "hidden"}"><input type="checkbox" data-pv-compare ${this._pvCompare ? "checked" : ""} /> ${esc(this._t("pv_compare"))}</label>
+        </div>
+        <div class="pv-screens">${this._previewScreens()}</div>
+        <div class="pv-pages">${pages
+          .map((pg) => `<button class="${this._pvPage === pg ? "on" : ""}" data-pv-page="${pg}">${esc(label(pg))}</button>`)
+          .join("")}</div>
+        <p class="note">${esc(this._t("pv_hint"))}</p>
+        <p class="note">${esc(this._t("pv_note", { release: this._pv.now?.release || "" }))}</p>
+      </div>`;
+  }
+
+  _previewScreens() {
+    if (!this._pv.now) return `<div class="pv-screen loading"></div>`;
+    const dirty = this.dirty && this._pv.draft;
+    if (dirty && this._pvCompare) {
+      return `<div class="pv-pair">
+          <figure>${this._screen(this._pv.now)}<figcaption>${esc(this._t("pv_now"))}</figcaption></figure>
+          <figure>${this._screen(this._pv.draft)}<figcaption>${esc(this._t("pv_change"))}</figcaption></figure>
+        </div>`;
+    }
+    const shown = dirty ? this._pv.draft : this._pv.now;
+    return `${dirty ? `<span class="chip warn pv-badge">${esc(this._t("unsaved"))}</span>` : ""}${this._screen(shown)}`;
+  }
+
+  /** One 480x320 screen; it scales with its container (SVG viewBox). */
+  _screen(r) {
+    const parts = r.items.map((it) => {
+      const card = it.card ? ` data-pv-card="${esc(it.card)}" class="pv-hit"` : "";
+      const box = it.box ? `<rect x="${it.x + 3}" y="${it.y + 3}" width="${it.w - 6}" height="${it.h - 6}" rx="10" fill="${esc(it.box)}" />` : "";
+      let content = "";
+      if (it.icon) {
+        const size = Math.min(it.w, it.h, Math.max(it.size || 24, 20));
+        const x = it.align === "left" ? it.x : it.align === "right" ? it.x + it.w - size : it.x + (it.w - size) / 2;
+        content = `<foreignObject x="${x}" y="${it.y + (it.h - size) / 2}" width="${size}" height="${size}">
+            <ha-icon xmlns="http://www.w3.org/1999/xhtml" icon="${esc(it.icon)}" style="--mdc-icon-size:${size}px;color:${esc(it.color)}"></ha-icon>
+          </foreignObject>`;
+      } else if (it.text !== undefined) {
+        const anchor = it.align === "left" ? "start" : it.align === "right" ? "end" : "middle";
+        const x = it.align === "left" ? it.x + 2 : it.align === "right" ? it.x + it.w - 2 : it.x + it.w / 2;
+        const size = Math.min(it.size || 24, it.h) * 0.8;
+        content = `<text x="${x}" y="${it.y + it.h / 2}" font-size="${size}" fill="${esc(it.color)}" text-anchor="${anchor}"
+            dominant-baseline="central" textLength="${it.w - 4}" lengthAdjust="spacingAndGlyphs" data-max="${it.w - 4}">${esc(String(it.text))}</text>`;
+      }
+      return `<g${card}>${box}${content}${it.card ? `<rect x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" fill="transparent" />` : ""}</g>`;
+    });
+    return `<svg class="pv-screen" viewBox="0 0 ${r.width} ${r.height}" xmlns="http://www.w3.org/2000/svg" font-family="Sarasa Gothic, Noto Sans, Roboto, sans-serif">
+        <rect width="${r.width}" height="${r.height}" rx="8" fill="${esc(r.background)}" />${parts.join("")}</svg>`;
+  }
+
+  _schedulePreview(delay) {
+    clearTimeout(this._pvTimer);
+    this._pvTimer = setTimeout(() => this._loadPreview(), delay);
+  }
+
+  async _loadPreview() {
+    if (!this._data || !this._hass) return;
+    const source = this._mode === "profile" ? { profile_id: this._id } : { entry_id: this._id };
+    const base = { type: "nspanel_easy/preview/render", page: this._pvPage, ...source };
+    try {
+      const now = await this._ws(base);
+      const draft = this.dirty && !this._invalid() ? await this._ws({ ...base, settings: this._draft }) : null;
+      this._pv = { now, draft };
+    } catch (_err) {
+      return; // keep the last preview; invalid unsaved settings are shown once they are valid
+    }
+    const host = this.querySelector(".pv-screens");
+    if (host) host.innerHTML = this._previewScreens();
+    const compare = this.querySelector(".pv-compare");
+    if (compare) compare.classList.toggle("hidden", !this.dirty);
+    this._fitTexts();
+  }
+
+  /** Only shrink texts that are too wide; SVG textLength would also stretch short ones. */
+  _fitTexts() {
+    for (const el of this.querySelectorAll(".pv-screen text")) {
+      el.removeAttribute("textLength");
+      try {
+        const max = Number(el.closest("svg") && el.getAttribute("data-max"));
+        if (max && el.getComputedTextLength() > max) el.setAttribute("textLength", max);
+      } catch (_err) {
+        // not rendered yet
+      }
+    }
+  }
+
+  _openCardFromPreview(cardId) {
+    this._tab = "settings";
+    this._open.add(cardId);
+    this._render();
+    this.querySelector(`[data-card="${cardId}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
   }
 
   _renderCard(card, open) {
@@ -1171,27 +1309,53 @@ class NSPanelEasyEditor extends HTMLElement {
   // ----- events ---------------------------------------------------------
 
   _onClick(ev) {
+    const hit = ev.target.closest("[data-pv-card]");
+    if (hit) {
+      this._openCardFromPreview(hit.dataset.pvCard);
+      return;
+    }
     const el = ev.target.closest("button");
     if (!el || el.disabled) return;
     if (el.dataset.etab) {
       this._tab = el.dataset.etab;
       this._render();
+      this._schedulePreview(0);
+    } else if (el.dataset.pvPage) {
+      this._pvPage = el.dataset.pvPage;
+      for (const b of this.querySelectorAll("[data-pv-page]")) b.classList.toggle("on", b.dataset.pvPage === this._pvPage);
+      this._schedulePreview(0);
     } else if (el.dataset.card) {
       const id = el.dataset.card;
       if (this._open.has(id)) this._open.delete(id);
-      else this._open.add(id);
+      else {
+        this._open.add(id);
+        // The preview follows the card: button page N, or the home page.
+        const page = id.startsWith("buttons_") ? `buttonpage0${id.slice(-1)}` : id === "chips" ? this._pvPage : "home";
+        if (page !== this._pvPage) {
+          this._pvPage = page;
+          this._schedulePreview(0);
+        }
+      }
       this._render();
     } else if (el.dataset.eact === "cancel") {
       this._draft = clone(this._base);
       if (this._mode === "profile") this._name_ = this._data.name;
       else this._own = new Set(this._baseOwn);
       this._render();
+      this._schedulePreview(0);
     } else if (el.dataset.eact === "save") {
       this._save();
     }
   }
 
   async _onChange(ev) {
+    if (ev.target.dataset?.pvCompare !== undefined) {
+      this._pvCompare = ev.target.checked;
+      const host = this.querySelector(".pv-screens");
+      if (host) host.innerHTML = this._previewScreens();
+      this._fitTexts();
+      return;
+    }
     const own = ev.target.dataset?.own;
     if (own) {
       const card = CARDS.find((c) => c.id === own);
@@ -1203,6 +1367,7 @@ class NSPanelEasyEditor extends HTMLElement {
         }
       }
       this._render();
+      this._schedulePreview(0);
       return;
     }
     if (ev.target.id === "eprofile") {
@@ -1254,6 +1419,7 @@ class NSPanelEasyEditor extends HTMLElement {
     } finally {
       this._saving = false;
       this._render();
+      this._schedulePreview(0);
     }
   }
 }
@@ -1299,6 +1465,27 @@ const STYLE = `
   .savebar span { margin-right: auto; color: var(--tone-on); font-weight: 500; }
   .tile.info { background: color-mix(in srgb, #3b82f6 20%, transparent); color: #3b82f6; }
   .tile.purple { background: color-mix(in srgb, #8b5cf6 20%, transparent); color: #8b5cf6; }
+  .page:has(.split) { max-width: 1280px; }
+  .split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .split-side { order: -1; }
+  @media (min-width: 1000px) {
+    .split { grid-template-columns: minmax(0, 1fr) 480px; align-items: start; }
+    .split-side { order: 0; position: sticky; top: 72px; }
+  }
+  .pv { background: var(--card-background-color); border: 1px solid var(--divider-color); border-radius: 12px; padding: 12px; }
+  .pv-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .pv-compare.hidden { display: none; }
+  .pv-screens { position: relative; }
+  .pv-screen { width: 100%; height: auto; display: block; border-radius: 8px; background: #000; aspect-ratio: 3 / 2; }
+  .pv-badge { position: absolute; top: -10px; right: 8px; z-index: 1; }
+  .pv-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .pv-pair figure { margin: 0; }
+  .pv-pair figcaption { text-align: center; font-size: 12px; color: var(--secondary-text-color); }
+  .pv-hit { cursor: pointer; }
+  .pv-hit:hover > rect:last-child { stroke: var(--primary-color); stroke-width: 2; }
+  .pv-pages { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+  .pv-pages button { background: none; border: 1px solid var(--divider-color); border-radius: 14px; padding: 3px 10px; font-size: 13px; color: var(--secondary-text-color); }
+  .pv-pages button.on { background: var(--primary-color); color: var(--text-primary-color, #fff); border-color: var(--primary-color); }
   .seg { margin-left: auto; display: inline-flex; border: 1px solid var(--divider-color); border-radius: 16px; overflow: hidden; }
   .seg button { background: none; border: none; padding: 4px 12px; font-size: 13px; color: var(--secondary-text-color); }
   .seg button.on { background: var(--primary-color); color: var(--text-primary-color, #fff); }
