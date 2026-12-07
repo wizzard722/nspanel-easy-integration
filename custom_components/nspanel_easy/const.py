@@ -57,6 +57,8 @@ CONF_HOME_VALUES = "home_values"
 CONF_BUTTON_PAGES = "button_pages"
 CONF_ICON_SIZE = "button_icon_size"
 CONF_TEMPERATURE_UNIT = "temperature_unit"
+CONF_DECIMAL_SEPARATOR = "decimal_separator"
+CONF_BACK_FONT = "button_back_font"
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     CONF_DATE_FORMAT: "%A, %d.%m",
@@ -74,6 +76,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     CONF_BUTTON_PAGES: [],
     CONF_ICON_SIZE: 8,
     CONF_TEMPERATURE_UNIT: "°C",
+    CONF_DECIMAL_SEPARATOR: ".",
+    CONF_BACK_FONT: 8,
 }
 
 # Sidebar page ("NSPanels").

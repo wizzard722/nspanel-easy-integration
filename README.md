@@ -77,6 +77,8 @@ integration entry only points there. Settings belong to a profile; a panel can h
 | | Buttons | Up to 8 entities. A short press toggles (light, switch, cover, scene, script, ...). |
 | Entity page 1–4 | Page title, Entities | Up to 8 entities with their value (rounded as in Home Assistant, states translated). |
 | Entity pages: display | Value alignment, Show icons | As the blueprint's entity page options. |
+| Climate | Main climate entity, Climate chip | Chip on the home page and the climate page. The panel's own thermostat is left to the panel. |
+| Tapping a button | A tap | *Switch*, or *open the details page when there is something to adjust*. A long press always opens the details page. |
 | QR code | Title, Fixed value, Entity | The QR code page; the entity's value goes before the fixed value. |
 
 ### Coming from the blueprint
@@ -86,7 +88,7 @@ blueprint automations (from `automations.yaml`) and makes profiles of them: date
 temperature unit, weather, outdoor and indoor temperature, the four home values (with icon and colour), the chips and the four
 button pages (name, icon, colour, confirm, state entity, icon size), the home page's own buttons, and the
 hardware buttons and relays (entity, label, colours, bar and label pages, local fallback, relay chip icons), the
-entity pages and the QR code. Automations with exactly the same settings share
+entity pages, the QR code, the climate settings and the tap behaviour. Automations with exactly the same settings share
 one profile. Optionally the panels get their new profile right away, and the blueprint automations are turned
 off so they don't act on the panels as well. Settings of pages the integration does not handle yet (entities,
 climate, alarm, media, screensaver, ...) stay in the automation; the list shows them per automation. All
@@ -260,9 +262,8 @@ don't ask at the same moment.
 
 ## Known limitations
 
-- Not yet converted from the blueprint: utilities, climate, boiler, humidifier, alarm, media, weather pages,
-  screensaver, notifications, long press (detail pages) and custom
-  icons/colours per button in the form.
+- Not yet converted from the blueprint: utilities, alarm page (code), weather pages, screensaver,
+  notifications, custom actions for hold and double click, and custom icons/colours per button in the form.
 - Taking over from the blueprint reads `automations.yaml`; blueprint automations kept in YAML packages are not
   found.
 - The live preview covers the home page, the four button pages and the four entity pages.

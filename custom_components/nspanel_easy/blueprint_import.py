@@ -19,15 +19,25 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util.yaml import Secrets, load_yaml
 
+from .climate_page import (
+    CHIP_ACTIVE_ONLY,
+    CHIP_ALWAYS,
+    CHIP_NEVER,
+    CONF_CLIMATE,
+    CONF_CLIMATE_BUTTON_FONT,
+    CONF_CLIMATE_CHIP,
+)
 from .const import (
     BUTTON_PAGES,
     BUTTONS_PER_PAGE,
     CHIP_COUNT,
+    CONF_BACK_FONT,
     CONF_BUTTON_PAGES,
     CONF_CHIPS,
     CONF_COMPACT_UNITS,
     CONF_DATE_COLOR,
     CONF_DATE_FORMAT,
+    CONF_DECIMAL_SEPARATOR,
     CONF_DEVICE_ID,
     CONF_HOME_VALUES,
     CONF_ICON_SIZE,
@@ -42,6 +52,7 @@ from .const import (
     DOMAIN,
     HOME_VALUE_COUNT,
 )
+from .details import CONF_TAP_BEHAVIOR, TAP_DETAILS, TAP_TOGGLE
 from .entity_pages import (
     CONF_ENTITIES_ICON,
     CONF_ENTITIES_ICON_COLOR,
@@ -85,7 +96,8 @@ TAKEN = re.compile(
     + r"|relay_[12]_local_fallback|relay0[12]_icon(_color)?"
     + r"|entity_page0[1-4]_label|entities_entity(0[1-9]|[12][0-9]|3[0-2])(_name|_icon)?"
     + r"|entitypages_value_alignment|entitypages_show_entities_icons|home_button0[56]_icon(_color)?"
-    + r"|qrcode_label|qrcode_value|qrcode_entity)$"
+    + r"|qrcode_label|qrcode_value|qrcode_entity|button_tap_behavior"
+    + r"|climate|climate_chip_visibility|climate_page_button_font_size|button_back_font_size|decimal_separator)$"
 )
 
 
@@ -176,6 +188,20 @@ def convert(inputs: Mapping[str, Any], own_temperature: str = "") -> dict[str, A
         settings[CONF_HOME_BUTTONS_FONT] = int(inputs["custom_buttons_font_size"])
     settings[CONF_HARDWARE] = _hardware(inputs)
     settings.update(_entity_pages(inputs))
+    if climate := _entity(inputs.get("climate")):
+        settings[CONF_CLIMATE] = climate
+    if inputs.get("climate_chip_visibility") in (CHIP_ACTIVE_ONLY, CHIP_ALWAYS, CHIP_NEVER):
+        settings[CONF_CLIMATE_CHIP] = inputs["climate_chip_visibility"]
+    for key, name in (
+        (CONF_CLIMATE_BUTTON_FONT, "climate_page_button_font_size"),
+        (CONF_BACK_FONT, "button_back_font_size"),
+    ):
+        with contextlib.suppress(KeyError, TypeError, ValueError):
+            settings[key] = int(inputs[name])
+    if isinstance(separator := inputs.get("decimal_separator"), str) and separator:
+        settings[CONF_DECIMAL_SEPARATOR] = separator
+    if inputs.get("button_tap_behavior") in (TAP_TOGGLE, TAP_DETAILS):
+        settings[CONF_TAP_BEHAVIOR] = inputs["button_tap_behavior"]
     # Which fixed icons the home page shows (the pages behind them are not taken over yet).
     settings[CONF_HOME_ICONS] = {
         "utilities": bool(inputs.get("utilities_enabled")),

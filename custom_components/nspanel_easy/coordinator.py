@@ -9,7 +9,7 @@ import asyncio
 import logging
 from collections import deque
 from collections.abc import Callable, Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from homeassistant.const import STATE_UNAVAILABLE
@@ -19,18 +19,24 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_send
-from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.event import async_call_later, async_track_state_change_event, async_track_time_interval
 
+from . import climate_page as cl
+from . import details as d
 from . import settings as s
 from .const import (
     BOOT_SETTINGS_STEPS,
+    BUTTON_PAGES,
     COMPAT_BLUEPRINT_VERSION,
+    CONF_BACK_FONT,
     CONF_COMPACT_UNITS,
     CONF_DATE_COLOR,
     CONF_DATE_FORMAT,
+    CONF_DECIMAL_SEPARATOR,
     CONF_DEVICE_ID,
     CONF_OVERRIDES,
     CONF_PROFILE_ID,
+    CONF_TEMPERATURE_UNIT,
     CONF_TIME_COLOR,
     CONF_TIME_FORMAT,
     DELAY_BOOT_MS,
@@ -38,6 +44,7 @@ from .const import (
     DEVICE_MODELS,
     DOMAIN,
     ESPHOME_EVENT,
+    PAGE_HOME,
     SIGNAL_PANELS_UPDATED,
 )
 from .entity_pages import CONF_QRCODE, page_calls, page_entities, qrcode_call
@@ -52,6 +59,11 @@ from .versions import check, parse_api_version, parse_firmware_version
 _LOGGER = logging.getLogger(__name__)
 
 LOG_SIZE = 30
+# Entity details pages (blueprint defaults): wait for the entity to be quiet, fallback refresh, media polling.
+DETAILS_DEBOUNCE_S = 1.0
+DETAILS_INTERVAL = timedelta(seconds=60)
+DETAILS_MEDIA_INTERVAL = timedelta(seconds=5)
+MEDIA_UPDATE_DELAY_S = 0.5
 
 
 class NSPanelCoordinator:
@@ -75,7 +87,10 @@ class NSPanelCoordinator:
         self.log: deque[dict[str, str]] = deque(maxlen=LOG_SIZE)
         self._hw_unsub: Callable[[], None] | None = None
         self._qr_unsub: Callable[[], None] | None = None
+        self._climate_unsub: Callable[[], None] | None = None
         self._page_unsub: Callable[[], None] | None = None
+        self._page_timers: list[Callable[[], None]] = []
+        self._debounce: Callable[[], None] | None = None
         self.current_page: str | None = None
 
     # ----- configuration -------------------------------------------------
@@ -198,10 +213,20 @@ class NSPanelCoordinator:
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
-        for name in ("_hw_unsub", "_qr_unsub", "_page_unsub"):
+        for name in ("_hw_unsub", "_qr_unsub", "_climate_unsub"):
             if unsub := getattr(self, name):
                 unsub()
                 setattr(self, name, None)
+        self._stop_page()
+
+    @callback
+    def _stop_page(self) -> None:
+        """Stop following the entities of the page that was open."""
+        for unsub in (self._page_unsub, self._debounce, *self._page_timers):
+            if unsub:
+                unsub()
+        self._page_unsub = self._debounce = None
+        self._page_timers = []
 
     def _state(self, entity_id: str) -> str | None:
         state = self.hass.states.get(entity_id)
@@ -319,14 +344,29 @@ class NSPanelCoordinator:
         elif event_type == "button_click":
             await self._handle_button_click(data)
         elif event_type == "page_changed":
-            await self._page_changed(str(data.get("page") or ""))
+            await self._page_changed(str(data.get("page") or ""), data)
+        elif event_type == "action_call":
+            await self._action_call(data)
 
-    async def _page_changed(self, page: str) -> None:
-        """Fill an entity page when it opens, and keep its values up to date while it is open."""
+    async def _page_changed(self, page: str, data: Mapping[str, Any]) -> None:
+        """Fill an entity page or details page when it opens, and keep it up to date while it is open."""
         self.current_page = page
-        if self._page_unsub:
-            self._page_unsub()
-            self._page_unsub = None
+        self._stop_page()
+        entity = str(data.get("entity") or "")
+        if page == "climate" and not entity.startswith("climate."):
+            # The climate page opened from the home page: the main climate entity, unless the panel runs it.
+            climate = cl.climate_entity(self.settings)
+            if not climate or cl.is_embedded(
+                self.settings, panel_entities(self.hass, self.device_id).get("thermostat")
+            ):
+                return
+            entity = climate
+            await self._call("entity_details_show", {"entity": entity, "back_page": ""})
+        if page in d.PAGES and s.is_entity(entity):
+            await self._open_details(page, entity)
+            return
+        if page == PAGE_HOME:
+            await self._send_climate_chip()
         entities = page_entities(self.settings, page)
         if not entities:
             return
@@ -341,12 +381,117 @@ class NSPanelCoordinator:
 
         self._page_unsub = async_track_state_change_event(self.hass, entities, _changed)
 
+    async def _open_details(self, page: str, entity: str) -> None:
+        """Send the snapshot of a details page, and again on each change of its entities while it is open."""
+        roles = d.roles(self.hass, page, entity)
+        media = page == "media_player"
+        if media:
+            await self._update_entity(entity)  # polled players only refresh when asked
+        await self._send_snapshot(page, roles, constructor=True, settled=False)
+
+        def _refresh(settled: bool) -> None:
+            self.entry.async_create_background_task(
+                self.hass, self._send_snapshot(page, roles, constructor=False, settled=settled), "nspanel_easy_details"
+            )
+
+        @callback
+        def _settle(_now: datetime) -> None:
+            self._debounce = None
+            _refresh(True)
+
+        @callback
+        def _debounced(_now: datetime) -> None:
+            _refresh(False)
+            # The fan page keeps a press pending until the entity is quiet again: one more pass, settled.
+            self._debounce = async_call_later(self.hass, DETAILS_DEBOUNCE_S, _settle) if page == "fan" else None
+
+        @callback
+        def _changed(_event: Event[EventStateChangedData]) -> None:
+            if self._debounce:
+                self._debounce()
+            self._debounce = async_call_later(self.hass, DETAILS_DEBOUNCE_S, _debounced)
+
+        @callback
+        def _interval(_now: datetime) -> None:
+            self.entry.async_create_background_task(
+                self.hass, self._details_interval(page, roles), "nspanel_easy_details_interval"
+            )
+
+        self._page_unsub = async_track_state_change_event(self.hass, list(roles.values()), _changed)
+        interval = DETAILS_MEDIA_INTERVAL if media else DETAILS_INTERVAL
+        self._page_timers.append(async_track_time_interval(self.hass, _interval, interval))
+
+    async def _details_interval(self, page: str, roles: Mapping[str, str]) -> None:
+        """Fallback refresh; a media player is polled and only sent when the poll brought something new."""
+        if page == "media_player":
+            before = self.hass.states.get(roles["main"])
+            await self._update_entity(roles["main"])
+            after = self.hass.states.get(roles["main"])
+            if before is not None and after is not None and after.last_updated == before.last_updated:
+                return
+        await self._send_snapshot(page, roles, constructor=False, settled=True)
+
+    async def _update_entity(self, entity_id: str) -> None:
+        try:
+            await self.hass.services.async_call(
+                "homeassistant", "update_entity", {"entity_id": entity_id}, blocking=True
+            )
+        except HomeAssistantError as err:
+            _LOGGER.debug("NSPanel %s: update of %s failed: %s", self._prefix, entity_id, err)
+
+    async def _send_snapshot(self, page: str, roles: Mapping[str, str], *, constructor: bool, settled: bool) -> None:
+        compact = bool(self.settings.get(CONF_COMPACT_UNITS))
+        action, data = d.snapshot_call(
+            self.hass, page, roles, constructor=constructor, settled=settled, compact=compact
+        )
+        await self._call(action, data)
+
+    async def _action_call(self, data: Mapping[str, Any]) -> None:
+        """What the user does on a details page (blueprint "NSPanel action call")."""
+        calls = d.action_call(self.hass, data)
+        if not calls:
+            self._record("action_refused", str(data.get("action") or ""), error=True)
+            return
+        for domain, service, service_data in calls:
+            try:
+                await self.hass.services.async_call(domain, service, service_data, blocking=True)
+            except HomeAssistantError as err:
+                _LOGGER.warning("NSPanel %s: %s.%s failed: %s", self._prefix, domain, service, err)
+                self._record("action_failed", f"{domain}.{service}: {err}", error=True)
+                return
+        self._record("details", f"{calls[-1][0]}.{calls[-1][1]} {calls[-1][2].get('entity_id')}")
+        if calls[0][0] == "media_player":
+            await asyncio.sleep(MEDIA_UPDATE_DELAY_S)
+            await self._update_entity(str(calls[0][2]["entity_id"]))
+
     async def _send_page(self, page: str, *, constructor: bool) -> None:
         rules = (await async_get_preview_data(self.hass))["icon_rules"]
         for action, data in page_calls(
             self.hass, self.settings, page, lambda st, own: entity_icon(st, rules, own), constructor=constructor
         ):
             await self._call(action, data)
+
+    async def _send_climate_chip(self) -> None:
+        cfg = self.settings
+        entity = cl.climate_entity(cfg)
+        thermostat = panel_entities(self.hass, self.device_id).get("thermostat")
+        if chip := cl.chip_call(cfg, self.hass.states.get(entity) if entity else None, thermostat):
+            await self._call(*chip)
+
+    @callback
+    def _track_climate(self) -> None:
+        """Keep the climate chip in step with the climate entity, as the blueprint does."""
+        if self._climate_unsub:
+            self._climate_unsub()
+            self._climate_unsub = None
+        if not (entity := cl.climate_entity(self.settings)):
+            return
+
+        @callback
+        def _changed(_event: Event[EventStateChangedData]) -> None:
+            self.entry.async_create_background_task(self.hass, self._send_climate_chip(), "nspanel_easy_climate_chip")
+
+        self._climate_unsub = async_track_state_change_event(self.hass, [entity], _changed)
 
     @callback
     def _track_qrcode(self) -> None:
@@ -437,6 +582,14 @@ class NSPanelCoordinator:
             await self._call(*qrcode, DELAY_BOOT_MS)
         self._track_qrcode()
 
+        # Climate: chip, climate page, the panel's own thermostat.
+        thermostat = relays.get("thermostat")
+        name = self._friendly_name(cl.climate_entity(cfg)) if cl.climate_entity(cfg) else ""
+        for action, data in cl.boot_calls(cfg, thermostat, name):
+            await self._call(action, data, DELAY_BOOT_MS)
+        await self._send_climate_chip()
+        self._track_climate()
+
         # Date and time
         await self._call(
             "component_color", {"page": "mem", "id": "date_color", "color": cfg[CONF_DATE_COLOR]}, DELAY_BOOT_MS
@@ -458,6 +611,20 @@ class NSPanelCoordinator:
             "component_text_list",
             {"page": "mem", "id": "units_separator", "txt_list": ["none" if cfg[CONF_COMPACT_UNITS] else "space"]},
             DELAY_BOOT_MS,
+        )
+        # Global settings
+        await self._call(
+            "component_text_list",
+            {"page": "mem", "id": "decimal_separator", "txt_list": [str(cfg[CONF_DECIMAL_SEPARATOR])]},
+            DELAY_BOOT_MS,
+        )
+        await self._call(
+            "component_text_list",
+            {"page": "mem", "id": "temp_unit", "txt_list": [str(cfg[CONF_TEMPERATURE_UNIT])]},
+            DELAY_BOOT_MS,
+        )
+        await self._call(
+            "component_val", {"page": "mem", "id": "button_back_font", "val": int(cfg[CONF_BACK_FONT])}, DELAY_BOOT_MS
         )
 
         # End of settings: the panel count and this panel's position
@@ -485,8 +652,9 @@ class NSPanelCoordinator:
         await self._call("api_subscribe_icon_names", {"start": start, "total": total, "names": names}, 0)
 
     async def _handle_button_click(self, data: Mapping[str, Any]) -> None:
-        if data.get("command") != "short_click":
-            return  # Long clicks open the details pages: a later phase.
+        command = data.get("command")
+        if command not in ("short_click", "long_click"):
+            return
         page, component = str(data.get("page", "")), str(data.get("component", ""))
         cfg = self.settings
         button = (
@@ -504,6 +672,17 @@ class NSPanelCoordinator:
         entity_id = button["entity"]
         state = self.hass.states.get(entity_id)
         if state is None or state.state == "unavailable":
+            return
+        hardware = component in ("hw_bt_left", "hw_bt_right")  # not affected by the tap behaviour
+        tap = d.TAP_TOGGLE if hardware else str(cfg.get(d.CONF_TAP_BEHAVIOR) or d.TAP_TOGGLE)
+        if d.has_details(state) and (command == "long_click" or d.tap_opens_details(state, tap)):
+            back = page if page in BUTTON_PAGES else PAGE_HOME
+            name = str(button.get("name") or "")
+            for action_name, call_data in d.show_calls(entity_id, back, name, str(button.get("icon") or "")):
+                await self._call(action_name, call_data)
+            self._record("details", f"open {entity_id}")
+            return
+        if command != "short_click":
             return
         action = s.short_click_action(entity_id, state.state, int(state.attributes.get("supported_features", 0) or 0))
         domain, service = action.split(".")

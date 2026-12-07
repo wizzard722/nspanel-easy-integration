@@ -97,7 +97,7 @@ def _read_data() -> dict[str, Any]:
 
 
 def panel_entities(hass: HomeAssistant, device_id: str | None) -> dict[str, str]:
-    """The panel's own entities that the screen uses: its temperature sensor and its two relays."""
+    """The panel's own entities: its temperature sensor, its two relays and its thermostat (Climate add-on)."""
     found: dict[str, str] = {}
     if not device_id:
         return found
@@ -109,6 +109,8 @@ def panel_entities(hass: HomeAssistant, device_id: str | None) -> dict[str, str]
             found.setdefault("temperature", entity_id)
         elif entity_id.startswith("switch.") and entity_id.endswith(("_relay_1", "_relay_2")):
             found[f"relay{entity_id[-1]}"] = entity_id
+        elif entity_id.startswith("climate.") and entity_id.endswith("_thermostat"):
+            found.setdefault("thermostat", entity_id)
     return found
 
 

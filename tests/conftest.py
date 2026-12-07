@@ -25,6 +25,8 @@ ACTIONS = (
     "buttons_setup",
     "icon",
     "qrcode",
+    "entity_details_show",
+    "entity_snapshot",
 )
 
 

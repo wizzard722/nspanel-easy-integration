@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.9.0 – 2026-12-07
+
+**New**
+- **Details pages**: a long press on a button (button pages, home page buttons, hardware buttons) opens the
+  entity's details page on the panel: light (brightness, colour temperature, colour, effects), cover (position,
+  tilt, battery), fan, media player, climate, water heater/humidifier, select, timer, switch, button, vacuum and
+  lawn mower. The integration sends the entity's snapshot when the page opens and again when the entity
+  changes (after it is quiet for a second; media players are polled every 5 seconds), and carries out what you
+  do on the page. Only actions of the entity's own domain are carried out, never alarm actions (ADR 0015).
+- **Tapping a button**: *Switch* (default) or *Open the details page when there is something to adjust*.
+  Entities that can't be switched (climate, media player, select, vacuum, ...) always open their details page.
+- **Climate**: main climate entity with the climate chip on the home page (only while active, always or never)
+  and the climate page; the panel's own thermostat (Climate add-on) is recognised and left to the panel.
+- The panel now also gets the decimal separator, the temperature unit and the back button font at boot.
+- Taking over from the blueprint also takes the tap behaviour, the climate settings, the decimal separator and
+  the font sizes of the climate page and the back button.
+
+
 ## v0.8.0 – 2026-12-07
 
 **New**

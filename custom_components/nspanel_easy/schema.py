@@ -7,6 +7,7 @@ from typing import Any
 import voluptuous as vol
 from homeassistant.helpers import config_validation as cv
 
+from .climate_page import CHIP_ACTIVE_ONLY, CHIP_ALWAYS, CHIP_NEVER, CONF_CLIMATE, CONF_CLIMATE_CHIP
 from .const import (
     BUTTON_PAGES,
     BUTTONS_PER_PAGE,
@@ -24,6 +25,7 @@ from .const import (
     CONF_WEATHER,
     HOME_VALUE_COUNT,
 )
+from .details import CONF_TAP_BEHAVIOR, TAP_DETAILS, TAP_TOGGLE
 from .entity_pages import (
     CONF_ENTITY_PAGES,
     CONF_ENTITY_PAGES_ALIGNMENT,
@@ -42,6 +44,8 @@ GROUPS: dict[str, list[str]] = {
     "entities": [CONF_ENTITY_PAGES],
     "entity_options": [CONF_ENTITY_PAGES_ALIGNMENT, CONF_ENTITY_PAGES_ICONS],
     "qrcode": [CONF_QRCODE],
+    "tap": [CONF_TAP_BEHAVIOR],
+    "climate": [CONF_CLIMATE, CONF_CLIMATE_CHIP],
 }
 EDITABLE_KEYS = [key for keys in GROUPS.values() for key in keys]
 
@@ -89,6 +93,9 @@ SETTINGS_SCHEMA = vol.Schema(
         ),
         vol.Optional(CONF_ENTITY_PAGES_ALIGNMENT): vol.All(vol.Coerce(int), vol.Range(min=0, max=2)),
         vol.Optional(CONF_ENTITY_PAGES_ICONS): bool,
+        vol.Optional(CONF_CLIMATE): _OPTIONAL_ENTITY,
+        vol.Optional(CONF_CLIMATE_CHIP): vol.In([CHIP_ACTIVE_ONLY, CHIP_ALWAYS, CHIP_NEVER]),
+        vol.Optional(CONF_TAP_BEHAVIOR): vol.In([TAP_TOGGLE, TAP_DETAILS]),
         vol.Optional(CONF_QRCODE): vol.Schema(
             {
                 vol.Optional("title"): vol.All(str, vol.Length(max=64)),

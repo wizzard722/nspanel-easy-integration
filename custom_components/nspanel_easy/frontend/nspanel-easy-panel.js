@@ -8,7 +8,7 @@
  * and the profile, panel, preview and diagnostics commands listed in the README.
  */
 
-const VERSION = "0.8.0";
+const VERSION = "0.9.0";
 const PV_PAGES = ["home", "buttonpage01", "buttonpage02", "buttonpage03", "buttonpage04", "entitypage01", "entitypage02", "entitypage03", "entitypage04"];
 const SWIPE_MIN = 40; // px
 
@@ -965,6 +965,19 @@ Object.assign(TEXTS.en, {
   card_entities: "Entity page {n}",
   card_entity_options: "Entity pages: display",
   card_qrcode: "QR code",
+  card_tap: "Tapping a button",
+  card_climate: "Climate",
+  f_climate_entity: "Main climate entity (chip and climate page)",
+  f_climate_chip_visibility: "Climate chip",
+  o_chip_active: "Only while heating, cooling, ...",
+  o_chip_always: "Always",
+  o_chip_never: "Never",
+  s_no_climate: "No climate",
+  f_button_tap_behavior: "A tap (long press always opens the details page)",
+  s_tap_toggle: "tap switches, long press opens details",
+  o_tap_toggle: "Switch (on/off, open/close)",
+  o_tap_details: "Open the details page when there is something to adjust",
+  s_tap_details: "tap opens details when adjustable",
   f_entities: "Entities (max. 8)",
   f_entity_pages_alignment: "Value alignment (0 right, 1 centre, 2 left)",
   f_entity_pages_show_icons: "Show icons",
@@ -1052,6 +1065,19 @@ Object.assign(TEXTS.nl, {
   card_entities: "Entiteitpagina {n}",
   card_entity_options: "Entiteitpagina's: weergave",
   card_qrcode: "QR-code",
+  card_tap: "Tikken op een knop",
+  card_climate: "Klimaat",
+  f_climate_entity: "Hoofdklimaat (chip en klimaatpagina)",
+  f_climate_chip_visibility: "Klimaatchip",
+  o_chip_active: "Alleen tijdens verwarmen, koelen, ...",
+  o_chip_always: "Altijd",
+  o_chip_never: "Nooit",
+  s_no_climate: "Geen klimaat",
+  f_button_tap_behavior: "Een tik (lang drukken opent altijd de detailpagina)",
+  s_tap_toggle: "tik schakelt, lang drukken opent details",
+  o_tap_toggle: "Schakelen (aan/uit, open/dicht)",
+  o_tap_details: "Detailpagina openen als er iets in te stellen is",
+  s_tap_details: "tik opent details als er iets in te stellen is",
   f_entities: "Entiteiten (max. 8)",
   f_entity_pages_alignment: "Uitlijning waarde (0 rechts, 1 midden, 2 links)",
   f_entity_pages_show_icons: "Iconen tonen",
@@ -1245,6 +1271,39 @@ const CARDS = [
       return [p?.label || null, count ? t._count("s_entities", count) : t._t("s_no_entities")];
     },
   })),
+  {
+    id: "climate",
+    icon: "mdi:thermostat",
+    tone: "on",
+    keys: ["climate_entity", "climate_chip_visibility"],
+    fields: [
+      entity("climate_entity", "climate"),
+      {
+        key: "climate_chip_visibility",
+        selector: { select: { options: ["active_only", "always", "never"], mode: "dropdown" } },
+        labels: { active_only: "o_chip_active", always: "o_chip_always", never: "o_chip_never" },
+        get: (s) => s.climate_chip_visibility || "active_only",
+        set: (s, v) => (s.climate_chip_visibility = v || "active_only"),
+      },
+    ],
+    summary: (s, t) => [s.climate_entity ? t._name(s.climate_entity) : t._t("s_no_climate")],
+  },
+  {
+    id: "tap",
+    icon: "mdi:gesture-tap",
+    tone: "on",
+    keys: ["button_tap_behavior"],
+    fields: [
+      {
+        key: "button_tap_behavior",
+        selector: { select: { options: ["toggle", "details_when_adjustable"], mode: "dropdown" } },
+        labels: { toggle: "o_tap_toggle", details_when_adjustable: "o_tap_details" },
+        get: (s) => s.button_tap_behavior || "toggle",
+        set: (s, v) => (s.button_tap_behavior = v || "toggle"),
+      },
+    ],
+    summary: (s, t) => [t._t(s.button_tap_behavior === "details_when_adjustable" ? "s_tap_details" : "s_tap_toggle")],
+  },
   {
     id: "entity_options",
     icon: "mdi:format-align-right",
@@ -1703,7 +1762,14 @@ class NSPanelEasyEditor extends HTMLElement {
       if (haveSelector) {
         const el = document.createElement("ha-selector");
         el.hass = this._hass;
-        el.selector = field.selector;
+        el.selector = field.labels
+          ? {
+              select: {
+                ...field.selector.select,
+                options: field.selector.select.options.map((v) => ({ value: v, label: this._t(field.labels[v]) })),
+              },
+            }
+          : field.selector;
         el.value = value;
         el.label = label;
         el.disabled = disabled;

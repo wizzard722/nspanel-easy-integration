@@ -68,9 +68,9 @@ def test_convert() -> None:
         {"label": "", "buttons": [{"entity": "cover.b"}]},
     ]
     assert summary(settings) == {"values": 2, "chips": 1, "buttons": 2}
-    assert not_taken({**inputs, "climate": "climate.x", "qrcode_label": "", "alarm_entity": "x"}) == [
+    assert not_taken({**inputs, "screensaver_time": True, "qrcode_label": "", "alarm_entity": "x"}) == [
         "alarm_entity",
-        "climate",
+        "screensaver_time",
     ]
     assert convert({"button_pages_icon_size": "7"})["button_icon_size"] == 7
     assert "button_icon_size" not in convert({"button_pages_icon_size": "x"})
@@ -176,6 +176,23 @@ def test_convert_entity_pages_and_qrcode() -> None:
     assert "entity_pages_alignment" not in convert({"entitypages_value_alignment": "x"})
 
 
+def test_convert_climate_and_globals() -> None:
+    settings = convert(
+        {
+            "climate": ["climate.living"],
+            "climate_chip_visibility": "always",
+            "climate_page_button_font_size": "9",
+            "button_back_font_size": "7",
+            "decimal_separator": ",",
+            "button_tap_behavior": "details_when_adjustable",
+        }
+    )
+    assert settings["climate_entity"] == "climate.living" and settings["climate_chip_visibility"] == "always"
+    assert settings["climate_button_font"] == 9 and settings["button_back_font"] == 7
+    assert settings["decimal_separator"] == "," and settings["button_tap_behavior"] == "details_when_adjustable"
+    assert "climate_entity" not in convert({"climate_chip_visibility": "x", "button_tap_behavior": "x"})
+
+
 def test_read_automations(tmp_path: Path) -> None:
     assert _read_automations(str(tmp_path)) == []
     (tmp_path / "automations.yaml").write_text("key: value\n")
@@ -227,7 +244,7 @@ async def test_import(
       home_value01: sensor.pressure
       button_page01_label: Werkkamer
       entity01: light.bureau
-      climate: climate.werkkamer
+      alarm_entity: alarm_control_panel.huis
 - id: a2
   alias: Old panel
   use_blueprint:
@@ -237,7 +254,7 @@ async def test_import(
       home_value01: sensor.pressure
       button_page01_label: Werkkamer
       entity01: light.bureau
-      climate: climate.werkkamer
+      alarm_entity: alarm_control_panel.huis
 - id: a3
   alias: Zolder
   use_blueprint:
@@ -266,7 +283,7 @@ async def test_import(
     assert werkkamer["entity_id"] == auto.entity_id and werkkamer["enabled"] is True
     assert werkkamer["panel"] == "NSPanel Test" and werkkamer["entry_id"] == config_entry.entry_id
     assert werkkamer["summary"] == {"values": 1, "chips": 0, "buttons": 1}
-    assert werkkamer["not_taken"] == ["climate"]
+    assert werkkamer["not_taken"] == ["alarm_entity"]
     assert "inputs" not in werkkamer
     assert found[1]["panel"] is None and found[1]["entity_id"] is None
 
@@ -290,7 +307,7 @@ async def test_import(
     assert settings["home_values"] == [{"entity": "sensor.pressure"}]
     assert settings["indoor_temp_entity"] == ""
     stored = (await async_get_profile_store(hass)).profiles[profile["profile_id"]]["blueprint"]
-    assert stored["automations"]["a1"]["inputs"]["climate"] == "climate.werkkamer"
+    assert stored["automations"]["a1"]["inputs"]["alarm_entity"] == "alarm_control_panel.huis"
 
     msg = await call(type=f"{DOMAIN}/import/blueprints/apply", automation_ids=["a2"], assign=False)
     assert msg["result"]["profiles"][0]["name"] == "Old panel"
