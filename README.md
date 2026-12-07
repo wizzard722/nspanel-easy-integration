@@ -75,6 +75,9 @@ integration entry only points there. Settings belong to a profile; a panel can h
 | Chips | Chips | Up to 7 status icons at the top. |
 | Button page 1–4 | Page title | Title at the top. |
 | | Buttons | Up to 8 entities. A short press toggles (light, switch, cover, scene, script, ...). |
+| Entity page 1–4 | Page title, Entities | Up to 8 entities with their value (rounded as in Home Assistant, states translated). |
+| Entity pages: display | Value alignment, Show icons | As the blueprint's entity page options. |
+| QR code | Title, Fixed value, Entity | The QR code page; the entity's value goes before the fixed value. |
 
 ### Coming from the blueprint
 
@@ -82,7 +85,8 @@ Already using the NSPanel Easy blueprint? **NSPanels → General → Take over f
 blueprint automations (from `automations.yaml`) and makes profiles of them: date and time formats and colours,
 temperature unit, weather, outdoor and indoor temperature, the four home values (with icon and colour), the chips and the four
 button pages (name, icon, colour, confirm, state entity, icon size), the home page's own buttons, and the
-hardware buttons and relays (entity, label, colours, bar and label pages, local fallback, relay chip icons). Automations with exactly the same settings share
+hardware buttons and relays (entity, label, colours, bar and label pages, local fallback, relay chip icons), the
+entity pages and the QR code. Automations with exactly the same settings share
 one profile. Optionally the panels get their new profile right away, and the blueprint automations are turned
 off so they don't act on the panels as well. Settings of pages the integration does not handle yet (entities,
 climate, alarm, media, screensaver, ...) stay in the automation; the list shows them per automation. All
@@ -118,7 +122,7 @@ The page updates live.
 Open a profile with the pencil on its card (grouping *Per profile*), or create one with **New profile**.
 
 - **Settings** tab: the name, a search field and one collapsible card per part (Date and time, Home page,
-  Chips, Button page 1–4), each with a one-line summary.
+  Chips, Button page 1–4, Entity page 1–4, Entity pages: display, QR code), each with a one-line summary.
 - **Panels** tab: the panels that use the profile.
 - **Duplicate** (copy icon next to the name) makes a copy named *… (copy)* and opens it.
 - **Delete** (bin icon): a profile that no panel uses is deleted at once after confirming. When panels use it,
@@ -151,7 +155,7 @@ Next to the settings of a profile or panel (above them on narrow screens) the pa
   is a light button, the clock and temperatures are live). It follows Home Assistant while you look.
 - **With your change**: as soon as you change something that is not saved yet, the preview shows the new
   screen with a *Not saved* badge. **Compare** puts *Now* and *With your change* side by side.
-- **Pages**: Home and Buttons 1–4. Opening a card jumps to its page (a button page card shows that page).
+- **Pages**: Home, Buttons 1–4 and Entities 1–4. Opening a card jumps to its page (a button page card shows that page).
 - **Tap** a button, chip or value in the preview to open its setting.
 - **Swipe** left or right over the preview to go to the next or previous page, as on the panel.
 
@@ -256,12 +260,12 @@ don't ask at the same moment.
 
 ## Known limitations
 
-- Not yet converted from the blueprint: entity pages, utilities, climate, boiler, humidifier, alarm, media,
-  weather and QR pages, screensaver, notifications, long press (detail pages) and custom
+- Not yet converted from the blueprint: utilities, climate, boiler, humidifier, alarm, media, weather pages,
+  screensaver, notifications, long press (detail pages) and custom
   icons/colours per button in the form.
 - Taking over from the blueprint reads `automations.yaml`; blueprint automations kept in YAML packages are not
   found.
-- The live preview covers the home page and the four button pages.
+- The live preview covers the home page, the four button pages and the four entity pages.
 - The panel settings can't be changed in the integration's options any more: use the NSPanels page.
 - Only the landscape layout has been tested.
 

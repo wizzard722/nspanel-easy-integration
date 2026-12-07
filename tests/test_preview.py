@@ -222,3 +222,27 @@ async def test_render_websocket(
     assert (await call(page="home", profile_id="nope"))["error"]["code"] == "not_found"
     assert (await call(page="home", entry_id="nope"))["error"]["code"] == "not_found"
     assert (await call(page="nope"))["error"]["code"] == "invalid_format"
+
+
+async def test_render_entity_pages(hass: HomeAssistant) -> None:
+    hass.states.async_set("sensor.power", "350", {"unit_of_measurement": "W", "friendly_name": "Vermogen"})
+    data = await async_get_preview_data(hass)
+    settings = {
+        "entity_pages": [
+            {"label": "Energie", "entities": [{"entity": "sensor.power"}, {}, {"entity": "sensor.gone", "name": "Weg"}]}
+        ],
+        "qrcode": {"value": "x"},
+    }
+    now = datetime(2026, 12, 7, 14, 5)
+    page = _items(render(hass, data, settings, "entitypage01", now))
+    assert page["page_label"]["text"] == "Energie" and page["page_label"]["card"] == "entities_1"
+    assert page["value01_label"]["text"] == "Vermogen" and page["value01"]["text"] == "350 W"
+    assert page["value01_icon"]["icon"]
+    assert page["value03_label"]["text"] == "Weg" and page["value03"]["text"] == "--"
+    assert "value02" not in page and page["button_back"]["icon"]
+    hidden = _items(render(hass, data, {**settings, "entity_pages_show_icons": False}, "entitypage01", now))
+    assert "value01_icon" not in hidden
+    home = _items(render(hass, data, settings, "home", now))
+    assert home["bt_entities"]["card"] == "entities_1" and home["bt_qrcode"]["card"] == "qrcode"
+    assert home["bt_entities"]["icon"] == "mdi:format-list-bulleted-square"
+    assert _items(render(hass, data, {}, "entitypage04", now))["page_label"]["text"] == ""

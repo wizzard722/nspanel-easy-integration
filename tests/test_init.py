@@ -383,3 +383,79 @@ async def test_hardware_and_home_buttons(
     await hass.async_block_till_done()
     assert len(esphome_calls["component_val"]) == count
     assert await hass.config_entries.async_unload(config_entry.entry_id)
+
+
+async def test_entity_pages_and_qrcode(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    panel_device: dr.DeviceEntry,
+    esphome_calls: dict[str, list[ServiceCall]],
+    hass_storage_profiles: Any,
+) -> None:
+    """Entity pages fill when opened and follow their entities; the QR code follows its entity."""
+    registry = er.async_get(hass)
+    power = registry.async_get_or_create("sensor", "test", "power", suggested_object_id="power")
+    registry.async_update_entity_options(power.entity_id, "sensor", {"display_precision": 1})
+    overrides = {
+        "compact_unit_display": True,
+        "entity_pages": [
+            {
+                "label": "Energie",
+                "entities": [
+                    {"entity": power.entity_id, "name": 'Ver"mogen'},
+                    {},
+                    {"entity": "light.hal", "icon": "mdi:fan"},
+                    {"entity": "sensor.gone"},
+                ],
+            }
+        ],
+        "entity_pages_alignment": 2,
+        "qrcode": {"title": "Wifi", "value": "fixed", "entity": "input_text.qr"},
+    }
+    hass.config_entries.async_update_entry(config_entry, options={"overrides": overrides})
+    hass.states.async_set(power.entity_id, "1234.567", {"unit_of_measurement": "W", "friendly_name": "Power"})
+    hass.states.async_set("light.hal", "on", {"friendly_name": "Hal"})
+    hass.states.async_set("input_text.qr", "unknown")
+    await _setup(hass, config_entry)
+    _event(hass, panel_device.id, type="boot", step="setup")
+    await hass.async_block_till_done()
+
+    vals = {c.data["id"]: c.data["val"] for c in esphome_calls["component_val"]}
+    assert vals["ent_value_xcen"] == 2
+    commands = [c.data["txt_list"] for c in esphome_calls["component_text_list"] if c.data["id"] == "command"]
+    assert ["is_entitypage01=1", "is_entitypage02=0", "is_entitypage03=0", "is_entitypage04=0"] in commands
+    icon = esphome_calls["icon"][-1].data
+    assert icon["id"] == "bt_entities" and icon["visible"] is True and icon["icon_color"] == [200, 204, 200]
+    assert esphome_calls["qrcode"][-1].data == {"title": "Wifi", "qrcode": "fixed", "show": False}
+
+    # The QR code follows its entity.
+    hass.states.async_set("input_text.qr", "WIFI:S:home;;")
+    await hass.async_block_till_done()
+    assert esphome_calls["qrcode"][-1].data["qrcode"] == "WIFI:S:home;;"
+
+    # Opening the page: label, constructor and values.
+    esphome_calls["component_text_list"].clear()
+    _event(hass, panel_device.id, type="page_changed", page="entitypage01")
+    await hass.async_block_till_done()
+    sent = [(c.data["page"], c.data["id"], c.data["txt_list"]) for c in esphome_calls["component_text_list"]]
+    assert ("entitypage01", "page_label", ["Energie"]) in sent
+    assert ("entitypage01", "value01", ["1234.6W"]) in sent
+    assert ("entitypage01", "value03", ["On"]) in sent or ("entitypage01", "value03", ["on"]) in sent
+    assert ("entitypage01", "value04", ["_{_unavailable_}_"]) in sent
+    constructors = [t for p, i, t in sent if i == "command"]
+    assert any(t[1] == 'value01_label.txt="Ver\\"mogen"' for t in constructors)
+    assert any(t[1] == 'value03_label.txt="Hal"' for t in constructors)
+
+    # A change while open updates the values only; after leaving the page nothing is sent.
+    esphome_calls["component_text_list"].clear()
+    hass.states.async_set(power.entity_id, "10", {"unit_of_measurement": "W"})
+    await hass.async_block_till_done()
+    sent = [(c.data["id"], c.data["txt_list"]) for c in esphome_calls["component_text_list"]]
+    assert ("value01", ["10.0W"]) in sent and all(i != "command" for i, _ in sent)
+    _event(hass, panel_device.id, type="page_changed", page="home")
+    await hass.async_block_till_done()
+    esphome_calls["component_text_list"].clear()
+    hass.states.async_set(power.entity_id, "11", {"unit_of_measurement": "W"})
+    await hass.async_block_till_done()
+    assert esphome_calls["component_text_list"] == []
+    assert await hass.config_entries.async_unload(config_entry.entry_id)

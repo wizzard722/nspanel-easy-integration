@@ -42,6 +42,16 @@ from .const import (
     DOMAIN,
     HOME_VALUE_COUNT,
 )
+from .entity_pages import (
+    CONF_ENTITIES_ICON,
+    CONF_ENTITIES_ICON_COLOR,
+    CONF_ENTITY_PAGES,
+    CONF_ENTITY_PAGES_ALIGNMENT,
+    CONF_ENTITY_PAGES_ICONS,
+    CONF_QRCODE,
+    ENTITIES_PER_PAGE,
+    ENTITY_PAGES,
+)
 from .hardware import CONF_HARDWARE, CONF_HOME_BUTTONS, CONF_HOME_BUTTONS_FONT, CONF_HOME_ICONS, HOME_BUTTON_COUNT
 from .preview import panel_entities
 from .settings import is_entity
@@ -72,7 +82,10 @@ TAKEN = re.compile(
     + r"|custom_buttons_font_size|home_custom_button0[1-7](_icon|_name|_confirm)?"
     + r"|(left|right)_button_(entity|state_entity|name|label_type|icon|color)"
     + r"|hw_button_bar_(left|right)_always_show|hw_buttons_(bars_visible|labels)_pages|hw_buttons_bar_color_(on|off)"
-    + r"|relay_[12]_local_fallback|relay0[12]_icon(_color)?)$"
+    + r"|relay_[12]_local_fallback|relay0[12]_icon(_color)?"
+    + r"|entity_page0[1-4]_label|entities_entity(0[1-9]|[12][0-9]|3[0-2])(_name|_icon)?"
+    + r"|entitypages_value_alignment|entitypages_show_entities_icons|home_button0[56]_icon(_color)?"
+    + r"|qrcode_label|qrcode_value|qrcode_entity)$"
 )
 
 
@@ -162,6 +175,7 @@ def convert(inputs: Mapping[str, Any], own_temperature: str = "") -> dict[str, A
     with contextlib.suppress(KeyError, TypeError, ValueError):
         settings[CONF_HOME_BUTTONS_FONT] = int(inputs["custom_buttons_font_size"])
     settings[CONF_HARDWARE] = _hardware(inputs)
+    settings.update(_entity_pages(inputs))
     # Which fixed icons the home page shows (the pages behind them are not taken over yet).
     settings[CONF_HOME_ICONS] = {
         "utilities": bool(inputs.get("utilities_enabled")),
@@ -169,6 +183,40 @@ def convert(inputs: Mapping[str, Any], own_temperature: str = "") -> dict[str, A
         "entities": any(_entity(v) for k, v in inputs.items() if re.fullmatch(r"entities_entity\d+", k)),
     }
     return settings
+
+
+def _entity_pages(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """Entity pages (slots keep their place on the page), their options, and the QR code."""
+    pages = []
+    for page in range(len(ENTITY_PAGES)):
+        entities = [
+            _item(inputs, f"entities_entity{page * ENTITIES_PER_PAGE + n:02d}", {"name": "name", "icon": "icon"}) or {}
+            for n in range(1, ENTITIES_PER_PAGE + 1)
+        ]
+        while entities and not entities[-1]:
+            entities.pop()
+        pages.append({"label": str(inputs.get(f"entity_page{page + 1:02d}_label") or ""), "entities": entities})
+    while pages and not pages[-1]["label"] and not pages[-1]["entities"]:
+        pages.pop()
+    result: dict[str, Any] = {CONF_ENTITY_PAGES: pages}
+    with contextlib.suppress(KeyError, TypeError, ValueError):
+        result[CONF_ENTITY_PAGES_ALIGNMENT] = int(inputs["entitypages_value_alignment"])
+    if "entitypages_show_entities_icons" in inputs:
+        result[CONF_ENTITY_PAGES_ICONS] = bool(inputs["entitypages_show_entities_icons"])
+    if isinstance(icon := inputs.get("home_button06_icon"), str) and icon:
+        result[CONF_ENTITIES_ICON] = icon
+    if (color := _color(inputs.get("home_button06_icon_color"))) is not None:
+        result[CONF_ENTITIES_ICON_COLOR] = color
+    qrcode: dict[str, Any] = {}
+    for key, name in (("title", "qrcode_label"), ("value", "qrcode_value"), ("icon", "home_button05_icon")):
+        if isinstance(value := inputs.get(name), str) and value:
+            qrcode[key] = value
+    if entity := _entity(inputs.get("qrcode_entity")):
+        qrcode["entity"] = entity
+    if (color := _color(inputs.get("home_button05_icon_color"))) is not None:
+        qrcode["icon_color"] = color
+    result[CONF_QRCODE] = qrcode
+    return result
 
 
 def _hardware(inputs: Mapping[str, Any]) -> dict[str, Any]:

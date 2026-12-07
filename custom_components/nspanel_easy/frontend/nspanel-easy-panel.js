@@ -8,8 +8,8 @@
  * and the profile, panel, preview and diagnostics commands listed in the README.
  */
 
-const VERSION = "0.7.0";
-const PV_PAGES = ["home", "buttonpage01", "buttonpage02", "buttonpage03", "buttonpage04"];
+const VERSION = "0.8.0";
+const PV_PAGES = ["home", "buttonpage01", "buttonpage02", "buttonpage03", "buttonpage04", "entitypage01", "entitypage02", "entitypage03", "entitypage04"];
 const SWIPE_MIN = 40; // px
 
 const TEXTS = {
@@ -962,6 +962,23 @@ Object.assign(TEXTS.en, {
   card_home: "Home page",
   card_chips: "Chips",
   card_buttons: "Button page {n}",
+  card_entities: "Entity page {n}",
+  card_entity_options: "Entity pages: display",
+  card_qrcode: "QR code",
+  f_entities: "Entities (max. 8)",
+  f_entity_pages_alignment: "Value alignment (0 right, 1 centre, 2 left)",
+  f_entity_pages_show_icons: "Show icons",
+  f_qr_title: "Title",
+  f_qr_value: "Fixed value (text or URL)",
+  f_qr_entity: "Entity (its value goes first)",
+  s_entities: "{n} entities",
+  s_entities_one: "{n} entity",
+  s_no_entities: "No entities",
+  s_no_icons: "no icons",
+  s_qrcode_on: "QR code on",
+  s_qrcode_off: "No QR code",
+  own_entity_pages_hint: "The four entity pages are one setting: an own setting covers all four.",
+  pv_page_entities: "Entities {n}",
   f_date_format: "Date format",
   f_time_format: "Time format",
   f_compact_unit_display: "Compact units (21\u00b0C)",
@@ -1032,6 +1049,23 @@ Object.assign(TEXTS.nl, {
   card_home: "Home-pagina",
   card_chips: "Chips",
   card_buttons: "Knoppenpagina {n}",
+  card_entities: "Entiteitpagina {n}",
+  card_entity_options: "Entiteitpagina's: weergave",
+  card_qrcode: "QR-code",
+  f_entities: "Entiteiten (max. 8)",
+  f_entity_pages_alignment: "Uitlijning waarde (0 rechts, 1 midden, 2 links)",
+  f_entity_pages_show_icons: "Iconen tonen",
+  f_qr_title: "Titel",
+  f_qr_value: "Vaste waarde (tekst of URL)",
+  f_qr_entity: "Entiteit (de waarde daarvan gaat voor)",
+  s_entities: "{n} entiteiten",
+  s_entities_one: "{n} entiteit",
+  s_no_entities: "Geen entiteiten",
+  s_no_icons: "geen iconen",
+  s_qrcode_on: "QR-code aan",
+  s_qrcode_off: "Geen QR-code",
+  own_entity_pages_hint: "De vier entiteitpagina's zijn samen \u00e9\u00e9n instelling: een eigen instelling geldt voor alle vier.",
+  pv_page_entities: "Entiteiten {n}",
   f_date_format: "Datumnotatie",
   f_time_format: "Tijdnotatie",
   f_compact_unit_display: "Compacte eenheden (21\u00b0C)",
@@ -1091,6 +1125,13 @@ const page = (s, n) => {
   while (s.button_pages.length < n) s.button_pages.push({ label: "", buttons: [] });
   return s.button_pages[n - 1];
 };
+
+const epage = (s, n) => {
+  s.entity_pages = s.entity_pages || [];
+  while (s.entity_pages.length < n) s.entity_pages.push({ label: "", entities: [] });
+  return s.entity_pages[n - 1];
+};
+const qr = (s) => (s.qrcode = s.qrcode || {});
 
 const plain = (key, selector) => ({ key, selector, get: (s) => s[key], set: (s, v) => (s[key] = v) });
 const entity = (key, domain) => ({
@@ -1177,6 +1218,61 @@ const CARDS = [
       return [p?.label || null, count ? t._count("s_buttons", count) : t._t("s_no_buttons")];
     },
   })),
+  ...[1, 2, 3, 4].map((n) => ({
+    id: `entities_${n}`,
+    n,
+    title: "card_entities",
+    hint: "own_entity_pages_hint",
+    icon: "mdi:format-list-bulleted-square",
+    tone: "info",
+    keys: ["entity_pages"],
+    fields: [
+      { key: "label", selector: { text: {} }, get: (s) => (s.entity_pages?.[n - 1]?.label ?? ""), set: (s, v) => (epage(s, n).label = v || "") },
+      {
+        key: "entities",
+        max: 8,
+        selector: { entity: { multiple: true } },
+        get: (s) => ids(s.entity_pages?.[n - 1]?.entities),
+        set: (s, v) => {
+          const p = epage(s, n);
+          p.entities = items(p.entities, v);
+        },
+      },
+    ],
+    summary: (s, t) => {
+      const p = s.entity_pages?.[n - 1];
+      const count = ids(p?.entities).length;
+      return [p?.label || null, count ? t._count("s_entities", count) : t._t("s_no_entities")];
+    },
+  })),
+  {
+    id: "entity_options",
+    icon: "mdi:format-align-right",
+    tone: "info",
+    keys: ["entity_pages_alignment", "entity_pages_show_icons"],
+    fields: [
+      {
+        key: "entity_pages_alignment",
+        selector: { select: { options: ["0", "1", "2"], mode: "dropdown" } },
+        get: (s) => String(s.entity_pages_alignment ?? 0),
+        set: (s, v) => (s.entity_pages_alignment = Number(v) || 0),
+      },
+      plain("entity_pages_show_icons", { boolean: {} }),
+    ],
+    summary: (s, t) => [s.entity_pages_show_icons === false ? t._t("s_no_icons") : null],
+  },
+  {
+    id: "qrcode",
+    icon: "mdi:qrcode",
+    tone: "purple",
+    keys: ["qrcode"],
+    fields: [
+      { key: "qr_title", selector: { text: {} }, get: (s) => s.qrcode?.title ?? "", set: (s, v) => (qr(s).title = v || "") },
+      { key: "qr_value", selector: { text: {} }, get: (s) => s.qrcode?.value ?? "", set: (s, v) => (qr(s).value = v || "") },
+      { key: "qr_entity", selector: { entity: {} }, get: (s) => s.qrcode?.entity ?? "", set: (s, v) => (qr(s).entity = v || "") },
+    ],
+    summary: (s, t) => [s.qrcode?.value || s.qrcode?.entity ? s.qrcode.title || t._t("s_qrcode_on") : t._t("s_qrcode_off")],
+  },
 ];
 
 let selectorsLoading = null;
@@ -1414,7 +1510,7 @@ class NSPanelEasyEditor extends HTMLElement {
   }
 
   _cardTitle(card) {
-    return card.n ? this._t("card_buttons", { n: card.n }) : this._t(`card_${card.id}`);
+    return card.n ? this._t(card.title || "card_buttons", { n: card.n }) : this._t(`card_${card.id}`);
   }
 
   _renderSettings() {
@@ -1450,7 +1546,10 @@ class NSPanelEasyEditor extends HTMLElement {
 
   _renderPreview() {
     const pages = PV_PAGES;
-    const label = (pg) => (pg === "home" ? this._t("pv_page_home") : this._t("pv_page_buttons", { n: Number(pg.slice(-2)) }));
+    const label = (pg) =>
+      pg === "home"
+        ? this._t("pv_page_home")
+        : this._t(pg.startsWith("entity") ? "pv_page_entities" : "pv_page_buttons", { n: Number(pg.slice(-2)) });
     return `
       <div class="pv">
         <div class="pv-head">
@@ -1577,7 +1676,7 @@ class NSPanelEasyEditor extends HTMLElement {
                 ${
                   panel
                     ? `<label class="ownrow"><input type="checkbox" data-own="${card.id}" ${own ? "checked" : ""} ${this.admin ? "" : "disabled"} />
-                         <span><b>${esc(this._t("own"))}</b><br /><small>${esc(this._t(card.n ? "own_pages_hint" : "own_hint"))}</small></span></label>`
+                         <span><b>${esc(this._t("own"))}</b><br /><small>${esc(this._t(card.n ? card.hint || "own_pages_hint" : "own_hint"))}</small></span></label>`
                     : ""
                 }
                 ${card.fields.map((f, i) => `<div class="field" data-field="${card.id}:${i}" data-editable="${editable ? 1 : 0}"></div>`).join("")}
@@ -1833,7 +1932,13 @@ class NSPanelEasyEditor extends HTMLElement {
       else {
         this._open.add(id);
         // The preview follows the card: button page N, or the home page.
-        const page = id.startsWith("buttons_") ? `buttonpage0${id.slice(-1)}` : id === "chips" ? this._pvPage : "home";
+        const page = id.startsWith("buttons_")
+          ? `buttonpage0${id.slice(-1)}`
+          : id.startsWith("entities_")
+            ? `entitypage0${id.slice(-1)}`
+            : id === "chips" || id === "entity_options"
+              ? this._pvPage
+              : "home";
         if (page !== this._pvPage) {
           this._pvPage = page;
           this._schedulePreview(0);

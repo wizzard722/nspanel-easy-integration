@@ -23,6 +23,8 @@ ACTIONS = (
     "api_subscribe_end",
     "api_subscribe_icon_names",
     "buttons_setup",
+    "icon",
+    "qrcode",
 )
 
 

@@ -40,6 +40,15 @@ from .const import (
     FRONTEND_URL,
     HOME_VALUE_COUNT,
 )
+from .entity_pages import (
+    CONF_ENTITY_PAGES_ICONS,
+    CONF_QRCODE,
+    ENTITY_PAGES,
+    UNAVAILABLE,
+    entity_pages,
+    format_value,
+    page_has_entities,
+)
 from .hardware import (
     CONF_HOME_BUTTONS,
     CONF_HOME_ICONS,
@@ -56,7 +65,7 @@ from .settings import is_entity, resolve_weather
 DATA_FILE = Path(__file__).parent / "data" / "preview.json"
 StateFn = Callable[[str], State | None]
 PREVIEW_DATA: HassKey[dict[str, Any]] = HassKey(f"{DOMAIN}_preview")
-PAGES = ["home", *BUTTON_PAGES]
+PAGES = ["home", *BUTTON_PAGES, *ENTITY_PAGES]
 
 # Colours of the panel (as the firmware uses them).
 GREY = "#cecfce"
@@ -331,14 +340,36 @@ def render(
                 continue
             icon = entity_icon(hst, rules, button.get("icon", ""))
             put(f"button{index:02d}", "home", icon=icon, entity=entity_id, color=icon_color(button, _active(hst)))
-        icons = settings.get(CONF_HOME_ICONS) or {}
+        icons = dict(settings.get(CONF_HOME_ICONS) or {})
+        icons["entities"] = icons.get("entities") or any(page_has_entities(p) for p in entity_pages(settings))
+        qrcode = settings.get(CONF_QRCODE) or {}
+        icons["qrcode"] = icons.get("qrcode") or bool(qrcode.get("value") or qrcode.get("entity"))
         for name in HOME_ICONS:
             if icons.get(name):
-                put(f"bt_{name}", "home")
+                put(f"bt_{name}", "entities_1" if name == "entities" else "qrcode" if name == "qrcode" else "home")
         # Labels of the hardware buttons, drawn on the page by the firmware (home only on this model).
         if "home" in page_list(hardware["labels_pages"]):
             for side in ("left", "right"):
                 _hardware_label(put, side, hardware[side], state)
+    elif page in ENTITY_PAGES:
+        number = ENTITY_PAGES.index(page) + 1
+        card = f"entities_{number}"
+        config = entity_pages(settings)[number - 1]
+        put("page_label", card, text=config["label"])
+        show_icons = settings.get(CONF_ENTITY_PAGES_ICONS, True)
+        for index, item in enumerate(config["entities"], start=1):
+            entity_id = item.get("entity", "")
+            if not is_entity(entity_id):
+                continue
+            est = state(entity_id)
+            if show_icons:
+                put(
+                    f"value{index:02d}_icon", card, icon=entity_icon(est, rules, item.get("icon", "")), entity=entity_id
+                )
+            name = item.get("name") or (est.name if est is not None else entity_id)
+            put(f"value{index:02d}_label", card, text=str(name), entity=entity_id)
+            value = format_value(hass, est, compact)
+            put(f"value{index:02d}", card, text="--" if value == UNAVAILABLE else value, entity=entity_id)
     else:
         number = BUTTON_PAGES.index(page) + 1
         card = f"buttons_{number}"
@@ -367,7 +398,12 @@ def render(
     for comp in layout["components"]:
         what = shown.get(comp["name"])
         # Fixed icons of the TFT: the back button always, the home page icons only when the blueprint shows them.
-        static = comp.get("txt") if comp["name"] == "button_back" or (what == {"card": "home"}) else None
+        static = (
+            comp.get("txt")
+            if comp["name"] == "button_back"
+            or (what is not None and set(what) == {"card"} and comp["name"].startswith("bt_"))
+            else None
+        )
         if what is None and not static:
             continue
         item = {key: comp[key] for key in ("name", "x", "y", "w", "h") if key in comp}

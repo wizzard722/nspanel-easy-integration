@@ -206,3 +206,20 @@ def test_hardware_label() -> None:
     assert label({"label_type": "Icon", "entity": "light.b"}, get) == ALERT_ICON
     assert label({"label_type": "Icon"}, get) == ALERT_ICON
     assert label({"label_type": "None", "name": "x"}, get) == ""
+
+
+def test_entity_pages_schema_and_values() -> None:
+    import pytest
+    import voluptuous as vol
+
+    from custom_components.nspanel_easy.entity_pages import _alignment, _color
+    from custom_components.nspanel_easy.schema import SETTINGS_SCHEMA
+
+    ok = SETTINGS_SCHEMA({"entity_pages": [{"entities": [{}, {"entity": "sensor.a"}]}], "entity_pages_alignment": "2"})
+    assert ok["entity_pages"][0]["label"] == "" and ok["entity_pages_alignment"] == 2
+    with pytest.raises(vol.Invalid):
+        SETTINGS_SCHEMA({"entity_pages_alignment": 3})
+    with pytest.raises(vol.Invalid):
+        SETTINGS_SCHEMA({"entity_pages": [{"entities": [{"entity": "bad"}]}]})
+    assert _alignment({"entity_pages_alignment": "x"}) == 0 and _alignment({"entity_pages_alignment": 5}) == 0
+    assert _color("red") == [200, 204, 200] and _color([1, 2, 3]) == [1, 2, 3]

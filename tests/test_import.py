@@ -68,9 +68,9 @@ def test_convert() -> None:
         {"label": "", "buttons": [{"entity": "cover.b"}]},
     ]
     assert summary(settings) == {"values": 2, "chips": 1, "buttons": 2}
-    assert not_taken({**inputs, "climate": "climate.x", "qrcode_label": "", "qrcode_value": "x"}) == [
+    assert not_taken({**inputs, "climate": "climate.x", "qrcode_label": "", "alarm_entity": "x"}) == [
+        "alarm_entity",
         "climate",
-        "qrcode_value",
     ]
     assert convert({"button_pages_icon_size": "7"})["button_icon_size"] == 7
     assert "button_icon_size" not in convert({"button_pages_icon_size": "x"})
@@ -130,6 +130,50 @@ def test_convert_home_and_hardware() -> None:
     }
     assert settings["home_icons"] == {"utilities": True, "qrcode": True, "entities": True}
     assert "home_buttons_font" not in convert({"custom_buttons_font_size": "x"})
+
+
+def test_convert_entity_pages_and_qrcode() -> None:
+    settings = convert(
+        {
+            "entity_page01_label": "Energie",
+            "entities_entity01": "sensor.power",
+            "entities_entity01_name": "Vermogen",
+            "entities_entity03": "sensor.gas",
+            "entities_entity03_icon": "mdi:fire",
+            "entities_entity10": "sensor.water",
+            "entitypages_value_alignment": "1",
+            "entitypages_show_entities_icons": False,
+            "home_button06_icon": "mdi:list-box",
+            "home_button06_icon_color": [1, 2, 3],
+            "qrcode_label": "Wifi",
+            "qrcode_value": "WIFI:S:x;;",
+            "qrcode_entity": "input_text.qr",
+            "home_button05_icon": "mdi:wifi",
+            "home_button05_icon_color": [4, 5, 6],
+        }
+    )
+    assert settings["entity_pages"] == [
+        {
+            "label": "Energie",
+            "entities": [
+                {"entity": "sensor.power", "name": "Vermogen"},
+                {},
+                {"entity": "sensor.gas", "icon": "mdi:fire"},
+            ],
+        },
+        {"label": "", "entities": [{}, {"entity": "sensor.water"}]},
+    ]
+    assert settings["entity_pages_alignment"] == 1 and settings["entity_pages_show_icons"] is False
+    assert settings["entities_icon"] == "mdi:list-box" and settings["entities_icon_color"] == [1, 2, 3]
+    assert settings["qrcode"] == {
+        "title": "Wifi",
+        "value": "WIFI:S:x;;",
+        "icon": "mdi:wifi",
+        "entity": "input_text.qr",
+        "icon_color": [4, 5, 6],
+    }
+    assert convert({})["entity_pages"] == [] and convert({})["qrcode"] == {}
+    assert "entity_pages_alignment" not in convert({"entitypages_value_alignment": "x"})
 
 
 def test_read_automations(tmp_path: Path) -> None:

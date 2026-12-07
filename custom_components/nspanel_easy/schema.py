@@ -24,6 +24,14 @@ from .const import (
     CONF_WEATHER,
     HOME_VALUE_COUNT,
 )
+from .entity_pages import (
+    CONF_ENTITY_PAGES,
+    CONF_ENTITY_PAGES_ALIGNMENT,
+    CONF_ENTITY_PAGES_ICONS,
+    CONF_QRCODE,
+    ENTITIES_PER_PAGE,
+    ENTITY_PAGES,
+)
 
 # The setting keys per group card on the page, in the order the page shows them.
 GROUPS: dict[str, list[str]] = {
@@ -31,12 +39,17 @@ GROUPS: dict[str, list[str]] = {
     "home": [CONF_WEATHER, CONF_OUTDOOR_TEMP, CONF_INDOOR_TEMP, CONF_SHOW_OUTDOOR, CONF_SHOW_INDOOR, CONF_HOME_VALUES],
     "chips": [CONF_CHIPS],
     "buttons": [CONF_BUTTON_PAGES],
+    "entities": [CONF_ENTITY_PAGES],
+    "entity_options": [CONF_ENTITY_PAGES_ALIGNMENT, CONF_ENTITY_PAGES_ICONS],
+    "qrcode": [CONF_QRCODE],
 }
 EDITABLE_KEYS = [key for keys in GROUPS.values() for key in keys]
 
 _OPTIONAL_ENTITY = vol.Any("", cv.entity_id)
 _ENTITY_ITEM = vol.Schema({vol.Required("entity"): cv.entity_id}, extra=vol.ALLOW_EXTRA)
 _FORMAT = vol.All(str, vol.Length(min=1, max=64))
+# An entity page keeps the place of each entity: an empty slot is {}.
+_SLOT = vol.Schema({vol.Optional("entity"): cv.entity_id}, extra=vol.ALLOW_EXTRA)
 
 SETTINGS_SCHEMA = vol.Schema(
     {
@@ -62,6 +75,27 @@ SETTINGS_SCHEMA = vol.Schema(
                 )
             ],
             vol.Length(max=len(BUTTON_PAGES)),
+        ),
+        vol.Optional(CONF_ENTITY_PAGES): vol.All(
+            [
+                vol.Schema(
+                    {
+                        vol.Optional("label", default=""): vol.All(str, vol.Length(max=32)),
+                        vol.Optional("entities", default=list): vol.All([_SLOT], vol.Length(max=ENTITIES_PER_PAGE)),
+                    }
+                )
+            ],
+            vol.Length(max=len(ENTITY_PAGES)),
+        ),
+        vol.Optional(CONF_ENTITY_PAGES_ALIGNMENT): vol.All(vol.Coerce(int), vol.Range(min=0, max=2)),
+        vol.Optional(CONF_ENTITY_PAGES_ICONS): bool,
+        vol.Optional(CONF_QRCODE): vol.Schema(
+            {
+                vol.Optional("title"): vol.All(str, vol.Length(max=64)),
+                vol.Optional("value"): vol.All(str, vol.Length(max=300)),
+                vol.Optional("entity"): _OPTIONAL_ENTITY,
+            },
+            extra=vol.ALLOW_EXTRA,
         ),
     }
 )

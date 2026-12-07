@@ -21,7 +21,7 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-PAGES = ["home", "buttonpage01", "buttonpage02", "buttonpage03", "buttonpage04"]
+PAGES = ["home", *(f"buttonpage0{n}" for n in range(1, 5)), *(f"entitypage0{n}" for n in range(1, 5))]
 VISIBLE = {"text", "button", "picture", "dual-state-button", "number", "xfloat"}
 # Pixel height per Nextion font, from hmi/dev/fonts ("<n>. Sarasa <size> ...").
 FONT_SIZES = {

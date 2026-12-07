@@ -40,10 +40,12 @@ from .const import (
     ESPHOME_EVENT,
     SIGNAL_PANELS_UPDATED,
 )
+from .entity_pages import CONF_QRCODE, page_calls, page_entities, qrcode_call
+from .entity_pages import boot_calls as entity_boot_calls
 from .hardware import boot_calls, button_entity, button_on, hardware_button, hardware_settings, home_button_bindings
 from .icons import icon_names_block
 from .models import NSPanelConfigEntry
-from .preview import panel_entities
+from .preview import async_get_preview_data, entity_icon, panel_entities
 from .profiles import ProfileStore
 from .versions import check, parse_api_version, parse_firmware_version
 
@@ -72,6 +74,9 @@ class NSPanelCoordinator:
         self.errors = 0
         self.log: deque[dict[str, str]] = deque(maxlen=LOG_SIZE)
         self._hw_unsub: Callable[[], None] | None = None
+        self._qr_unsub: Callable[[], None] | None = None
+        self._page_unsub: Callable[[], None] | None = None
+        self.current_page: str | None = None
 
     # ----- configuration -------------------------------------------------
 
@@ -193,9 +198,10 @@ class NSPanelCoordinator:
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
-        if self._hw_unsub:
-            self._hw_unsub()
-            self._hw_unsub = None
+        for name in ("_hw_unsub", "_qr_unsub", "_page_unsub"):
+            if unsub := getattr(self, name):
+                unsub()
+                setattr(self, name, None)
 
     def _state(self, entity_id: str) -> str | None:
         state = self.hass.states.get(entity_id)
@@ -312,6 +318,52 @@ class NSPanelCoordinator:
             await self._send_icon_names(data)
         elif event_type == "button_click":
             await self._handle_button_click(data)
+        elif event_type == "page_changed":
+            await self._page_changed(str(data.get("page") or ""))
+
+    async def _page_changed(self, page: str) -> None:
+        """Fill an entity page when it opens, and keep its values up to date while it is open."""
+        self.current_page = page
+        if self._page_unsub:
+            self._page_unsub()
+            self._page_unsub = None
+        entities = page_entities(self.settings, page)
+        if not entities:
+            return
+        await self._send_page(page, constructor=True)
+
+        @callback
+        def _changed(_event: Event[EventStateChangedData]) -> None:
+            if self.current_page == page:
+                self.entry.async_create_background_task(
+                    self.hass, self._send_page(page, constructor=False), "nspanel_easy_entity_page"
+                )
+
+        self._page_unsub = async_track_state_change_event(self.hass, entities, _changed)
+
+    async def _send_page(self, page: str, *, constructor: bool) -> None:
+        rules = (await async_get_preview_data(self.hass))["icon_rules"]
+        for action, data in page_calls(
+            self.hass, self.settings, page, lambda st, own: entity_icon(st, rules, own), constructor=constructor
+        ):
+            await self._call(action, data)
+
+    @callback
+    def _track_qrcode(self) -> None:
+        """Send the QR code again when its entity changes, as the blueprint does."""
+        if self._qr_unsub:
+            self._qr_unsub()
+            self._qr_unsub = None
+        entity = (self.settings.get(CONF_QRCODE) or {}).get("entity")
+        if not s.is_entity(entity):
+            return
+
+        @callback
+        def _changed(_event: Event[EventStateChangedData]) -> None:
+            if qrcode := qrcode_call(self.hass, self.settings):
+                self.entry.async_create_background_task(self.hass, self._call(*qrcode), "nspanel_easy_qrcode")
+
+        self._qr_unsub = async_track_state_change_event(self.hass, [str(entity)], _changed)
 
     def _compatible(self, data: Mapping[str, Any]) -> bool:
         device = self._device()
@@ -377,6 +429,13 @@ class NSPanelCoordinator:
         for action, data in boot_calls(cfg, relays, self._state, self._get_attr):
             await self._call(action, data, DELAY_BOOT_MS)
         self._track_hardware_buttons()
+
+        # Entity pages, the home page entities icon and the QR code.
+        for action, data in entity_boot_calls(cfg):
+            await self._call(action, data, DELAY_BOOT_MS)
+        if qrcode := qrcode_call(self.hass, cfg):
+            await self._call(*qrcode, DELAY_BOOT_MS)
+        self._track_qrcode()
 
         # Date and time
         await self._call(

@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.8.0 – 2026-12-07
+
+**New**
+- **Entity pages** (entitypage01–04): page title and up to 8 entities per page (name, icon), filled when the
+  panel opens a page and kept up to date while it is open, with the blueprint's value rounding and translated
+  states. The entities icon on the home page shows when a page has entities. Display options: value alignment
+  and icons on or off. New cards on the NSPanels page and in the live preview (Entities 1–4).
+- **QR code**: title, fixed value or entity (its value goes first, and is sent again when it changes), icon and
+  colour on the home page. New card on the NSPanels page.
+- Taking over from the blueprint also takes the entity pages, their display options and the QR code.
+
+
 ## v0.7.0 – 2026-12-07
 
 **New**
