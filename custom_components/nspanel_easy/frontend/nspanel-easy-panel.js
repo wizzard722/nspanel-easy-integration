@@ -8,7 +8,7 @@
  * and the profile, panel, preview and diagnostics commands listed in the README.
  */
 
-const VERSION = "0.26.3";
+const VERSION = "0.27.0";
 // NSPanel Easy documentation of each add-on (upstream docs site).
 const UPSTREAM_DOCS = "https://edwardtfn.github.io/NSPanel-Easy/";
 const ADDON_DOCS = {
@@ -1507,6 +1507,20 @@ Object.assign(TEXTS.en, {
   esp_restore: "Put back the copy from {when}",
   esp_saved: "Saved in ESPHome. Build and install the firmware to apply it.",
   esp_restored: "The previous YAML is back.",
+  esp_new_title: "Write an ESPHome configuration",
+  esp_new_hint: "The integration writes {file} in ESPHome, like the NSPanel Easy install guide: the NSPanel Easy package with the add-ons below. Wi-Fi and the encryption key are only referenced from secrets.yaml. Then use Build and install.",
+  esp_new_name: "Device name",
+  esp_new_language: "Panel language",
+  esp_new_create: "Write configuration",
+  esp_new_key_exists: "The encryption key {secret} is already in secrets.yaml and is used.",
+  esp_new_key_reuse: "The encryption key Home Assistant already uses for this panel is stored in secrets.yaml as {secret}.",
+  esp_new_key_new: "The panel has no encryption key yet: a new one is stored in secrets.yaml as {secret}. After installing, Home Assistant fetches it from ESPHome.",
+  esp_new_no_wifi: "secrets.yaml has no wifi_ssid and wifi_password. Add them in ESPHome (Secrets) first.",
+  esp_creating: "Writing the configuration; ESPHome checks it, this can take a minute.",
+  esp_created: "Configuration written in ESPHome.",
+  esp_err_exists: "ESPHome already has a configuration for this panel; refresh.",
+  esp_err_no_wifi_secrets: "secrets.yaml has no wifi_ssid and wifi_password.",
+  esp_err_cannot_create: "This ESPHome version cannot write configurations; update the ESPHome add-on.",
   esp_err_climate_one: "Choose one climate add-on.",
   esp_err_backup_needs_climate: "The backup needs climate heating, cooling or both.",
   esp_err_no_files_list: "The YAML has no files list of the NSPanel Easy package; change it in ESPHome.",
@@ -1613,6 +1627,20 @@ Object.assign(TEXTS.nl, {
   esp_restore: "Kopie van {when} terugzetten",
   esp_saved: "Opgeslagen in ESPHome. Bouw en installeer de firmware om het toe te passen.",
   esp_restored: "De vorige yaml staat er weer.",
+  esp_new_title: "ESPHome-configuratie schrijven",
+  esp_new_hint: "De integratie schrijft {file} in ESPHome, zoals de installatiegids van NSPanel Easy: het NSPanel Easy-pakket met de add-ons hieronder. Wifi en de versleutelingssleutel staan alleen als verwijzing naar secrets.yaml in het bestand. Daarna Bouwen en installeren.",
+  esp_new_name: "Apparaatnaam",
+  esp_new_language: "Paneeltaal",
+  esp_new_create: "Configuratie schrijven",
+  esp_new_key_exists: "De versleutelingssleutel {secret} staat al in secrets.yaml en wordt gebruikt.",
+  esp_new_key_reuse: "De versleutelingssleutel die Home Assistant al voor dit paneel gebruikt, komt in secrets.yaml als {secret}.",
+  esp_new_key_new: "Het paneel heeft nog geen versleutelingssleutel: een nieuwe komt in secrets.yaml als {secret}. Na installeren haalt Home Assistant hem op uit ESPHome.",
+  esp_new_no_wifi: "secrets.yaml heeft geen wifi_ssid en wifi_password. Zet ze eerst in ESPHome (Secrets).",
+  esp_creating: "Configuratie wordt geschreven; ESPHome controleert hem, dat kan een minuut duren.",
+  esp_created: "Configuratie geschreven in ESPHome.",
+  esp_err_exists: "ESPHome heeft al een configuratie voor dit paneel; vernieuw.",
+  esp_err_no_wifi_secrets: "secrets.yaml heeft geen wifi_ssid en wifi_password.",
+  esp_err_cannot_create: "Deze ESPHome-versie kan geen configuraties schrijven; werk de ESPHome-add-on bij.",
   esp_err_climate_one: "Kies een klimaat-add-on.",
   esp_err_backup_needs_climate: "De noodbediening heeft klimaat verwarmen, koelen of beide nodig.",
   esp_err_no_files_list: "De yaml heeft geen files-lijst van het NSPanel Easy-pakket; pas het aan in ESPHome.",
@@ -3410,6 +3438,11 @@ class NSPanelEasyEditor extends HTMLElement {
   _espDraftFrom(e) {
     const subs = {};
     for (const key of ESP_RELAYS) subs[key] = e?.substitutions?.[key] ?? "0";
+    if (e?.status === "not_found" && e.new) {
+      // A new configuration: the upstream defaults (TFT upload on, no climate)
+      this._espDraft = { addons: { upload_tft: true }, subs, language: e.new.language };
+      return;
+    }
     this._espDraft = e?.status === "ok" ? { addons: { ...(e.addons || {}) }, subs } : null;
   }
 
@@ -3425,15 +3458,19 @@ class NSPanelEasyEditor extends HTMLElement {
   async _espSave(restore) {
     const changes = this._espChanges();
     if (!restore && !changes) return;
+    if (restore === "create") this._main._toast(this._t("esp_creating"));
     this._espBusy = true;
     this._render();
     try {
-      const msg = restore
-        ? { type: "nspanel_easy/panel/esphome/restore", entry_id: this._id }
-        : { type: "nspanel_easy/panel/esphome/addons", entry_id: this._id, addons: changes.addons, substitutions: changes.subs };
+      const d = this._espDraft;
+      const msg = restore === "create"
+        ? { type: "nspanel_easy/panel/esphome/create", entry_id: this._id, language: d.language, addons: d.addons, substitutions: d.subs }
+        : restore
+          ? { type: "nspanel_easy/panel/esphome/restore", entry_id: this._id }
+          : { type: "nspanel_easy/panel/esphome/addons", entry_id: this._id, addons: changes.addons, substitutions: changes.subs };
       this._esp = await this._ws(msg);
       this._espDraftFrom(this._esp);
-      this._main._toast(this._t(restore ? "esp_restored" : "esp_saved"));
+      this._main._toast(this._t(restore === "create" ? "esp_created" : restore ? "esp_restored" : "esp_saved"));
     } catch (err) {
       const code = String(err?.message || err?.code || err).split(":")[0];
       const known = `esp_err_${code}`;
@@ -3459,9 +3496,9 @@ class NSPanelEasyEditor extends HTMLElement {
     }</div>`;
   }
 
-  _renderEspAddons(e) {
+  _renderEspAddons(e, creating = false) {
     const d = this._espDraft;
-    if (!this.admin || !e.writable || !d) {
+    if (!creating && (!this.admin || !e.writable || !d)) {
       return Object.entries(e.addons || {})
         .map(
           ([key, on]) => `<div class="kv">${this._addonLabel(key)}
@@ -3488,12 +3525,32 @@ class NSPanelEasyEditor extends HTMLElement {
       ${toggle("climate_backup", !["climate_heat", "climate_cool", "climate_dual"].includes(climate))}
       ${d.addons.climate_backup ? relay("backup_heater_relay") + relay("backup_cooler_relay") : ""}
       ${["cover", "display_light", "bluetooth_proxy", "espectre"].map((k) => toggle(k)).join("")}
-      <p class="note">${esc(this._t("esp_addons_hint"))}</p>
-      <div class="actions">
+      ${creating ? "" : `<p class="note">${esc(this._t("esp_addons_hint"))}</p>`}
+      ${creating ? "" : `<div class="actions">
         <button class="primary" data-eact="esp-save" ${changes && !this._espBusy ? "" : "disabled"}>${esc(this._t("esp_save"))}</button>
         ${changes ? `<button class="link" data-eact="esp-undo">${esc(this._t("esp_undo"))}</button>` : ""}
         ${e.backup ? `<button class="link" data-eact="esp-restore" ${this._espBusy ? "disabled" : ""}><ha-icon icon="mdi:history"></ha-icon>${esc(this._t("esp_restore", { when: this._main._ago(e.backup) }))}</button>` : ""}
-      </div>`;
+      </div>`}`;
+  }
+
+  /** No configuration in ESPHome yet: offer to write one like the upstream install guide. */
+  _renderEspCreate(e) {
+    const n = e.new;
+    const d = this._espDraft;
+    if (!this.admin || !n || !d) return "";
+    const key = { exists: "esp_new_key_exists", reuse: "esp_new_key_reuse", new: "esp_new_key_new" }[n.key];
+    return `<div class="grp open"><div class="grp-body pinfo"><b>${esc(this._t("esp_new_title"))}</b>
+      <p class="note">${esc(this._t("esp_new_hint", { file: `${n.device_name}.yaml` }))}</p>
+      <div class="kv"><span>${esc(this._t("esp_new_name"))}</span><span><code>${esc(n.device_name)}</code> (${esc(n.friendly_name)})</span></div>
+      <div class="kv"><span>${esc(this._t("esp_new_language"))}</span><span><select data-esp-lang>
+        ${(n.languages || []).map((l) => `<option value="${esc(l)}" ${l === d.language ? "selected" : ""}>${esc(l)}</option>`).join("")}
+      </select></span></div>
+      ${this._renderEspAddons(e, true)}
+      <p class="note">${esc(this._t(key, { secret: n.key_secret }))}</p>
+      ${n.wifi_secrets ? "" : `<p class="note warn">${esc(this._t("esp_new_no_wifi"))}</p>`}
+      <div class="actions"><button class="primary" data-eact="esp-create" ${n.wifi_secrets && !this._espBusy ? "" : "disabled"}>
+        <ha-icon icon="mdi:file-plus-outline"></ha-icon>${esc(this._t("esp_new_create"))}</button></div>
+    </div></div>`;
   }
 
   _renderEsphome() {
@@ -3504,7 +3561,7 @@ class NSPanelEasyEditor extends HTMLElement {
       return `<div class="grp open"><div class="grp-body pinfo">
         <p>${esc(this._t(`esp_${e.status}`))}</p>${e.error ? `<p class="note">${esc(e.error)}</p>` : ""}
         <div class="actions"><button class="link" data-eact="esp-refresh"><ha-icon icon="mdi:refresh"></ha-icon>${esc(this._t("d_refresh"))}</button></div>
-      </div></div>`;
+      </div></div>${e.status === "not_found" ? this._renderEspCreate(e) : ""}`;
     }
     const pkg = e.package || {};
     const versions = e.deployed_version
@@ -3665,6 +3722,8 @@ class NSPanelEasyEditor extends HTMLElement {
       this._espSave(false);
     } else if (el.dataset.eact === "esp-restore") {
       this._espSave(true);
+    } else if (el.dataset.eact === "esp-create") {
+      this._espSave("create");
     } else if (el.dataset.eact === "esp-undo") {
       this._espDraftFrom(this._esp);
       this._render();
@@ -3683,6 +3742,10 @@ class NSPanelEasyEditor extends HTMLElement {
   }
 
   async _onChange(ev) {
+    if (ev.target.dataset?.espLang !== undefined && this._espDraft) {
+      this._espDraft.language = ev.target.value;
+      return;
+    }
     const espKey = ev.target.dataset?.espAddon || ev.target.dataset?.espSub || ev.target.dataset?.espClimate;
     if (espKey !== undefined && this._espDraft) {
       const d = this._espDraft;
@@ -3935,6 +3998,7 @@ const STYLE = `
   .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
   .dot.ok { background: var(--tone-green); }
   .dot.warn { background: var(--tone-on); }
+  .note.warn { color: var(--error-color, #db4437); }
   .dot.off { background: var(--disabled-text-color, #888); }
   .row-text { flex: 1; min-width: 0; }
   .row-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

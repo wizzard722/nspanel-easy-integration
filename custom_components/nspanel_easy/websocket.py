@@ -78,6 +78,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     async_register_command(hass, ws_panel_esphome)
     async_register_command(hass, ws_panel_esphome_addons)
     async_register_command(hass, ws_panel_esphome_restore)
+    async_register_command(hass, ws_panel_esphome_create)
     async_register_command(hass, ws_builds)
     async_register_command(hass, ws_release_check)
     async_register_command(hass, ws_build_start)
@@ -590,6 +591,27 @@ async def ws_panel_esphome_restore(hass: HomeAssistant, connection: ActiveConnec
     await _esphome_change(
         hass, connection, msg, entry, esp.async_restore(hass, entry.data[CONF_DEVICE_ID], _prefix(entry))
     )
+
+
+@websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/panel/esphome/create",
+        vol.Required("entry_id"): str,
+        vol.Required("language"): str,
+        vol.Optional("addons", default={}): {str: bool},
+        vol.Optional("substitutions", default={}): {str: str},
+    }
+)
+@require_admin
+@async_response
+async def ws_panel_esphome_create(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Write an ESPHome configuration for a panel the dashboard has none for (admins)."""
+    if (entry := _loaded_entry(hass, connection, msg)) is None:
+        return
+    change = esp.async_create_config(
+        hass, entry.data[CONF_DEVICE_ID], _prefix(entry), msg["language"], msg["addons"], msg["substitutions"]
+    )
+    await _esphome_change(hass, connection, msg, entry, change)
 
 
 @websocket_command({vol.Required("type"): f"{DOMAIN}/release/check"})

@@ -9,6 +9,8 @@ substitutions are passed on, and the raw YAML stays on the server.
 from __future__ import annotations
 
 import asyncio
+import base64
+import os
 import re
 from collections.abc import Mapping
 from typing import Any, Protocol
@@ -17,6 +19,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
+
+from .preview import async_get_preview_data
+from .preview import language as panel_language
 
 ADDON_PREFIX = "nspanel_esphome_addon_"
 # The add-ons a panel's YAML can include, in the order of the upstream documentation.
@@ -201,7 +206,7 @@ async def async_panel_config(hass: HomeAssistant, device_id: str, prefix: str | 
     except Exception:  # the dashboard is another process; any failure means unreachable
         return {"status": "unreachable"}
     if (device := find_device(devices, node_names(hass, device_id, prefix))) is None:
-        return {"status": "not_found"}
+        return {"status": "not_found", "new": await async_new_config_proposal(hass, api, device_id)}
     configuration = str(device.get("configuration") or "")
     result: dict[str, Any] = {
         "status": "ok",
@@ -411,3 +416,129 @@ async def async_restore(hass: HomeAssistant, device_id: str, prefix: str | None)
     )
     data[configuration] = copies[:-1]
     await store.async_save(data)
+
+
+# ----- writing a configuration for a panel that has none (v0.27) ---------------------------------------------
+
+PACKAGE_URL = "https://github.com/edwardtfn/NSPanel-Easy"
+WIFI_SECRETS = ("wifi_ssid", "wifi_password")
+_NODE_NAME = re.compile(r"^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$")
+NEW_CONFIG = """substitutions:
+  # Written by the NSPanel Easy integration. Passwords and keys stay in secrets.yaml.
+  device_name: "{device_name}"
+  friendly_name: "{friendly_name}"
+  wifi_ssid: !secret wifi_ssid
+  wifi_password: !secret wifi_password
+  api_encryption_key: !secret {key_secret}
+  language: {language}
+  boot_sound: false
+  upload_tft_automatically: true
+
+# Customization area
+##### My customization - Start #####
+##### My customization - End #####
+
+# Core and optional configurations
+packages:
+  remote_package:
+    url: {url}
+    ref: latest
+    refresh: 300s
+    files:
+      - nspanel_esphome.yaml # Basic package
+"""
+
+
+def _esphome_entry_data(hass: HomeAssistant, device_id: str) -> Mapping[str, Any]:
+    if device := dr.async_get(hass).async_get(device_id):
+        for entry_id in device.config_entries:
+            entry = hass.config_entries.async_get_entry(entry_id)
+            if entry is not None and entry.domain == "esphome":
+                return entry.data
+    return {}
+
+
+def key_secret_name(device_name: str) -> str:
+    """The secrets.yaml key of the panel's API encryption key (one per panel, as upstream advises)."""
+    return "api_encryption_key_" + device_name.replace("-", "_")
+
+
+def new_config(
+    device_name: str, friendly_name: str, language: str, addons_on: Mapping[str, bool], subs: Mapping[str, str]
+) -> str:
+    """The YAML of a new panel, like the upstream install guide; secrets only as !secret references."""
+    friendly = friendly_name.replace("\\", "").replace('"', "'").replace("\n", " ").strip() or device_name
+    text = NEW_CONFIG.format(
+        device_name=device_name,
+        friendly_name=friendly,
+        key_secret=key_secret_name(device_name),
+        language=language,
+        url=PACKAGE_URL,
+    )
+    return set_substitutions(set_addons(text, addons_on), subs)
+
+
+async def async_new_config_proposal(hass: HomeAssistant, api: DashboardApi, device_id: str) -> dict[str, Any] | None:
+    """What a new configuration for this panel would get; None when the dashboard cannot write one."""
+    device_name = str(_esphome_entry_data(hass, device_id).get("device_name") or "")
+    if not _NODE_NAME.match(device_name):
+        return None
+    try:
+        secrets = await async_command(api, "config/get_secrets", {})
+    except Exception:  # an older dashboard has no /ws
+        return None
+    names = set(secrets) if isinstance(secrets, list) else set()
+    device = dr.async_get(hass).async_get(device_id)
+    data = await async_get_preview_data(hass)
+    return {
+        "device_name": device_name,
+        "friendly_name": (device.name_by_user or device.name or device_name) if device else device_name,
+        "language": panel_language(hass.config.language, data["dates"]),
+        "languages": sorted(data["dates"]),
+        "wifi_secrets": all(name in names for name in WIFI_SECRETS),
+        "key_secret": key_secret_name(device_name),
+        "key": "exists"
+        if key_secret_name(device_name) in names
+        else ("reuse" if _esphome_entry_data(hass, device_id).get("noise_psk") else "new"),
+    }
+
+
+async def async_create_config(
+    hass: HomeAssistant,
+    device_id: str,
+    prefix: str | None,
+    language: str,
+    wanted: Mapping[str, bool],
+    subs: Mapping[str, str],
+) -> str:
+    """Write a new ESPHome configuration for a panel the dashboard has none for; returns its file name.
+
+    The API encryption key goes to secrets.yaml: the key Home Assistant already uses for the panel, else a new
+    one (Home Assistant's ESPHome integration then picks it up from the dashboard). An existing secret is kept.
+    """
+    validate_addons(wanted, subs)
+    if (api := dashboard_api(hass)) is None:
+        raise AddonError("no_dashboard")
+    if find_device(await api.get_devices(), node_names(hass, device_id, prefix)) is not None:
+        raise AddonError("exists")
+    proposal = await async_new_config_proposal(hass, api, device_id)
+    if proposal is None:
+        raise AddonError("cannot_create")
+    if language not in proposal["languages"]:
+        raise AddonError("bad_language")
+    if not proposal["wifi_secrets"]:
+        raise AddonError("no_wifi_secrets")
+    device_name = str(proposal["device_name"])
+    if proposal["key"] != "exists":
+        key = _esphome_entry_data(hass, device_id).get("noise_psk") or base64.b64encode(os.urandom(32)).decode()
+        await async_command(
+            api, "config/set_secret", {"key": proposal["key_secret"], "value": str(key), "overwrite": False}
+        )
+    content = new_config(device_name, str(proposal["friendly_name"]), language, wanted, subs)
+    await async_command(
+        api,
+        "devices/create",
+        {"name": device_name, "friendly_name": proposal["friendly_name"], "file_content": content},
+        timeout=60,
+    )
+    return f"{device_name}.yaml"

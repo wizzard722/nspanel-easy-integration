@@ -26,3 +26,4 @@ set the status to *Proposed* until it is accepted.
 | [0019](0019-panel-health-repairs.md) | Panel health in Repairs | Accepted |
 | [0020](0020-profile-templates.md) | Ready-made profiles from a room type and an area | Accepted |
 | [0021](0021-backup-and-back-to-blueprint.md) | Backups, and always a way back to the blueprint | Accepted |
+| [0022](0022-write-a-missing-esphome-configuration.md) | Write a missing ESPHome configuration | Accepted |

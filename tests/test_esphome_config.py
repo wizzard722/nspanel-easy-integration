@@ -347,3 +347,112 @@ async def test_update_and_restore(
     assert (await client.receive_json())["error"]["code"] == "not_found"
     await client.send_json_auto_id({"type": f"{DOMAIN}/panel/esphome/addons", "entry_id": "gone", "addons": {}})
     assert (await client.receive_json())["error"]["code"] == "not_found"
+
+
+class CreatorWs(BuilderWs):
+    """The Device Builder's secrets and create commands."""
+
+    secrets: dict[str, str]
+    created: list[dict[str, Any]]
+
+    async def send_json(self, data: dict[str, Any]) -> None:
+        args = data["args"]
+        if data["command"] == "config/get_secrets":
+            self.queue.append({"message_id": "1", "result": sorted(self.secrets)})
+        elif data["command"] == "config/set_secret":
+            if args["overwrite"] or args["key"] not in self.secrets:
+                self.secrets[args["key"]] = args["value"]
+            self.queue.append({"message_id": "1", "result": {"created": True}})
+        elif data["command"] == "devices/create":
+            self.created.append(args)
+            self.files[f"{args['name']}.yaml"] = args["file_content"]
+            self.queue.append({"message_id": "1", "result": {"configuration": f"{args['name']}.yaml"}})
+        else:
+            await super().send_json(data)
+
+
+class Creator(Builder):
+    def __init__(self, files: dict[str, str], secrets: dict[str, str]) -> None:
+        super().__init__(files)
+        self.secrets = secrets
+        self.created: list[dict[str, Any]] = []
+
+    @asynccontextmanager
+    async def ws_connect(self, url: str) -> AsyncIterator[CreatorWs]:  # type: ignore[override]
+        ws = CreatorWs(self.files)
+        ws.secrets, ws.created = self.secrets, self.created
+        yield ws
+
+
+def test_new_config() -> None:
+    text = ec.new_config(
+        "nspanel-hal", 'Hal "boven"', "nl", {"climate_heat": True, "upload_tft": True}, {"heater_relay": "1"}
+    )
+    assert '  device_name: "nspanel-hal"' in text and "  friendly_name: \"Hal 'boven'\"" in text
+    assert "  api_encryption_key: !secret api_encryption_key_nspanel_hal" in text
+    assert "  wifi_password: !secret wifi_password" in text and "  language: nl" in text
+    assert ec.addons(text)["climate_heat"] and ec.addons(text)["upload_tft"] and not ec.addons(text)["cover"]
+    assert '  heater_relay: "1"' in text
+    assert ec.package(text)["ref"] == "latest"
+
+
+async def test_create_config(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    config_entry: MockConfigEntry,
+    esphome_entry: MockConfigEntry,
+    panel_device: dr.DeviceEntry,
+    hass_storage_profiles: Any,
+) -> None:
+    hass.config.language = "nl"
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    hass.config_entries.async_update_entry(esphome_entry, data={"device_name": "nspanel-hal", "noise_psk": "KEY="})
+    secrets: dict[str, str] = {"wifi_ssid": "s"}
+    session = Creator({}, secrets)
+    api = FakeApi(session, devices={"configured": []})
+    client = await hass_ws_client(hass)
+
+    async def send(**data: Any) -> dict[str, Any]:
+        await client.send_json_auto_id({"entry_id": config_entry.entry_id, **data})
+        return await client.receive_json()
+
+    with patch.object(ec, "dashboard_api", return_value=api):
+        result = (await send(type=f"{DOMAIN}/panel/esphome"))["result"]
+        assert result["status"] == "not_found"
+        new = result["new"]
+        assert (new["device_name"], new["language"], new["key"]) == ("nspanel-hal", "nl", "reuse")
+        assert not new["wifi_secrets"] and "en" in new["languages"]
+        msg = await send(type=f"{DOMAIN}/panel/esphome/create", language="nl")
+        assert msg["error"]["message"] == "no_wifi_secrets"
+        secrets["wifi_password"] = "p"
+        msg = await send(type=f"{DOMAIN}/panel/esphome/create", language="xx")
+        assert msg["error"]["message"] == "bad_language"
+        msg = await send(type=f"{DOMAIN}/panel/esphome/create", language="nl", addons={"cover": True})
+        assert msg["success"]
+        assert secrets["api_encryption_key_nspanel_hal"] == "KEY="
+        assert session.created[0]["name"] == "nspanel-hal" and session.created[0]["friendly_name"] == "NSPanel Test"
+        assert ec.addons(session.files["nspanel-hal.yaml"])["cover"]
+        assert "KEY=" not in session.files["nspanel-hal.yaml"]
+
+        # Now the dashboard knows it: no second file.
+        api.devices = {"configured": [{"name": "nspanel-hal", "configuration": "nspanel-hal.yaml"}]}
+        msg = await send(type=f"{DOMAIN}/panel/esphome/create", language="nl")
+        assert msg["error"]["message"] == "exists"
+
+        # A new key when Home Assistant has none; an existing secret stays.
+        api.devices = {"configured": []}
+        hass.config_entries.async_update_entry(esphome_entry, data={"device_name": "nspanel-zolder"})
+        assert (await send(type=f"{DOMAIN}/panel/esphome"))["result"]["new"]["key"] == "new"
+        assert (await send(type=f"{DOMAIN}/panel/esphome/create", language="en"))["success"]
+        assert len(secrets["api_encryption_key_nspanel_zolder"]) == 44
+        assert (await send(type=f"{DOMAIN}/panel/esphome"))["result"]["new"]["key"] == "exists"
+
+    # No Device Builder (older dashboard) or no usable node name: nothing to offer.
+    with patch.object(ec, "dashboard_api", return_value=FakeApi(FakeSession(None), devices={"configured": []})):
+        assert (await send(type=f"{DOMAIN}/panel/esphome"))["result"]["new"] is None
+        assert (await send(type=f"{DOMAIN}/panel/esphome/create", language="en"))["error"]["message"] == "cannot_create"
+        hass.config_entries.async_update_entry(esphome_entry, data={})
+        assert (await send(type=f"{DOMAIN}/panel/esphome"))["result"]["new"] is None
+    with patch.object(ec, "dashboard_api", return_value=None):
+        assert (await send(type=f"{DOMAIN}/panel/esphome/create", language="en"))["error"]["message"] == "no_dashboard"

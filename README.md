@@ -210,6 +210,10 @@ Open a panel by its name or the cog.
   lines of the YAML change; the integration keeps the last five versions and can put the previous one back,
   and the Device Builder refuses the write if the file changed in the meantime. Build and install the
   firmware afterwards.
+  **No configuration yet?** When the dashboard has no YAML for the panel, the tab offers to write one like the
+  upstream install guide: the NSPanel Easy package, the add-ons you pick, and the panel language. Wi-Fi and the
+  API encryption key stay in `secrets.yaml` (`wifi_ssid`, `wifi_password` must be there; the panel's current key
+  is stored as `api_encryption_key_<name>`). See ADR 0022.
   **Build and install** builds the firmware in the Device Builder and installs it over Wi-Fi, with a progress
   bar (waiting in the queue, compiling with a percentage, installing on the panel), the last lines of output
   and a stop button. Select several panels in the overview and use **Build and install (n)** to update them
@@ -270,6 +274,7 @@ profile uses the profile's settings; a panel's preview includes its own settings
 | `nspanel_easy/panel/esphome` | The ESPHome configuration of an `entry_id` (file, versions, add-ons, substitutions) | admins |
 | `nspanel_easy/panel/esphome/addons` | Switch `addons` and set climate relay `substitutions` in the panel's YAML (keeps a copy) | admins |
 | `nspanel_easy/panel/esphome/restore` | Put the last kept copy of the panel's YAML back | admins |
+| `nspanel_easy/panel/esphome/create` | Write a new YAML (`language`, `addons`, `substitutions`) for a panel the dashboard has none for | admins |
 | `nspanel_easy/release/check` | Look up the newest NSPanel Easy release now | admins |
 | `nspanel_easy/builds` | The last firmware build of every panel (phase, progress, last output lines) | everyone (admins only when limited) |
 | `nspanel_easy/panel/build/start` | Build and install the firmware of `entry_ids`; result per panel | admins |

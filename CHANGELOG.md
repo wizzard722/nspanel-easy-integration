@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.27.0 – 2026-12-07
+
+**New**
+- **Write a missing ESPHome configuration**: when the ESPHome dashboard has no YAML for a panel, the ESPHome tab
+  offers to write one like the upstream install guide (NSPanel Easy package, chosen add-ons and climate relays,
+  panel language). Wi-Fi and the API encryption key are only `!secret` references; the key Home Assistant
+  already uses for the panel is stored in `secrets.yaml` (or a new one). Needs the ESPHome Device Builder.
+  See ADR 0022.
+
 ## v0.26.3 – 2026-12-07
 
 **Fixed**
