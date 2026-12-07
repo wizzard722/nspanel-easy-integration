@@ -8,7 +8,7 @@
  * and the profile, panel, preview and diagnostics commands listed in the README.
  */
 
-const VERSION = "0.9.0";
+const VERSION = "0.10.0";
 const PV_PAGES = ["home", "buttonpage01", "buttonpage02", "buttonpage03", "buttonpage04", "entitypage01", "entitypage02", "entitypage03", "entitypage04"];
 const SWIPE_MIN = 40; // px
 
@@ -1000,6 +1000,7 @@ Object.assign(TEXTS.en, {
   f_indoor_temp_entity: "Indoor temperature",
   f_show_outdoor_temp: "Show outdoor temperature",
   f_show_indoor_temp: "Show indoor temperature",
+  f_weather_forecast_max_first: "Weather pages: maximum temperature first",
   f_home_values: "Values (max. 4)",
   f_chips: "Chips (max. 7)",
   f_label: "Page title",
@@ -1100,6 +1101,7 @@ Object.assign(TEXTS.nl, {
   f_indoor_temp_entity: "Binnentemperatuur",
   f_show_outdoor_temp: "Buitentemperatuur tonen",
   f_show_indoor_temp: "Binnentemperatuur tonen",
+  f_weather_forecast_max_first: "Weerpagina's: hoogste temperatuur eerst",
   f_home_values: "Waarden (max. 4)",
   f_chips: "Chips (max. 7)",
   f_label: "Paginatitel",
@@ -1192,7 +1194,7 @@ const CARDS = [
     id: "home",
     icon: "mdi:home-outline",
     tone: "green",
-    keys: ["weather_entity", "outdoor_temp_entity", "indoor_temp_entity", "show_outdoor_temp", "show_indoor_temp", "home_values"],
+    keys: ["weather_entity", "outdoor_temp_entity", "indoor_temp_entity", "show_outdoor_temp", "show_indoor_temp", "home_values", "weather_forecast_max_first"],
     fields: [
       entity("weather_entity", "weather"),
       entity("outdoor_temp_entity", ["sensor", "weather"]),
@@ -1200,6 +1202,7 @@ const CARDS = [
       plain("show_outdoor_temp", { boolean: {} }),
       plain("show_indoor_temp", { boolean: {} }),
       entityList("home_values", 4),
+      plain("weather_forecast_max_first", { boolean: {} }),
     ],
     summary: (s, t) => [
       s.weather_entity ? t._name(s.weather_entity) : t._t("s_weather_auto"),

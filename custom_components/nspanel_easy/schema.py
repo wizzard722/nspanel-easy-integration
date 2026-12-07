@@ -34,11 +34,20 @@ from .entity_pages import (
     ENTITIES_PER_PAGE,
     ENTITY_PAGES,
 )
+from .weather_pages import CONF_WEATHER_MAX_FIRST
 
 # The setting keys per group card on the page, in the order the page shows them.
 GROUPS: dict[str, list[str]] = {
     "datetime": [CONF_DATE_FORMAT, CONF_TIME_FORMAT, CONF_COMPACT_UNITS],
-    "home": [CONF_WEATHER, CONF_OUTDOOR_TEMP, CONF_INDOOR_TEMP, CONF_SHOW_OUTDOOR, CONF_SHOW_INDOOR, CONF_HOME_VALUES],
+    "home": [
+        CONF_WEATHER,
+        CONF_OUTDOOR_TEMP,
+        CONF_INDOOR_TEMP,
+        CONF_SHOW_OUTDOOR,
+        CONF_SHOW_INDOOR,
+        CONF_HOME_VALUES,
+        CONF_WEATHER_MAX_FIRST,
+    ],
     "chips": [CONF_CHIPS],
     "buttons": [CONF_BUTTON_PAGES],
     "entities": [CONF_ENTITY_PAGES],
@@ -65,6 +74,7 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional(CONF_INDOOR_TEMP): _OPTIONAL_ENTITY,
         vol.Optional(CONF_SHOW_OUTDOOR): bool,
         vol.Optional(CONF_SHOW_INDOOR): bool,
+        vol.Optional(CONF_WEATHER_MAX_FIRST): bool,
         vol.Optional(CONF_HOME_VALUES): vol.All([_ENTITY_ITEM], vol.Length(max=HOME_VALUE_COUNT)),
         vol.Optional(CONF_CHIPS): vol.All([_ENTITY_ITEM], vol.Length(max=CHIP_COUNT)),
         vol.Optional(CONF_BUTTON_PAGES): vol.All(

@@ -66,6 +66,7 @@ from .entity_pages import (
 from .hardware import CONF_HARDWARE, CONF_HOME_BUTTONS, CONF_HOME_BUTTONS_FONT, CONF_HOME_ICONS, HOME_BUTTON_COUNT
 from .preview import panel_entities
 from .settings import is_entity
+from .weather_pages import CONF_WEATHER_MAX_FIRST
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -97,7 +98,8 @@ TAKEN = re.compile(
     + r"|entity_page0[1-4]_label|entities_entity(0[1-9]|[12][0-9]|3[0-2])(_name|_icon)?"
     + r"|entitypages_value_alignment|entitypages_show_entities_icons|home_button0[56]_icon(_color)?"
     + r"|qrcode_label|qrcode_value|qrcode_entity|button_tap_behavior"
-    + r"|climate|climate_chip_visibility|climate_page_button_font_size|button_back_font_size|decimal_separator)$"
+    + r"|climate|climate_chip_visibility|climate_page_button_font_size|button_back_font_size|decimal_separator"
+    + r"|alarm|weather_forecast_max_first)$"
 )
 
 
@@ -177,8 +179,10 @@ def convert(inputs: Mapping[str, Any], own_temperature: str = "") -> dict[str, A
         pages.pop()
     settings[CONF_BUTTON_PAGES] = pages
 
+    # The entity of home button 7 is the input "alarm" (kept from versions where it was only for the alarm).
+    home_inputs = {**inputs, "home_custom_button07": inputs.get("alarm")}
     home_buttons = [
-        _item(inputs, f"home_custom_button{n:02d}", {"icon": "icon", "name": "name", "confirm": "confirm"})
+        _item(home_inputs, f"home_custom_button{n:02d}", {"icon": "icon", "name": "name", "confirm": "confirm"})
         for n in range(1, HOME_BUTTON_COUNT + 1)
     ]
     settings[CONF_HOME_BUTTONS] = [b or {} for b in home_buttons]
@@ -200,6 +204,8 @@ def convert(inputs: Mapping[str, Any], own_temperature: str = "") -> dict[str, A
             settings[key] = int(inputs[name])
     if isinstance(separator := inputs.get("decimal_separator"), str) and separator:
         settings[CONF_DECIMAL_SEPARATOR] = separator
+    if "weather_forecast_max_first" in inputs:
+        settings[CONF_WEATHER_MAX_FIRST] = bool(inputs["weather_forecast_max_first"])
     if inputs.get("button_tap_behavior") in (TAP_TOGGLE, TAP_DETAILS):
         settings[CONF_TAP_BEHAVIOR] = inputs["button_tap_behavior"]
     # Which fixed icons the home page shows (the pages behind them are not taken over yet).

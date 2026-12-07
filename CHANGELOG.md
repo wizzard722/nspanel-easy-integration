@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.10.0 – 2026-12-07
+
+**New**
+- **Weather pages** (weather01–05, today and the next four days): when the panel opens one, the integration gets
+  the forecast of the weather entity (daily, else twice daily, else hourly) and sends the day's picture (night
+  pictures where the whole day part is at night), the minimum and maximum temperature and up to five values
+  (sun hours, thunderstorm, rain amount and chance, UV, wind, humidity, pressure), as the blueprint does.
+  Option *Weather pages: maximum first* on the Home page card.
+- Light settings changed on the panel's light page (brightness, colour temperature, colour) are carried out.
+- Releasing the climate chip on the home page opens the climate page of the main climate entity.
+
+**Fixed**
+- Taking over from the blueprint now takes home button 7, whose entity the blueprint keeps in the input
+  `alarm`, and the weather page order.
+
+
 ## v0.9.0 – 2026-12-07
 
 **New**

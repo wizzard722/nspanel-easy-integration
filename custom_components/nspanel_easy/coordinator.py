@@ -20,10 +20,12 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event, async_track_time_interval
+from homeassistant.util import dt as dt_util
 
 from . import climate_page as cl
 from . import details as d
 from . import settings as s
+from . import weather_pages as wp
 from .const import (
     BOOT_SETTINGS_STEPS,
     BUTTON_PAGES,
@@ -347,6 +349,26 @@ class NSPanelCoordinator:
             await self._page_changed(str(data.get("page") or ""), data)
         elif event_type == "action_call":
             await self._action_call(data)
+        elif event_type == "generic":
+            await self._generic(data)
+
+    async def _generic(self, data: Mapping[str, Any]) -> None:
+        """Other panel events (blueprint "Other events"): light settings and the climate chip."""
+        page, component = data.get("page"), data.get("component")
+        entity = str(data.get("entity") or "")
+        if page == "light" and component in ("rgb_color", "brightness_pct", "color_temp_kelvin"):
+            if entity.startswith("light.") and "value" in data:
+                await self._action_call(
+                    {"action": "light.turn_on", "entity": entity, "key": component, "value": data["value"]}
+                )
+        elif (
+            page == PAGE_HOME
+            and component == "climate"
+            and data.get("value") == "release"
+            and (climate := cl.climate_entity(self.settings))
+        ):
+            for action, call_data in d.show_calls(climate, PAGE_HOME):
+                await self._call(action, call_data)
 
     async def _page_changed(self, page: str, data: Mapping[str, Any]) -> None:
         """Fill an entity page or details page when it opens, and keep it up to date while it is open."""
@@ -367,6 +389,8 @@ class NSPanelCoordinator:
             return
         if page == PAGE_HOME:
             await self._send_climate_chip()
+        if page in wp.WEATHER_PAGES:
+            await self._send_weather_page(page)
         entities = page_entities(self.settings, page)
         if not entities:
             return
@@ -463,6 +487,12 @@ class NSPanelCoordinator:
         if calls[0][0] == "media_player":
             await asyncio.sleep(MEDIA_UPDATE_DELAY_S)
             await self._update_entity(str(calls[0][2]["entity_id"]))
+
+    async def _send_weather_page(self, page: str) -> None:
+        weather = s.resolve_weather(self.settings, sorted(self.hass.states.async_entity_ids("weather")))
+        kind, forecast = await wp.async_forecast(self.hass, weather) if weather else (None, [])
+        for action, data in wp.page_calls(self.hass, self.settings, page, weather, kind, forecast, dt_util.now()):
+            await self._call(action, data)
 
     async def _send_page(self, page: str, *, constructor: bool) -> None:
         rules = (await async_get_preview_data(self.hass))["icon_rules"]

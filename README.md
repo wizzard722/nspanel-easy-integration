@@ -6,8 +6,8 @@ A Home Assistant integration for Sonoff NSPanels running the [NSPanel Easy](http
 firmware. It replaces the NSPanel Easy blueprint: no more automation per panel, but setup through
 **Devices & services**, shared **profiles** for many panels, and an **NSPanels** page in the sidebar.
 
-> Status: v0.6.x. The home page (weather, temperatures, values), chips, four button pages, date/time and
-> icons work. All panels and profiles are set up on the NSPanels page. The other panel pages follow; see
+> Status: v0.10.x. The home page (weather, temperatures, values, buttons), chips, button and entity pages,
+> details pages, climate, weather pages, QR code, hardware buttons, date/time and icons work. All panels and profiles are set up on the NSPanels page. The other panel pages follow; see
 > [Known limitations](#known-limitations).
 
 ## What it does
@@ -72,6 +72,7 @@ integration entry only points there. Settings belong to a profile; a panel can h
 | | Indoor temperature | Sensor or climate entity; empty = the panel's own temperature sensor. |
 | | Show outdoor/indoor temperature | On or off on the home page. |
 | | Values | Up to 4 entities with a unit. |
+| | Weather pages: maximum first | The weather pages (today and the next four days) show the maximum temperature before the minimum. |
 | Chips | Chips | Up to 7 status icons at the top. |
 | Button page 1–4 | Page title | Title at the top. |
 | | Buttons | Up to 8 entities. A short press toggles (light, switch, cover, scene, script, ...). |
@@ -88,7 +89,7 @@ blueprint automations (from `automations.yaml`) and makes profiles of them: date
 temperature unit, weather, outdoor and indoor temperature, the four home values (with icon and colour), the chips and the four
 button pages (name, icon, colour, confirm, state entity, icon size), the home page's own buttons, and the
 hardware buttons and relays (entity, label, colours, bar and label pages, local fallback, relay chip icons), the
-entity pages, the QR code, the climate settings and the tap behaviour. Automations with exactly the same settings share
+entity pages, the QR code, the climate settings, the weather page order and the tap behaviour. Automations with exactly the same settings share
 one profile. Optionally the panels get their new profile right away, and the blueprint automations are turned
 off so they don't act on the panels as well. Settings of pages the integration does not handle yet (entities,
 climate, alarm, media, screensaver, ...) stay in the automation; the list shows them per automation. All
@@ -262,11 +263,11 @@ don't ask at the same moment.
 
 ## Known limitations
 
-- Not yet converted from the blueprint: utilities, alarm page (code), weather pages, screensaver,
+- Not yet converted from the blueprint: utilities, alarm page (code), screensaver,
   notifications, custom actions for hold and double click, and custom icons/colours per button in the form.
 - Taking over from the blueprint reads `automations.yaml`; blueprint automations kept in YAML packages are not
   found.
-- The live preview covers the home page, the four button pages and the four entity pages.
+- The live preview covers the home page, the four button pages and the four entity pages, not the weather pages.
 - The panel settings can't be changed in the integration's options any more: use the NSPanels page.
 - Only the landscape layout has been tested.
 
