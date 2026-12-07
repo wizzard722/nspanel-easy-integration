@@ -68,7 +68,7 @@ from .entity_pages import boot_calls as entity_boot_calls
 from .hardware import boot_calls, button_entity, button_on, hardware_button, hardware_settings, home_button_bindings
 from .icons import icon_names_block
 from .models import NSPanelConfigEntry
-from .preview import async_get_preview_data, entity_icon, panel_entities
+from .preview import async_get_preview_data, entity_icon, panel_entities, remote_component
 from .profiles import ProfileStore
 from .versions import check, parse_api_version, parse_firmware_version
 
@@ -853,10 +853,25 @@ class NSPanelCoordinator:
         total, names = block
         await self._call("api_subscribe_icon_names", {"start": start, "total": total, "names": names}, 0)
 
-    async def _handle_button_click(self, data: Mapping[str, Any]) -> None:
+    async def async_remote_tap(self, page: str, name: str, hold: bool) -> dict[str, Any]:
+        """A tap on the drawn screen of the NSPanels page, carried out as the same tap on the panel would be.
+
+        The real panel stays on its page: where the panel would open a details page, the browser shows Home
+        Assistant's more-info dialog instead.
+        """
+        component = remote_component(page, name)
+        if component is None:
+            return {"kind": "none"}
+        if component.startswith("page:"):
+            return {"kind": "page", "page": component[len("page:") :]}
+        data = {"page": page, "component": component, "command": "long_click" if hold else "short_click"}
+        return await self._handle_button_click(data, remote=True) or {"kind": "none"}
+
+    async def _handle_button_click(self, data: Mapping[str, Any], *, remote: bool = False) -> dict[str, Any] | None:
+        """A click on the panel (or, with remote, on the drawn screen of the NSPanels page)."""
         command = data.get("command")
         if command not in ("short_click", "long_click", "double_click"):
-            return
+            return None
         page, component = str(data.get("page", "")), str(data.get("component", ""))
         cfg = self.settings
         hardware = component in ("hw_bt_left", "hw_bt_right")
@@ -868,42 +883,43 @@ class NSPanelCoordinator:
             or climate_button
         )
         if button is None:
-            return
+            return None
         # Own actions (blueprint "custom action"): double click and hold of the hardware buttons and the hold of
         # the climate page buttons replace the default; a click runs its own actions in addition.
         if command == "double_click":
             if hardware:
                 await self._run_actions(button.get("double_click_action"), f"{component} double click", data)
-            return
+            return None
         if command == "long_click" and (
             (hardware and button.get("hold_select") == act.HOLD_CUSTOM) or climate_button is not None
         ):
             await self._run_actions(button.get("hold_action"), f"{component} hold", data)
-            return
+            return {"kind": "actions"}
         if command == "short_click" and hardware:
             await self._run_actions(button.get("click_action"), f"{component} click", data)
         if not s.is_entity(button.get("entity")):
-            return
+            return {"kind": "actions"} if button.get("click_action") or button.get("action") else None
         relays = panel_entities(self.hass, self.device_id, self.settings)
-        if component in ("hw_bt_left", "hw_bt_right") and button["entity"] == relays.get(
-            "relay1" if component == "hw_bt_left" else "relay2"
-        ):
-            return  # the panel switches its own relay (local control)
+        own_relay = hardware and button["entity"] == relays.get("relay1" if component == "hw_bt_left" else "relay2")
+        if own_relay and not remote:
+            return None  # the panel switches its own relay (local control)
         entity_id = button["entity"]
         state = self.hass.states.get(entity_id)
         if state is None or state.state == "unavailable":
-            return
+            return {"kind": "unavailable", "entity": entity_id}
         # The hardware buttons are not affected by the tap behaviour.
         tap = d.TAP_TOGGLE if hardware else str(cfg.get(d.CONF_TAP_BEHAVIOR) or d.TAP_TOGGLE)
         if d.has_details(state) and (command == "long_click" or d.tap_opens_details(state, tap)):
+            if remote:  # the real panel stays where it is; the browser shows the entity instead
+                return {"kind": "more_info", "entity": entity_id}
             back = page if page in BUTTON_PAGES else PAGE_HOME
             name = str(button.get("name") or "")
             for action_name, call_data in d.show_calls(entity_id, back, name, str(button.get("icon") or "")):
                 await self._call(action_name, call_data)
             self._record("details", f"open {entity_id}")
-            return
+            return None
         if command != "short_click":
-            return
+            return {"kind": "more_info", "entity": entity_id} if remote else None
         if not hardware:
             await self._run_actions(button.get("action"), f"{page} {component} click", data)
         action = s.short_click_action(
@@ -918,5 +934,6 @@ class NSPanelCoordinator:
         except HomeAssistantError as err:
             _LOGGER.warning("NSPanel %s: %s on %s failed: %s", self._prefix, action, entity_id, err)
             self._record("action_failed", f"{action} {entity_id}: {err}", error=True)
-        else:
-            self._record("button", f"{action} {entity_id}")
+            return {"kind": "failed", "entity": entity_id, "error": str(err)}
+        self._record("button", f"{action} {entity_id}" + (" (NSPanels page)" if remote else ""))
+        return {"kind": "done", "action": action, "entity": entity_id}

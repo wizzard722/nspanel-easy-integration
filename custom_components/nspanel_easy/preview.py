@@ -9,6 +9,7 @@ The panel itself draws some details differently (fonts, button pictures): the pr
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable, Mapping
 from datetime import datetime
 from pathlib import Path
@@ -70,6 +71,24 @@ DATA_FILE = Path(__file__).parent / "data" / "preview.json"
 StateFn = Callable[[str], State | None]
 PREVIEW_DATA: HassKey[dict[str, Any]] = HassKey(f"{DOMAIN}_preview")
 PAGES = ["home", *BUTTON_PAGES, *ENTITY_PAGES]
+# Fixed home page icons that go to another page.
+_PAGE_ICONS = {"bt_entities": "entitypage01"}
+
+
+def remote_component(page: str, name: str) -> str | None:
+    """The panel component a tap on a drawn part clicks: a button, a hardware button, or "page:<page>"."""
+    if page in BUTTON_PAGES and (match := re.fullmatch(r"(button\d\d)(pic|icon|text|bri)?", name)):
+        return match[1]
+    if page == "home" and re.fullmatch(r"button0[1-7]", name):
+        return name
+    if match := re.fullmatch(r"(left|right)_bt_(text|bar)", name):
+        return f"hw_bt_{match[1]}"
+    if name == "button_back":
+        return "page:home"
+    if page == "home" and name in _PAGE_ICONS:
+        return f"page:{_PAGE_ICONS[name]}"
+    return None
+
 
 # Colours of the panel (as the firmware uses them).
 GREY = "#cecfce"

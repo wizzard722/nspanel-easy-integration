@@ -8,11 +8,12 @@
  * and the profile, panel, preview and diagnostics commands listed in the README.
  */
 
-const VERSION = "0.19.0";
+const VERSION = "0.20.0";
 const ESP_CLIMATE = ["climate_heat", "climate_cool", "climate_dual", "climate_pid_single", "climate_pid_dual"];
 const ESP_RELAYS = ["heater_relay", "cooler_relay", "backup_heater_relay", "backup_cooler_relay"];
 const PV_PAGES = ["home", "buttonpage01", "buttonpage02", "buttonpage03", "buttonpage04", "entitypage01", "entitypage02", "entitypage03", "entitypage04"];
 const SWIPE_MIN = 40; // px
+const HOLD_MS = 600; // a press this long is a hold (long click), as on the panel
 
 const TEXTS = {
   en: {
@@ -54,6 +55,13 @@ const TEXTS = {
     live_offline: "The panel is offline.",
     live_error: "Could not read the panel: {error}",
     live_hint: "Fonts and button pictures are close, not exact.",
+    live_browsing: "You are looking at {page}; the panel itself shows {page_panel}. Drawn from its settings and the current states.",
+    live_controls: "Tap a button to switch it, as on the panel; hold for its details. Swipe for the other pages. Tap a chip or value for its entity.",
+    live_follow: "Follow the panel",
+    live_tap_done: "{entity} switched.",
+    live_tap_actions: "Actions run.",
+    live_tap_failed: "Did not work: {error}",
+    live_tap_unavailable: "{entity} is unavailable.",
     close: "Close",
     live_p_home: "Home",
     live_p_buttons: "Button page {n}",
@@ -121,6 +129,13 @@ const TEXTS = {
     live_offline: "Het paneel is offline.",
     live_error: "Paneel uitlezen mislukt: {error}",
     live_hint: "Lettertypen en knopafbeeldingen lijken, maar zijn niet exact.",
+    live_browsing: "Je bekijkt {page}; het paneel zelf toont {page_panel}. Getekend uit de instellingen en de huidige standen.",
+    live_controls: "Tik op een knop om hem te schakelen, net als op het paneel; houd vast voor de details. Swipe voor de andere pagina's. Tik op een chip of waarde voor de entiteit.",
+    live_follow: "Paneel volgen",
+    live_tap_done: "{entity} geschakeld.",
+    live_tap_actions: "Acties uitgevoerd.",
+    live_tap_failed: "Lukte niet: {error}",
+    live_tap_unavailable: "{entity} is niet beschikbaar.",
     close: "Sluiten",
     live_p_home: "Startpagina",
     live_p_buttons: "Knoppenpagina {n}",
@@ -164,9 +179,13 @@ const tone = (panels) => {
 };
 
 /** One 480x320 screen; it scales with its container (SVG viewBox). */
-const screenSvg = (r) => {
+const screenSvg = (r, live = false) => {
   const parts = r.items.map((it) => {
-    const card = it.card ? ` data-pv-card="${esc(it.card)}" class="pv-hit"` : "";
+    const card = live
+      ? ` data-live="${esc(it.name || "")}"${it.entity ? ` data-live-entity="${esc(it.entity)}"` : ""} class="pv-hit"`
+      : it.card
+        ? ` data-pv-card="${esc(it.card)}" class="pv-hit"`
+        : "";
     // A crop shows the part of a full-screen picture at the component's place (Nextion "picc").
     const box = it.crop
       ? `<svg x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" viewBox="${it.x} ${it.y} ${it.w} ${it.h}"><image href="${esc(it.crop)}" width="${r.width}" height="${r.height}" /></svg>`
@@ -189,7 +208,7 @@ const screenSvg = (r) => {
       content = `<text x="${x}" y="${it.y + it.h / 2}" font-size="${size}" fill="${esc(it.color)}" text-anchor="${anchor}"
           dominant-baseline="central" textLength="${it.w - 4}" lengthAdjust="spacingAndGlyphs" data-max="${it.w - 4}">${esc(String(it.text))}</text>`;
     }
-    return `<g${card}>${box}${content}${it.card ? `<rect x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" fill="transparent" />` : ""}</g>`;
+    return `<g${card}>${box}${content}${it.card || live ? `<rect x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" fill="transparent" />` : ""}</g>`;
   });
   return `<svg class="pv-screen" viewBox="0 0 ${r.width} ${r.height}" xmlns="http://www.w3.org/2000/svg" font-family="Sarasa Gothic, Noto Sans, Roboto, sans-serif">
       <rect width="${r.width}" height="${r.height}" rx="8" fill="${esc(r.background)}" />${
@@ -352,7 +371,7 @@ class NSPanelEasyPanel extends HTMLElement {
   _openLive(entryId) {
     const panel = (this._panels || []).find((p) => p.entry_id === entryId);
     if (!panel) return;
-    this._live = { entryId, name: panel.name, deviceId: panel.device_id, data: null, error: null };
+    this._live = { entryId, name: panel.name, deviceId: panel.device_id, data: null, error: null, page: null, note: "" };
     clearInterval(this._liveTimer);
     this._liveTimer = setInterval(() => this._loadLive(), 2000);
     this._renderLive();
@@ -370,7 +389,9 @@ class NSPanelEasyPanel extends HTMLElement {
     const live = this._live;
     if (!live || !this._hass) return;
     try {
-      const data = await this._hass.connection.sendMessagePromise({ type: "nspanel_easy/panel/live", entry_id: live.entryId });
+      const msg = { type: "nspanel_easy/panel/live", entry_id: live.entryId };
+      if (live.page) msg.page = live.page;
+      const data = await this._hass.connection.sendMessagePromise(msg);
       if (this._live !== live) return;
       live.data = data;
       live.error = null;
@@ -379,6 +400,47 @@ class NSPanelEasyPanel extends HTMLElement {
       live.error = err?.message || err?.code || String(err);
     }
     this._renderLive();
+  }
+
+  /** Swipe on the drawn screen: another page in the window; the real panel stays on its page. */
+  _liveSwipe(step) {
+    const live = this._live;
+    if (!live?.data?.online) return;
+    const current = live.page || live.data.render?.page || live.data.page || "home";
+    const index = Math.max(PV_PAGES.indexOf(current), 0);
+    live.page = PV_PAGES[(index + step + PV_PAGES.length) % PV_PAGES.length];
+    live.note = "";
+    this._loadLive();
+  }
+
+  /** A tap on the drawn screen does what the same tap on the panel does. */
+  async _liveTap(name, entity, hold) {
+    const live = this._live;
+    const page = live?.data?.render?.page;
+    if (!live || !page) return;
+    let result = { kind: "none" };
+    if (name) {
+      try {
+        result = await this._hass.connection.sendMessagePromise({ type: "nspanel_easy/panel/tap", entry_id: live.entryId, page, name, hold });
+      } catch (err) {
+        result = { kind: "failed", error: err?.message || err?.code || String(err) };
+      }
+    }
+    if (this._live !== live) return;
+    if (result.kind === "page") {
+      live.page = result.page;
+    } else if (result.kind === "more_info" || (result.kind === "none" && entity)) {
+      this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: result.entity || entity }, bubbles: true, composed: true }));
+    }
+    live.note = result.kind === "done" || result.kind === "actions" || result.kind === "failed" || result.kind === "unavailable"
+      ? this._t(`live_tap_${result.kind}`, { entity: this._name(result.entity || ""), error: result.error || "" })
+      : "";
+    this._loadLive();
+    setTimeout(() => this._live === live && this._loadLive(), 800);
+  }
+
+  _name(entityId) {
+    return this._hass?.states?.[entityId]?.attributes?.friendly_name || entityId;
   }
 
   _pageName(page) {
@@ -410,8 +472,12 @@ class NSPanelEasyPanel extends HTMLElement {
       screen = `<div class="pv-screen live-off"><ha-icon icon="mdi:monitor-off"></ha-icon></div>`;
       note = this._t(d.page === "screensaver" ? "live_sleeping" : "live_unsupported", { page: d.page || "" });
     } else if (d) {
-      screen = screenSvg(d.render);
-      note = d.page ? this._t("live_page", { page: this._pageName(d.page) }) : this._t("live_unknown");
+      screen = screenSvg(d.render, true);
+      note = live.page
+        ? this._t("live_browsing", { page: this._pageName(live.page), page_panel: d.page ? this._pageName(d.page) : "-" })
+        : d.page
+          ? this._t("live_page", { page: this._pageName(d.page) })
+          : this._t("live_unknown");
     }
     host.innerHTML = `
       <div class="live-box">
@@ -419,10 +485,13 @@ class NSPanelEasyPanel extends HTMLElement {
           <b>${esc(this._t("live_title", { name: live.name }))}</b>
           <button class="icon" data-act="live-close" title="${esc(this._t("close"))}"><ha-icon icon="mdi:close"></ha-icon></button>
         </div>
-        ${screen}
+        <div class="live-screen">${screen}</div>
+        ${live.note ? `<p class="live-tap">${esc(live.note)}</p>` : ""}
         <p class="note">${esc(note)}</p>
+        <p class="note">${esc(this._t("live_controls"))}</p>
         <p class="note">${esc(this._t("live_hint"))}</p>
         <div class="live-actions">
+          ${live.page ? `<button class="link" data-act="live-follow"><ha-icon icon="mdi:target"></ha-icon> ${esc(this._t("live_follow"))}</button>` : ""}
           <button class="link" data-nav="/config/devices/device/${esc(live.deviceId)}"><ha-icon icon="mdi:devices"></ha-icon> ${esc(this._t("device"))}</button>
         </div>
       </div>`;
@@ -479,6 +548,26 @@ class NSPanelEasyPanel extends HTMLElement {
     });
     this.shadowRoot.addEventListener("click", (ev) => this._onClick(ev));
     this.shadowRoot.addEventListener("change", (ev) => this._onChange(ev));
+    // The drawn screen in "Now on the panel": tap, hold and swipe as on the panel.
+    this.shadowRoot.addEventListener("pointerdown", (ev) => {
+      const screen = ev.target.closest?.(".live-screen");
+      this._livePress = screen ? { x: ev.clientX, y: ev.clientY, t: Date.now(), hit: ev.target.closest("[data-live]") } : null;
+      if (screen) ev.preventDefault();
+    });
+    this.shadowRoot.addEventListener("pointerup", (ev) => {
+      const press = this._livePress;
+      this._livePress = null;
+      if (!press) return;
+      const dx = ev.clientX - press.x;
+      const dy = ev.clientY - press.y;
+      if (Math.abs(dx) >= SWIPE_MIN && Math.abs(dx) > Math.abs(dy)) {
+        this._liveSwipe(dx < 0 ? 1 : -1);
+        return;
+      }
+      if (Math.abs(dx) > 10 || Math.abs(dy) > 10) return;
+      const hit = press.hit;
+      this._liveTap(hit?.dataset.live || "", hit?.dataset.liveEntity || "", Date.now() - press.t >= HOLD_MS);
+    });
     this._built = true;
   }
 
@@ -943,6 +1032,12 @@ class NSPanelEasyPanel extends HTMLElement {
       this._openLive(el.dataset.entry);
     } else if (el.dataset.act === "live-close") {
       this._closeLive();
+    } else if (el.dataset.act === "live-follow") {
+      if (this._live) {
+        this._live.page = null;
+        this._live.note = "";
+        this._loadLive();
+      }
     } else if (el.dataset.act === "resync") {
       this._resync([el.dataset.entry]);
     } else if (el.dataset.act === "resync-selected") {
@@ -3163,7 +3258,9 @@ const STYLE = `
   .live.hidden { display: none; }
   .live-box { background: var(--card-background-color, #fff); color: var(--primary-text-color); border-radius: 12px; padding: 16px; width: min(560px, 100%); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); }
   .live-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-  .live-actions { display: flex; justify-content: flex-end; }
+  .live-actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .live-screen { touch-action: none; user-select: none; cursor: pointer; }
+  .live-tap { margin: 8px 0 0; font-size: 13px; color: var(--primary-color); }
   .live-off { display: flex; align-items: center; justify-content: center; color: #888; --mdc-icon-size: 64px; }
   :host { display: block; min-height: 100vh; background: var(--primary-background-color); color: var(--primary-text-color);
     font-family: var(--paper-font-body1_-_font-family, inherit); --tone-on: #f59e0b; --tone-alarm: #ef4444; --tone-green: #22c55e; }

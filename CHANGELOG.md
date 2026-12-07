@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.20.0 – 2026-12-07
+
+**New**
+- **Use "Now on the panel" like the panel**: tap a button, a home page button or a hardware button label/bar
+  and the integration does what that tap on the panel does (switch, own actions, automation). A hold, or a
+  tap that would open a details page, shows Home Assistant's more-info dialog; a chip or value shows its
+  entity. Swipe left and right for the other pages; the real panel stays on its page (*Follow the panel*
+  goes back). The back button goes to the home page.
+
+
 ## v0.19.0 – 2026-12-07
 
 **New**

@@ -131,6 +131,12 @@ After installation **NSPanels** appears in the Home Assistant sidebar, with all 
 - **Now on the panel** (the screen icon): what the panel shows right now. The page the panel last reported,
   drawn from its settings and the current states, refreshed every 2 seconds. Pages the live preview can't draw
   yet (weather, details, ...) and the screensaver are named instead. The window also links to the device.
+  You can use the drawn screen like the panel: **tap** a button (button pages, the home page's own buttons,
+  the hardware button labels and bars) and the integration does exactly what that tap on the panel does
+  (switch, own actions, automation trigger, ...). **Hold** (or a tap where the panel would open a details
+  page) shows Home Assistant's more-info dialog instead, and tapping a chip or value shows its entity.
+  **Swipe** left or right to look at the other pages; the real panel stays on its page (*Follow the panel*
+  goes back).
 - A shortcut to the panel's settings.
 - **General** tab (administrators): **Only administrators see this page**. Off (default): every user sees the
   overview and only administrators can change anything. On: the page disappears from other users' sidebar and
@@ -225,6 +231,8 @@ profile uses the profile's settings; a panel's preview includes its own settings
 | `nspanel_easy/import/blueprints` | The NSPanel Easy blueprint automations with panel and what can be taken over | admins |
 | `nspanel_easy/import/blueprints/apply` | Make profiles of `automation_ids`; `assign` gives the panels their profile, `disable` turns the automations off | admins |
 | `nspanel_easy/panel/diagnostics` | Versions, status and the recent happenings of an `entry_id` | everyone (admins only when limited) |
+| `nspanel_easy/panel/live` | What a panel shows now (`page` draws another page) | everyone (admins only when limited) |
+| `nspanel_easy/panel/tap` | A tap (`hold`) on a drawn part (`page`, `name`), carried out as on the panel | everyone (admins only when limited) |
 | `nspanel_easy/panel/esphome` | The ESPHome configuration of an `entry_id` (file, versions, add-ons, substitutions) | admins |
 | `nspanel_easy/panel/esphome/addons` | Switch `addons` and set climate relay `substitutions` in the panel's YAML (keeps a copy) | admins |
 | `nspanel_easy/panel/esphome/restore` | Put the last kept copy of the panel's YAML back | admins |

@@ -67,6 +67,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     async_register_command(hass, ws_panel_set_profile)
     async_register_command(hass, ws_preview_render)
     async_register_command(hass, ws_panel_live)
+    async_register_command(hass, ws_panel_tap)
     async_register_command(hass, ws_panel_esphome)
     async_register_command(hass, ws_panel_esphome_addons)
     async_register_command(hass, ws_panel_esphome_restore)
@@ -431,10 +432,15 @@ async def ws_preview_render(hass: HomeAssistant, connection: ActiveConnection, m
     connection.send_result(msg["id"], render(hass, data, settings, msg["page"], panel=panel))
 
 
-@websocket_command({vol.Required("type"): f"{DOMAIN}/panel/live", vol.Required("entry_id"): str})
+@websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/panel/live", vol.Required("entry_id"): str, vol.Optional("page"): vol.In(PAGES)}
+)
 @async_response
 async def ws_panel_live(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """What a panel shows right now: the page it last reported, drawn with its settings and the current states."""
+    """What a panel shows right now: the page it last reported, drawn with its settings and the current states.
+
+    With "page" another page is drawn (swiping on the NSPanels page); the real panel stays on its page.
+    """
     if not _may_read(hass, connection, msg):
         return
     if (entry := _loaded_entry(hass, connection, msg)) is None:
@@ -443,14 +449,38 @@ async def ws_panel_live(hass: HomeAssistant, connection: ActiveConnection, msg: 
     online = loaded and entry.runtime_data.available
     page = entry.runtime_data.current_page if loaded else None
     result: dict[str, Any] = {"online": online, "page": page, "render": None}
-    if online and (page or "home") in PAGES:
+    shown = msg.get("page") or page or "home"
+    if online and shown in PAGES:
         store = await async_get_profile_store(hass)
         settings = merge_settings(
             store.get_settings(entry.data.get(CONF_PROFILE_ID)), entry.options.get(CONF_OVERRIDES, {})
         )
         panel = {**panel_entities(hass, entry.data[CONF_DEVICE_ID], settings), "online": True}
         data = await async_get_preview_data(hass)
-        result["render"] = render(hass, data, settings, page or "home", panel=panel)
+        result["render"] = render(hass, data, settings, shown, panel=panel)
+    connection.send_result(msg["id"], result)
+
+
+@websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/panel/tap",
+        vol.Required("entry_id"): str,
+        vol.Required("page"): vol.In(PAGES),
+        vol.Required("name"): str,
+        vol.Optional("hold", default=False): bool,
+    }
+)
+@async_response
+async def ws_panel_tap(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """A tap on the drawn screen: does what the same tap on the panel does (everyone who may see the page)."""
+    if not _may_read(hass, connection, msg):
+        return
+    if (entry := _loaded_entry(hass, connection, msg)) is None:
+        return
+    if entry.state is not ConfigEntryState.LOADED:
+        connection.send_error(msg["id"], "not_loaded", "Panel not loaded")
+        return
+    result = await entry.runtime_data.async_remote_tap(msg["page"], msg["name"], msg["hold"])
     connection.send_result(msg["id"], result)
 
 
