@@ -21,6 +21,7 @@ from .const import CONF_DEVICE_ID, CONF_OVERRIDES, CONF_PROFILE_ID, DOMAIN, SIGN
 from .coordinator import NSPanelCoordinator
 from .models import NSPanelConfigEntry
 from .page import CONF_ADMIN_ONLY, PAGE_SETTINGS
+from .preview import PAGES, async_get_preview_data, render
 from .profiles import async_get_profile_store
 from .schema import EDITABLE_KEYS, GROUPS, SETTINGS_SCHEMA, editable
 from .settings import merge_settings
@@ -49,6 +50,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     async_register_command(hass, ws_panel_get)
     async_register_command(hass, ws_panel_overrides)
     async_register_command(hass, ws_panel_set_profile)
+    async_register_command(hass, ws_preview_render)
 
 
 def _panel(hass: HomeAssistant, entry: NSPanelConfigEntry) -> dict[str, Any]:
@@ -328,3 +330,37 @@ async def ws_panel_set_profile(hass: HomeAssistant, connection: ActiveConnection
         await _mark_stale(entry)
         results[entry_id] = "ok"
     connection.send_result(msg["id"], {"results": results})
+
+
+@websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/preview/render",
+        vol.Required("page"): vol.In(PAGES),
+        vol.Exclusive("entry_id", "source"): str,
+        vol.Exclusive("profile_id", "source"): str,
+        vol.Optional("settings"): SETTINGS_SCHEMA,
+    }
+)
+@async_response
+async def ws_preview_render(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """The panel screen for a panel or profile, optionally with unsaved settings on top."""
+    if not _may_read(hass, connection, msg):
+        return
+    store = await async_get_profile_store(hass)
+    base: dict[str, Any] = {}
+    if "entry_id" in msg:
+        if (entry := _loaded_entry(hass, connection, msg)) is None:
+            return
+        base = merge_settings(
+            store.get_settings(entry.data.get(CONF_PROFILE_ID)), entry.options.get(CONF_OVERRIDES, {})
+        )
+    elif "profile_id" in msg:
+        if msg["profile_id"] not in store.profiles:
+            connection.send_error(msg["id"], "not_found", "Profile not found")
+            return
+        base = merge_settings(store.get_settings(msg["profile_id"]), {})
+    else:
+        base = merge_settings({}, {})
+    settings = {**base, **msg.get("settings", {})}
+    data = await async_get_preview_data(hass)
+    connection.send_result(msg["id"], render(hass, data, settings, msg["page"]))
