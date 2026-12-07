@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.12.0 – 2026-12-07
+
+**New**
+- **Now on the panel**: the middle icon of a panel on the NSPanels page no longer opens the device. It shows
+  what the panel shows right now: the page it last reported, drawn from its settings and the current states,
+  refreshed every 2 seconds. The device link moved into that window (and stays on the panel's settings page).
+
+
 ## v0.11.0 – 2026-12-07
 
 **New**

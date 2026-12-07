@@ -8,7 +8,7 @@
  * and the profile, panel, preview and diagnostics commands listed in the README.
  */
 
-const VERSION = "0.11.0";
+const VERSION = "0.12.0";
 const PV_PAGES = ["home", "buttonpage01", "buttonpage02", "buttonpage03", "buttonpage04", "entitypage01", "entitypage02", "entitypage03", "entitypage04"];
 const SWIPE_MIN = 40; // px
 
@@ -44,6 +44,18 @@ const TEXTS = {
     resync_done: "Settings sent again to {ok} of {n} panels.",
     resync_failed: "Could not send the settings: {error}",
     device: "Device",
+    live_title: "Now on {name}",
+    live_page: "Page on the panel: {page}. Drawn from its settings and the current states; refreshed every 2 seconds.",
+    live_unknown: "The panel has not reported a page change since Home Assistant started; showing the home page.",
+    live_unsupported: "The panel shows the page \"{page}\", which this view can't draw yet.",
+    live_sleeping: "The panel is asleep (screensaver).",
+    live_offline: "The panel is offline.",
+    live_error: "Could not read the panel: {error}",
+    live_hint: "Fonts and button pictures are close, not exact.",
+    close: "Close",
+    live_p_home: "Home",
+    live_p_buttons: "Button page {n}",
+    live_p_entities: "Entity page {n}",
     settings: "Settings",
     online_state: "Online",
     offline_state: "Offline",
@@ -99,6 +111,18 @@ const TEXTS = {
     resync_done: "Instellingen opnieuw gestuurd naar {ok} van {n} panelen.",
     resync_failed: "Instellingen sturen mislukt: {error}",
     device: "Apparaat",
+    live_title: "Nu op {name}",
+    live_page: "Pagina op het paneel: {page}. Getekend uit de instellingen en de huidige standen; elke 2 seconden ververst.",
+    live_unknown: "Het paneel heeft sinds de start van Home Assistant nog geen paginawissel gemeld; de startpagina wordt getoond.",
+    live_unsupported: "Het paneel toont de pagina \"{page}\"; die kan deze weergave nog niet tekenen.",
+    live_sleeping: "Het paneel slaapt (screensaver).",
+    live_offline: "Het paneel is offline.",
+    live_error: "Paneel uitlezen mislukt: {error}",
+    live_hint: "Lettertypen en knopafbeeldingen lijken, maar zijn niet exact.",
+    close: "Sluiten",
+    live_p_home: "Startpagina",
+    live_p_buttons: "Knoppenpagina {n}",
+    live_p_entities: "Entiteitpagina {n}",
     settings: "Instellingen",
     online_state: "Online",
     offline_state: "Offline",
@@ -135,6 +159,53 @@ const tone = (panels) => {
   if (panels.some((p) => p.loaded && !["compatible", "unknown"].includes(p.compatibility))) return "alarm";
   if (panels.some(needsAttention)) return "on";
   return "green";
+};
+
+/** One 480x320 screen; it scales with its container (SVG viewBox). */
+const screenSvg = (r) => {
+  const parts = r.items.map((it) => {
+    const card = it.card ? ` data-pv-card="${esc(it.card)}" class="pv-hit"` : "";
+    // A crop shows the part of a full-screen picture at the component's place (Nextion "picc").
+    const box = it.crop
+      ? `<svg x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" viewBox="${it.x} ${it.y} ${it.w} ${it.h}"><image href="${esc(it.crop)}" width="${r.width}" height="${r.height}" /></svg>`
+      : "";
+    let content = "";
+    if (it.fill) {
+      content = `<rect x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" rx="1" fill="${esc(it.fill)}" />`;
+    } else if (it.picture) {
+      content = `<image href="${esc(it.picture)}" x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" />`;
+    } else if (it.icon) {
+      const size = Math.min(it.w, it.h, Math.max(it.size || 24, 20));
+      const x = it.align === "left" ? it.x : it.align === "right" ? it.x + it.w - size : it.x + (it.w - size) / 2;
+      content = `<foreignObject x="${x}" y="${it.y + (it.h - size) / 2}" width="${size}" height="${size}">
+          <ha-icon xmlns="http://www.w3.org/1999/xhtml" icon="${esc(it.icon)}" style="--mdc-icon-size:${size}px;color:${esc(it.color)}"></ha-icon>
+        </foreignObject>`;
+    } else if (it.text !== undefined) {
+      const anchor = it.align === "left" ? "start" : it.align === "right" ? "end" : "middle";
+      const x = it.align === "left" ? it.x + 2 : it.align === "right" ? it.x + it.w - 2 : it.x + it.w / 2;
+      const size = Math.min(it.size || 24, it.h) * 0.8;
+      content = `<text x="${x}" y="${it.y + it.h / 2}" font-size="${size}" fill="${esc(it.color)}" text-anchor="${anchor}"
+          dominant-baseline="central" textLength="${it.w - 4}" lengthAdjust="spacingAndGlyphs" data-max="${it.w - 4}">${esc(String(it.text))}</text>`;
+    }
+    return `<g${card}>${box}${content}${it.card ? `<rect x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" fill="transparent" />` : ""}</g>`;
+  });
+  return `<svg class="pv-screen" viewBox="0 0 ${r.width} ${r.height}" xmlns="http://www.w3.org/2000/svg" font-family="Sarasa Gothic, Noto Sans, Roboto, sans-serif">
+      <rect width="${r.width}" height="${r.height}" rx="8" fill="${esc(r.background)}" />${
+        r.background_picture ? `<image href="${esc(r.background_picture)}" width="${r.width}" height="${r.height}" />` : ""
+      }${parts.join("")}</svg>`;
+};
+
+/** Only shrink texts that are too wide; SVG textLength would also stretch short ones. */
+const fitTexts = (root) => {
+  for (const el of root.querySelectorAll(".pv-screen text")) {
+    el.removeAttribute("textLength");
+    try {
+      const max = Number(el.closest("svg") && el.getAttribute("data-max"));
+      if (max && el.getComputedTextLength() > max) el.setAttribute("textLength", max);
+    } catch (_err) {
+      // not rendered yet
+    }
+  }
 };
 
 class NSPanelEasyPanel extends HTMLElement {
@@ -196,6 +267,7 @@ class NSPanelEasyPanel extends HTMLElement {
 
   disconnectedCallback() {
     clearInterval(this._timer);
+    clearInterval(this._liveTimer);
     if (this._unsub) {
       this._unsub.then((unsub) => unsub()).catch(() => {});
       this._unsub = null;
@@ -272,6 +344,89 @@ class NSPanelEasyPanel extends HTMLElement {
     }
   }
 
+  // ----- live view of a panel --------------------------------------------
+
+  /** Show what a panel shows right now, refreshed every two seconds while open. */
+  _openLive(entryId) {
+    const panel = (this._panels || []).find((p) => p.entry_id === entryId);
+    if (!panel) return;
+    this._live = { entryId, name: panel.name, deviceId: panel.device_id, data: null, error: null };
+    clearInterval(this._liveTimer);
+    this._liveTimer = setInterval(() => this._loadLive(), 2000);
+    this._renderLive();
+    this._loadLive();
+  }
+
+  _closeLive() {
+    clearInterval(this._liveTimer);
+    this._liveTimer = null;
+    this._live = null;
+    this._renderLive();
+  }
+
+  async _loadLive() {
+    const live = this._live;
+    if (!live || !this._hass) return;
+    try {
+      const data = await this._hass.connection.sendMessagePromise({ type: "nspanel_easy/panel/live", entry_id: live.entryId });
+      if (this._live !== live) return;
+      live.data = data;
+      live.error = null;
+    } catch (err) {
+      if (this._live !== live) return;
+      live.error = err?.message || err?.code || String(err);
+    }
+    this._renderLive();
+  }
+
+  _pageName(page) {
+    const n = Number(page.slice(-2));
+    if (page === "home") return this._t("live_p_home");
+    if (page.startsWith("buttonpage")) return this._t("live_p_buttons", { n });
+    if (page.startsWith("entitypage")) return this._t("live_p_entities", { n });
+    return page;
+  }
+
+  _renderLive() {
+    const host = this.shadowRoot?.getElementById("live");
+    if (!host) return;
+    const live = this._live;
+    host.classList.toggle("hidden", !live);
+    if (!live) {
+      host.innerHTML = "";
+      return;
+    }
+    const d = live.data;
+    let screen = `<div class="pv-screen loading"></div>`;
+    let note = "";
+    if (live.error) {
+      note = this._t("live_error", { error: live.error });
+    } else if (d && !d.online) {
+      screen = `<div class="pv-screen live-off"><ha-icon icon="mdi:lan-disconnect"></ha-icon></div>`;
+      note = this._t("live_offline");
+    } else if (d && !d.render) {
+      screen = `<div class="pv-screen live-off"><ha-icon icon="mdi:monitor-off"></ha-icon></div>`;
+      note = this._t(d.page === "screensaver" ? "live_sleeping" : "live_unsupported", { page: d.page || "" });
+    } else if (d) {
+      screen = screenSvg(d.render);
+      note = d.page ? this._t("live_page", { page: this._pageName(d.page) }) : this._t("live_unknown");
+    }
+    host.innerHTML = `
+      <div class="live-box">
+        <div class="live-head">
+          <b>${esc(this._t("live_title", { name: live.name }))}</b>
+          <button class="icon" data-act="live-close" title="${esc(this._t("close"))}"><ha-icon icon="mdi:close"></ha-icon></button>
+        </div>
+        ${screen}
+        <p class="note">${esc(note)}</p>
+        <p class="note">${esc(this._t("live_hint"))}</p>
+        <div class="live-actions">
+          <button class="link" data-nav="/config/devices/device/${esc(live.deviceId)}"><ha-icon icon="mdi:devices"></ha-icon> ${esc(this._t("device"))}</button>
+        </div>
+      </div>`;
+    fitTexts(host);
+  }
+
   _toast(message) {
     this.dispatchEvent(new CustomEvent("hass-notification", { detail: { message }, bubbles: true, composed: true }));
   }
@@ -308,7 +463,8 @@ class NSPanelEasyPanel extends HTMLElement {
           <div id="body"><p class="empty">${esc(this._t("loading"))}</p></div>
         </div>
         <div id="view"></div>
-      </div>`;
+      </div>
+      <div id="live" class="live hidden" role="dialog" aria-modal="true"></div>`;
     const menu = document.createElement("ha-menu-button");
     menu.hass = this._hass;
     menu.narrow = this._narrow;
@@ -718,7 +874,7 @@ class NSPanelEasyPanel extends HTMLElement {
         </div>
         <div class="row-actions">
           ${admin ? `<button class="icon" data-act="resync" data-entry="${esc(p.entry_id)}" title="${esc(this._t("resync"))}" ${p.loaded && !this._busy ? "" : "disabled"}><ha-icon icon="mdi:sync"></ha-icon></button>` : ""}
-          <button class="icon" data-nav="/config/devices/device/${esc(p.device_id)}" title="${esc(this._t("device"))}"><ha-icon icon="mdi:devices"></ha-icon></button>
+          <button class="icon" data-act="live" data-entry="${esc(p.entry_id)}" title="${esc(this._t("live_title", { name: p.name }))}"><ha-icon icon="mdi:monitor-eye"></ha-icon></button>
           <button class="icon" data-open-panel="${esc(p.entry_id)}" title="${esc(this._t("settings"))}"><ha-icon icon="mdi:cog"></ha-icon></button>
         </div>
       </div>`;
@@ -733,6 +889,10 @@ class NSPanelEasyPanel extends HTMLElement {
       if (opener.dataset.openProfile) this._openView("profile", opener.dataset.openProfile);
       else if (opener.dataset.openDiag) this._openView("panel", opener.dataset.openDiag, "diagnostics");
       else this._openView("panel", opener.dataset.openPanel);
+      return;
+    }
+    if (ev.target.id === "live") {
+      this._closeLive();
       return;
     }
     const el = ev.target.closest("button");
@@ -770,7 +930,12 @@ class NSPanelEasyPanel extends HTMLElement {
       else this._open.add(key);
       this._renderBody();
     } else if (el.dataset.nav) {
+      this._closeLive();
       this._navigate(el.dataset.nav);
+    } else if (el.dataset.act === "live") {
+      this._openLive(el.dataset.entry);
+    } else if (el.dataset.act === "live-close") {
+      this._closeLive();
     } else if (el.dataset.act === "resync") {
       this._resync([el.dataset.entry]);
     } else if (el.dataset.act === "resync-selected") {
@@ -1800,38 +1965,8 @@ class NSPanelEasyEditor extends HTMLElement {
     return `${dirty ? `<span class="chip warn pv-badge">${esc(this._t("unsaved"))}</span>` : ""}${this._screen(shown)}`;
   }
 
-  /** One 480x320 screen; it scales with its container (SVG viewBox). */
   _screen(r) {
-    const parts = r.items.map((it) => {
-      const card = it.card ? ` data-pv-card="${esc(it.card)}" class="pv-hit"` : "";
-      // A crop shows the part of a full-screen picture at the component's place (Nextion "picc").
-      const box = it.crop
-        ? `<svg x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" viewBox="${it.x} ${it.y} ${it.w} ${it.h}"><image href="${esc(it.crop)}" width="${r.width}" height="${r.height}" /></svg>`
-        : "";
-      let content = "";
-      if (it.fill) {
-        content = `<rect x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" rx="1" fill="${esc(it.fill)}" />`;
-      } else if (it.picture) {
-        content = `<image href="${esc(it.picture)}" x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" />`;
-      } else if (it.icon) {
-        const size = Math.min(it.w, it.h, Math.max(it.size || 24, 20));
-        const x = it.align === "left" ? it.x : it.align === "right" ? it.x + it.w - size : it.x + (it.w - size) / 2;
-        content = `<foreignObject x="${x}" y="${it.y + (it.h - size) / 2}" width="${size}" height="${size}">
-            <ha-icon xmlns="http://www.w3.org/1999/xhtml" icon="${esc(it.icon)}" style="--mdc-icon-size:${size}px;color:${esc(it.color)}"></ha-icon>
-          </foreignObject>`;
-      } else if (it.text !== undefined) {
-        const anchor = it.align === "left" ? "start" : it.align === "right" ? "end" : "middle";
-        const x = it.align === "left" ? it.x + 2 : it.align === "right" ? it.x + it.w - 2 : it.x + it.w / 2;
-        const size = Math.min(it.size || 24, it.h) * 0.8;
-        content = `<text x="${x}" y="${it.y + it.h / 2}" font-size="${size}" fill="${esc(it.color)}" text-anchor="${anchor}"
-            dominant-baseline="central" textLength="${it.w - 4}" lengthAdjust="spacingAndGlyphs" data-max="${it.w - 4}">${esc(String(it.text))}</text>`;
-      }
-      return `<g${card}>${box}${content}${it.card ? `<rect x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" fill="transparent" />` : ""}</g>`;
-    });
-    return `<svg class="pv-screen" viewBox="0 0 ${r.width} ${r.height}" xmlns="http://www.w3.org/2000/svg" font-family="Sarasa Gothic, Noto Sans, Roboto, sans-serif">
-        <rect width="${r.width}" height="${r.height}" rx="8" fill="${esc(r.background)}" />${
-          r.background_picture ? `<image href="${esc(r.background_picture)}" width="${r.width}" height="${r.height}" />` : ""
-        }${parts.join("")}</svg>`;
+    return screenSvg(r);
   }
 
   _schedulePreview(delay) {
@@ -1859,17 +1994,8 @@ class NSPanelEasyEditor extends HTMLElement {
     this._fitTexts();
   }
 
-  /** Only shrink texts that are too wide; SVG textLength would also stretch short ones. */
   _fitTexts() {
-    for (const el of this.querySelectorAll(".pv-screen text")) {
-      el.removeAttribute("textLength");
-      try {
-        const max = Number(el.closest("svg") && el.getAttribute("data-max"));
-        if (max && el.getComputedTextLength() > max) el.setAttribute("textLength", max);
-      } catch (_err) {
-        // not rendered yet
-      }
-    }
+    fitTexts(this);
   }
 
   _openCardFromPreview(cardId) {
@@ -2278,6 +2404,12 @@ class NSPanelEasyEditor extends HTMLElement {
 if (!customElements.get("nspanel-easy-editor")) customElements.define("nspanel-easy-editor", NSPanelEasyEditor);
 
 const STYLE = `
+  .live { position: fixed; inset: 0; z-index: 10; background: rgba(0, 0, 0, 0.5); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .live.hidden { display: none; }
+  .live-box { background: var(--card-background-color, #fff); color: var(--primary-text-color); border-radius: 12px; padding: 16px; width: min(560px, 100%); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); }
+  .live-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .live-actions { display: flex; justify-content: flex-end; }
+  .live-off { display: flex; align-items: center; justify-content: center; color: #888; --mdc-icon-size: 64px; }
   :host { display: block; min-height: 100vh; background: var(--primary-background-color); color: var(--primary-text-color);
     font-family: var(--paper-font-body1_-_font-family, inherit); --tone-on: #f59e0b; --tone-alarm: #ef4444; --tone-green: #22c55e; }
   .head { display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 16px; background: var(--app-header-background-color, var(--primary-color));

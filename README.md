@@ -112,7 +112,10 @@ After installation **NSPanels** appears in the Home Assistant sidebar, with all 
 - A search field (name, area, profile or firmware) and a **Needs attention** tab with panels that are offline,
   not loaded or not compatible.
 - **Send settings again** for one panel or a selection (administrators only).
-- Shortcuts to the device and to the panel's settings.
+- **Now on the panel** (the screen icon): what the panel shows right now. The page the panel last reported,
+  drawn from its settings and the current states, refreshed every 2 seconds. Pages the live preview can't draw
+  yet (weather, details, ...) and the screensaver are named instead. The window also links to the device.
+- A shortcut to the panel's settings.
 - **General** tab (administrators): **Only administrators see this page**. Off (default): every user sees the
   overview and only administrators can change anything. On: the page disappears from other users' sidebar and
   its websocket commands refuse them. **Take over from the blueprint**: see *Coming from the blueprint*.

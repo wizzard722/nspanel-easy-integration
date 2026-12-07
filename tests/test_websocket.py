@@ -418,3 +418,40 @@ async def test_panel_diagnostics(
     result = (await client.receive_json())["result"]
     assert result["runtime"] is None
     assert result["state"] == "not_loaded"
+
+
+async def test_panel_live(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    config_entry: MockConfigEntry,
+    panel_device: dr.DeviceEntry,
+    esphome_calls: dict[str, list[ServiceCall]],
+    hass_storage_profiles: Any,
+) -> None:
+    await _setup(hass, config_entry)
+    client = await hass_ws_client(hass)
+
+    async def live() -> dict[str, Any]:
+        await client.send_json_auto_id({"type": f"{DOMAIN}/panel/live", "entry_id": config_entry.entry_id})
+        return (await client.receive_json())["result"]
+
+    def event(**data: Any) -> None:
+        hass.bus.async_fire(
+            "esphome.nspanel_easy",
+            {"device_id": panel_device.id, "device_name": "nspanel_test", "api_version": "4.0", **data},
+        )
+
+    event(type="boot", step="setup")
+    await hass.async_block_till_done()
+    result = await live()
+    assert result["online"] is True and result["page"] is None and result["render"]["page"] == "home"
+    event(type="page_changed", page="buttonpage01")
+    await hass.async_block_till_done()
+    result = await live()
+    assert result["page"] == "buttonpage01" and result["render"]["page"] == "buttonpage01"
+    event(type="page_changed", page="screensaver")
+    await hass.async_block_till_done()
+    result = await live()
+    assert result["page"] == "screensaver" and result["render"] is None
+    await client.send_json_auto_id({"type": f"{DOMAIN}/panel/live", "entry_id": "nope"})
+    assert (await client.receive_json())["error"]["code"] == "not_found"

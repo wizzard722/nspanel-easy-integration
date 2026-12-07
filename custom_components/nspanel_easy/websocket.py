@@ -65,6 +65,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     async_register_command(hass, ws_panel_overrides)
     async_register_command(hass, ws_panel_set_profile)
     async_register_command(hass, ws_preview_render)
+    async_register_command(hass, ws_panel_live)
 
 
 def _panel(hass: HomeAssistant, entry: NSPanelConfigEntry) -> dict[str, Any]:
@@ -424,6 +425,29 @@ async def ws_preview_render(hass: HomeAssistant, connection: ActiveConnection, m
         panel = {**panel_entities(hass, source.data[CONF_DEVICE_ID])}
         panel["online"] = source.state is ConfigEntryState.LOADED and source.runtime_data.available
     connection.send_result(msg["id"], render(hass, data, settings, msg["page"], panel=panel))
+
+
+@websocket_command({vol.Required("type"): f"{DOMAIN}/panel/live", vol.Required("entry_id"): str})
+@async_response
+async def ws_panel_live(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """What a panel shows right now: the page it last reported, drawn with its settings and the current states."""
+    if not _may_read(hass, connection, msg):
+        return
+    if (entry := _loaded_entry(hass, connection, msg)) is None:
+        return
+    loaded = entry.state is ConfigEntryState.LOADED
+    online = loaded and entry.runtime_data.available
+    page = entry.runtime_data.current_page if loaded else None
+    result: dict[str, Any] = {"online": online, "page": page, "render": None}
+    if online and (page or "home") in PAGES:
+        store = await async_get_profile_store(hass)
+        settings = merge_settings(
+            store.get_settings(entry.data.get(CONF_PROFILE_ID)), entry.options.get(CONF_OVERRIDES, {})
+        )
+        panel = {**panel_entities(hass, entry.data[CONF_DEVICE_ID]), "online": True}
+        data = await async_get_preview_data(hass)
+        result["render"] = render(hass, data, settings, page or "home", panel=panel)
+    connection.send_result(msg["id"], result)
 
 
 @websocket_command({vol.Required("type"): f"{DOMAIN}/panel/diagnostics", vol.Required("entry_id"): str})
