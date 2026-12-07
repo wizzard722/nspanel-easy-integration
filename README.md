@@ -102,6 +102,8 @@ integration entry only points there. Settings belong to a profile; a panel can h
 
 ### Coming from the blueprint
 
+The full step-by-step move, checks and clean-up are in [docs/migration.md](docs/migration.md).
+
 Already using the NSPanel Easy blueprint? **NSPanels → General → Take over from the blueprint** reads your
 blueprint automations (from `automations.yaml`) and makes profiles of them: date and time formats and colours,
 temperature unit, weather, outdoor and indoor temperature, the four home values (with icon and colour), the chips and the four
