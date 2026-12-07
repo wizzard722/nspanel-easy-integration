@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.25.2 – 2026-12-07
+
+**Changed**
+- ESPHome tab: every add-on has an info button that unfolds what it does (with the points to watch, such as
+  the 2 A relay limit or memory use) and a link to its page in the NSPanel Easy documentation. The climate
+  row explains the chosen mode.
+
 ## v0.25.1 – 2026-12-07
 
 **Changed**

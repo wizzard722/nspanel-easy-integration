@@ -8,7 +8,23 @@
  * and the profile, panel, preview and diagnostics commands listed in the README.
  */
 
-const VERSION = "0.25.1";
+const VERSION = "0.25.2";
+// NSPanel Easy documentation of each add-on (upstream docs site).
+const UPSTREAM_DOCS = "https://edwardtfn.github.io/NSPanel-Easy/";
+const ADDON_DOCS = {
+  upload_tft: "addon_upload_tft.html",
+  climate: "addon_climate.html",
+  climate_heat: "addon_climate.html",
+  climate_cool: "addon_climate.html",
+  climate_dual: "addon_climate.html",
+  climate_pid_single: "addon_climate.html#pid-mode-pipwm-control-for-slow-systems",
+  climate_pid_dual: "addon_climate.html#pid-mode-pipwm-control-for-slow-systems",
+  climate_backup: "addon_climate.html",
+  cover: "addon_cover.html",
+  display_light: "addon_display_light.html",
+  bluetooth_proxy: "addon_bluetooth_proxy.html",
+  espectre: "addon_espectre.html",
+};
 // Ready-made profiles (templates.py TEMPLATES), in this order in the list.
 const TEMPLATES = ["living_room", "bedroom", "kitchen", "hallway", "bathroom", "office"];
 const ESP_CLIMATE = ["climate_heat", "climate_cool", "climate_dual", "climate_pid_single", "climate_pid_dual"];
@@ -1381,6 +1397,21 @@ Object.assign(TEXTS.en, {
   addon_display_light: "Display as a light",
   addon_bluetooth_proxy: "Bluetooth proxy",
   addon_espectre: "ESPectre (Wi-Fi motion)",
+  esp_info: "What does this add-on do?",
+  esp_info_more: "More in the NSPanel Easy documentation",
+  addon_climate: "Climate",
+  addon_info_upload_tft: "Puts the display's own firmware (the TFT file) on the Nextion screen, automatically after boot when it doesn't match the firmware, or with the Update TFT display button. Included by default; only turn it off when you upload TFT files another way.",
+  addon_info_climate: "Uses the panel's relays as a thermostat with its own temperature sensor, also without network. Choose heating, cooling, both, or PID (PI/PWM) for slow systems such as underfloor heating. Each relay can switch at most 2 A.",
+  addon_info_climate_heat: "Thermostat that heats with one relay (heater_relay), using the panel's temperature sensor; it keeps working without network. Each relay switches at most 2 A.",
+  addon_info_climate_cool: "Thermostat that cools with one relay (cooler_relay), using the panel's temperature sensor; it keeps working without network. Each relay switches at most 2 A.",
+  addon_info_climate_dual: "Thermostat with a heating and a cooling relay and two setpoints (heat_cool). Each relay switches at most 2 A.",
+  addon_info_climate_pid_single: "PI/PWM control for slow systems such as underfloor heating: one valve relay that pulses, for heating or cooling chosen centrally in Home Assistant (for example together with the heat pump).",
+  addon_info_climate_pid_dual: "PI/PWM control for slow systems with separate heating and cooling relays; the panel's thermostat mode (heat, cool, heat_cool) decides.",
+  addon_info_climate_backup: "Home Assistant stays the main climate controller; when it has been away for longer than climate_backup_delay, the backup relays follow the panel's own thermostat until HA is back. Needs heating, cooling or both, and backup relays that differ from the other relays.",
+  addon_info_cover: "Drives a cover (blind, curtain) motor with the two relays. Experimental, and Home Assistant still handles the open/close commands. Each relay switches at most 2 A.",
+  addon_info_display_light: "Shows the display as a light in Home Assistant: brightness and on/off, so it can follow your lighting automations or a schedule.",
+  addon_info_bluetooth_proxy: "Makes the panel an ESPHome Bluetooth proxy: more Bluetooth range for HA and room presence of BLE tags or phones. Uses a lot of memory and makes the firmware much bigger.",
+  addon_info_espectre: "Detects motion from Wi-Fi signals (ESPectre, ESPHome 2026.11+) and wakes the display. Calibrate it with nobody in the room. It takes over relay 2's chip on the display, and is not recommended together with the Bluetooth proxy.",
   apply_profile: "Apply profile",
   apply_profile_n: "Apply profile ({n})",
   apply_to: "Profile for {n} panels",
@@ -1472,6 +1503,21 @@ Object.assign(TEXTS.nl, {
   addon_display_light: "Scherm als lamp",
   addon_bluetooth_proxy: "Bluetooth-proxy",
   addon_espectre: "ESPectre (beweging via wifi)",
+  esp_info: "Wat doet deze add-on?",
+  esp_info_more: "Meer in de NSPanel Easy-documentatie",
+  addon_climate: "Klimaat",
+  addon_info_upload_tft: "Zet de eigen firmware van het scherm (het TFT-bestand) op het Nextion-scherm: automatisch na het opstarten als die niet bij de firmware past, of met de knop Update TFT display. Staat standaard aan; zet hem alleen uit als je TFT-bestanden op een andere manier uploadt.",
+  addon_info_climate: "Gebruikt de relais van het paneel als thermostaat met de eigen temperatuursensor, ook zonder netwerk. Kies verwarmen, koelen, beide, of PID (PI/PWM) voor trage systemen zoals vloerverwarming. Elk relais schakelt maximaal 2 A.",
+  addon_info_climate_heat: "Thermostaat die verwarmt met een relais (heater_relay), op de temperatuursensor van het paneel; werkt ook zonder netwerk. Elk relais schakelt maximaal 2 A.",
+  addon_info_climate_cool: "Thermostaat die koelt met een relais (cooler_relay), op de temperatuursensor van het paneel; werkt ook zonder netwerk. Elk relais schakelt maximaal 2 A.",
+  addon_info_climate_dual: "Thermostaat met een relais voor verwarmen en een voor koelen, en twee instelpunten (heat_cool). Elk relais schakelt maximaal 2 A.",
+  addon_info_climate_pid_single: "PI/PWM-regeling voor trage systemen zoals vloerverwarming: een kleprelais dat pulseert, voor verwarmen of koelen zoals centraal in Home Assistant gekozen (bijvoorbeeld samen met de warmtepomp).",
+  addon_info_climate_pid_dual: "PI/PWM-regeling voor trage systemen met aparte relais voor verwarmen en koelen; de thermostaatstand van het paneel (heat, cool, heat_cool) bepaalt.",
+  addon_info_climate_backup: "Home Assistant blijft de hoofdregeling; is HA langer dan climate_backup_delay weg, dan volgen de noodrelais de eigen thermostaat van het paneel tot HA terug is. Vraagt verwarmen, koelen of beide, en noodrelais die verschillen van de andere relais.",
+  addon_info_cover: "Stuurt de motor van zonwering of een rolluik aan met de twee relais. Experimenteel, en Home Assistant verwerkt de open/dicht-commando's nog. Elk relais schakelt maximaal 2 A.",
+  addon_info_display_light: "Toont het scherm als lamp in Home Assistant: helderheid en aan/uit, zodat het je verlichtingsautomatiseringen of een schema kan volgen.",
+  addon_info_bluetooth_proxy: "Maakt het paneel een ESPHome Bluetooth-proxy: meer Bluetooth-bereik voor HA en aanwezigheid per kamer van BLE-tags of telefoons. Gebruikt veel geheugen en maakt de firmware flink groter.",
+  addon_info_espectre: "Ziet beweging aan de hand van wifi-signalen (ESPectre, ESPHome 2026.11+) en maakt het scherm wakker. Kalibreer met niemand in de kamer. Neemt de chip van relais 2 op het scherm over, en wordt afgeraden samen met de Bluetooth-proxy.",
   apply_profile: "Profiel toepassen",
   apply_profile_n: "Profiel toepassen ({n})",
   apply_to: "Profiel voor {n} panelen",
@@ -3265,30 +3311,46 @@ class NSPanelEasyEditor extends HTMLElement {
     this._render();
   }
 
+  /** The add-on's name with an info button; its explanation shows below the row when opened. */
+  _addonLabel(key, label) {
+    const open = this._espInfo?.has(key);
+    return `<span class="addon-name">${esc(label || this._t(`addon_${key}`))}
+      <button class="icon small" data-eact="esp-info" data-key="${key}" title="${esc(this._t("esp_info"))}" aria-expanded="${open ? "true" : "false"}">
+        <ha-icon icon="${open ? "mdi:information" : "mdi:information-outline"}"></ha-icon></button></span>`;
+  }
+
+  _addonInfo(key) {
+    if (!this._espInfo?.has(key)) return "";
+    const doc = ADDON_DOCS[key];
+    return `<div class="addon-info">${esc(this._t(`addon_info_${key}`))}${
+      doc ? ` <a href="${UPSTREAM_DOCS}${doc}" target="_blank" rel="noreferrer">${esc(this._t("esp_info_more"))}</a>` : ""
+    }</div>`;
+  }
+
   _renderEspAddons(e) {
     const d = this._espDraft;
     if (!this.admin || !e.writable || !d) {
       return Object.entries(e.addons || {})
         .map(
-          ([key, on]) => `<div class="kv"><span>${esc(this._t(`addon_${key}`))}</span>
-            <span class="chip ${on ? "ok" : ""}">${esc(this._t(on ? "esp_on" : "esp_off"))}</span></div>`,
+          ([key, on]) => `<div class="kv">${this._addonLabel(key)}
+            <span class="chip ${on ? "ok" : ""}">${esc(this._t(on ? "esp_on" : "esp_off"))}</span></div>${this._addonInfo(key)}`,
         )
         .join("") + (this.admin && !e.writable ? `<p class="note">${esc(this._t("esp_read_only"))}</p>` : "");
     }
     const climate = ESP_CLIMATE.find((m) => d.addons[m]) || "";
     const relay = (key) => `<div class="kv"><span>${esc(this._t(`esp_${key}`))}</span><span>
         <select data-esp-sub="${key}">${["0", "1", "2"].map((v) => `<option value="${v}" ${d.subs[key] === v ? "selected" : ""}>${esc(this._t(`esp_relay_${v}`))}</option>`).join("")}</select></span></div>`;
-    const toggle = (key, disabled) => `<div class="kv"><span>${esc(this._t(`addon_${key}`))}</span>
-        <input type="checkbox" class="switch" data-esp-addon="${key}" ${d.addons[key] ? "checked" : ""} ${disabled ? "disabled" : ""} /></div>`;
+    const toggle = (key, disabled) => `<div class="kv">${this._addonLabel(key)}
+        <input type="checkbox" class="switch" data-esp-addon="${key}" ${d.addons[key] ? "checked" : ""} ${disabled ? "disabled" : ""} /></div>${this._addonInfo(key)}`;
     const changes = this._espChanges();
     const heats = ["climate_heat", "climate_dual", "climate_pid_single", "climate_pid_dual"].includes(climate);
     const cools = ["climate_cool", "climate_dual", "climate_pid_dual"].includes(climate);
     return `
       ${toggle("upload_tft")}
-      <div class="kv"><span>${esc(this._t("esp_climate"))}</span><span><select data-esp-climate>
+      <div class="kv">${this._addonLabel(climate || "climate", this._t("esp_climate"))}<span><select data-esp-climate>
         <option value="" ${climate ? "" : "selected"}>${esc(this._t("esp_climate_none"))}</option>
         ${ESP_CLIMATE.map((m) => `<option value="${m}" ${m === climate ? "selected" : ""}>${esc(this._t(`addon_${m}`))}</option>`).join("")}
-      </select></span></div>
+      </select></span></div>${this._addonInfo(climate || "climate")}
       ${heats ? relay("heater_relay") : ""}
       ${cools ? relay("cooler_relay") : ""}
       ${toggle("climate_backup", !["climate_heat", "climate_cool", "climate_dual"].includes(climate))}
@@ -3474,6 +3536,12 @@ class NSPanelEasyEditor extends HTMLElement {
     } else if (el.dataset.eact === "esp-undo") {
       this._espDraftFrom(this._esp);
       this._render();
+    } else if (el.dataset.eact === "esp-info") {
+      this._espInfo = this._espInfo || new Set();
+      const key = el.dataset.key;
+      if (this._espInfo.has(key)) this._espInfo.delete(key);
+      else this._espInfo.add(key);
+      this._render();
     } else if (el.dataset.eact === "esp-refresh") {
       this._esp = null;
       this._render();
@@ -3609,6 +3677,11 @@ const STYLE = `
   .link.name:hover { text-decoration: underline; }
   .icon.update { color: var(--tone-on, #ff9800); }
   .link ha-icon { --mdc-icon-size: 18px; flex: none; }
+  .addon-name { display: inline-flex; align-items: center; gap: 2px; }
+  .icon.small { --mdc-icon-size: 18px; padding: 2px; }
+  .addon-info { margin: -4px 0 8px; padding: 8px 12px; border-radius: 8px; background: var(--secondary-background-color);
+    color: var(--secondary-text-color); font-size: 13px; line-height: 1.5; }
+  .addon-info a { color: var(--primary-color); }
   .tplinfo { display: flex; gap: 10px; align-items: flex-start; padding: 10px 16px; margin-bottom: 12px; border-radius: 12px;
     background: var(--secondary-background-color); color: var(--secondary-text-color); font-size: 13px; line-height: 1.5; }
   .tplinfo ha-icon { color: var(--primary-color); flex: none; }
