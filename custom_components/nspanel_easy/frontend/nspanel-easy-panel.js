@@ -8,7 +8,7 @@
  * and the profile, panel, preview and diagnostics commands listed in the README.
  */
 
-const VERSION = "0.17.1";
+const VERSION = "0.17.2";
 const PV_PAGES = ["home", "buttonpage01", "buttonpage02", "buttonpage03", "buttonpage04", "entitypage01", "entitypage02", "entitypage03", "entitypage04"];
 const SWIPE_MIN = 40; // px
 
@@ -713,7 +713,7 @@ class NSPanelEasyPanel extends HTMLElement {
 
   _renderImport() {
     const imp = this._import;
-    let body = `<div class="actions"><button class="primary ghost" data-act="imp-load">${esc(this._t("imp_load"))}</button></div>`;
+    let body = "";
     if (imp?.loading) body = `<p class="note">${esc(this._t("loading"))}</p>`;
     else if (imp?.list && !imp.list.length) body = `<p class="note">${esc(this._t("imp_none"))}</p>`;
     else if (imp?.list) {
@@ -750,8 +750,9 @@ class NSPanelEasyPanel extends HTMLElement {
           <span class="tile plain"><ha-icon icon="mdi:file-import-outline"></ha-icon></span>
           <span class="grp-text"><span class="grp-title">${esc(this._t("imp_title"))}</span>
             <span class="grp-sum">${esc(this._t("imp_hint"))}</span></span>
+          <button class="primary ghost" data-act="imp-load" ${imp?.loading ? "disabled" : ""}>${esc(this._t("imp_load"))}</button>
         </div>
-        <div class="grp-body pinfo">${body}</div>
+        ${body ? `<div class="grp-body pinfo">${body}</div>` : ""}
       </div>`;
   }
 

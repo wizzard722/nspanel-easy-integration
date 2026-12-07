@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.17.2 – 2026-12-07
+
+**Changed**
+- *Find blueprint automations* now sits in the header of the *Take over from the blueprint* card.
+
+
 ## v0.17.1 – 2026-12-07
 
 **Fixed**
