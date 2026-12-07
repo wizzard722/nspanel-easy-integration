@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
+from aiohttp import ClientTimeout
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -24,6 +25,7 @@ _LOGGER = logging.getLogger(__name__)
 
 LATEST_URL = "https://api.github.com/repos/edwardtfn/NSPanel-Easy/releases/latest"
 CHECK_EVERY = timedelta(hours=6)
+TIMEOUT = ClientTimeout(total=15)
 
 
 @dataclass
@@ -83,7 +85,7 @@ async def async_check(hass: HomeAssistant) -> Release:
     known.checking = True
     try:
         session = async_get_clientsession(hass)
-        async with session.get(LATEST_URL, headers={"Accept": "application/vnd.github+json"}, timeout=15) as resp:
+        async with session.get(LATEST_URL, headers={"Accept": "application/vnd.github+json"}, timeout=TIMEOUT) as resp:
             if resp.status != 200:
                 raise ValueError(f"GitHub answered {resp.status}")
             data = await resp.json()
