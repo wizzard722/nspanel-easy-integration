@@ -7,6 +7,10 @@
   what the panel shows right now: the page it last reported, drawn from its settings and the current states,
   refreshed every 2 seconds. The device link moved into that window (and stays on the panel's settings page).
 
+**Removed**
+- The daily check for new NSPanel Easy releases (`upstream-check.yml`, `scripts/check_upstream.py`), including
+  the job that let Claude open a pull request. New releases are followed by hand.
+
 
 ## v0.11.0 – 2026-12-07
 

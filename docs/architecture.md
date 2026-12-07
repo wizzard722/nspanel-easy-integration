@@ -60,8 +60,8 @@ firmware and changes nothing there.
    blueprint, so a panel looks and works the same after switching.
 7. **Quality is a requirement.** The target is Integration Quality Scale Platinum: strict typing, ≥ 95% test
    coverage, translatable texts, diagnostics and repairs. `quality_scale.yaml` tracks the status.
-8. **Following upstream is the machine's job.** A daily workflow compares the latest NSPanel Easy release with
-   `upstream.json` and opens an issue with the differences.
+8. **Following upstream is done by hand.** `upstream.json` records which NSPanel Easy release the integration
+   follows; a new release is ported on request (the automatic check was removed, see ADR 0006).
 9. **The page shows, Python decides.** The sidebar page gets ready-made data through the websocket and computes
    nothing that is needed elsewhere. All rules and checks live in Python, where they are tested.
 10. **Everyone may look, administrators change.** Reading is open to every user unless an administrator limits

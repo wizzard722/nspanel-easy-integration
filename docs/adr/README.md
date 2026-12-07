@@ -10,7 +10,7 @@ set the status to *Proposed* until it is accepted.
 | [0003](0003-esphome-as-transport.md) | ESPHome as transport, entities on the existing device | Accepted |
 | [0004](0004-profiles-with-overrides.md) | Profiles with overrides per panel | Accepted |
 | [0005](0005-live-preview-from-tft-sources.md) | Live preview from the TFT source files and the icon set | Accepted |
-| [0006](0006-follow-upstream.md) | Follow upstream releases automatically | Accepted |
+| [0006](0006-follow-upstream.md) | Follow upstream releases automatically | Withdrawn |
 | [0007](0007-quality-target-platinum.md) | Quality target Platinum | Accepted |
 | [0008](0008-mit-license.md) | MIT license with attribution | Accepted |
 | [0009](0009-own-sidebar-page.md) | Own NSPanels sidebar page next to the config flow | Accepted |

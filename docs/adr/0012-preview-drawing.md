@@ -24,4 +24,4 @@ same icons as Home Assistant's own `ha-icon`.
 
 - No fonts shipped; the preview stays small and uses Home Assistant's icon set.
 - Close to the panel, not pixel-exact: fonts and button pictures differ slightly. The page says so.
-- When upstream changes a layout or icon rule, the daily upstream check reports it and the script is run again.
+- When upstream changes a layout or icon rule, the script is run again when the release is ported.

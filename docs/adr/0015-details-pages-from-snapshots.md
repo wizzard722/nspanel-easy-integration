@@ -26,4 +26,4 @@ The blueprint polls with wait templates to find out when to send a new snapshot.
 ## Consequences
 
 - A panel can only change the entity whose page it shows, in that entity's own domain.
-- The attribute lists must follow upstream; the upstream check (ADR 0006) must look at `snapshot_attributes`.
+- The attribute lists must follow upstream; a port of a new upstream release must check `snapshot_attributes`.

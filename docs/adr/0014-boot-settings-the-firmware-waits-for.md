@@ -24,5 +24,5 @@ as the blueprint does. A click on a hardware button whose entity is the panel's 
 ## Consequences
 
 - Panels show the Wi-Fi icon and hardware button bars/labels without the blueprint.
-- When upstream adds a new readiness flag, the panel goes back to "not ready": the upstream check (ADR 0006)
+- When upstream adds a new readiness flag, the panel goes back to "not ready": a port of a new upstream release
   must look at `is_blueprint_fully_ready` in each new release.

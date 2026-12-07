@@ -1,6 +1,7 @@
 # 0006. Follow upstream releases automatically
 
-- Status: Accepted
+- Status: Withdrawn (2026-12-07): the workflow and script were removed at the owner's request; upstream releases
+  are followed by hand. `upstream.json` still records the release the integration follows.
 - Date: 2026-12-06
 
 ## Context
