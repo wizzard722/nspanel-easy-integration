@@ -250,3 +250,23 @@ async def test_render_entity_pages(hass: HomeAssistant) -> None:
     assert home["bt_entities"]["card"] == "entities_1" and home["bt_qrcode"]["card"] == "qrcode"
     assert home["bt_entities"]["icon"] == "mdi:format-list-bulleted-square"
     assert _items(render(hass, data, {}, "entitypage04", now))["page_label"]["text"] == ""
+
+
+async def test_render_climate_chip(hass: HomeAssistant) -> None:
+    """The climate chip shows like on the panel: always, or only while the climate is active."""
+    hass.states.async_set("climate.room", "heat", {"hvac_action": "idle"})
+    data = await async_get_preview_data(hass)
+    settings: dict[str, Any] = {"climate_entity": "climate.room", "climate_chip_visibility": "always"}
+    chip = _items(render(hass, data, settings, "home"))["chip_climate"]
+    assert (chip["icon"], chip["entity"], chip["color"], chip["card"]) == (
+        "mdi:thermometer",
+        "climate.room",
+        "#5c5c5c",
+        "climate",
+    )
+    assert "chip_climate" not in _items(render(hass, data, {**settings, "climate_chip_visibility": ""}, "home"))
+    hass.states.async_set("climate.room", "heat", {"hvac_action": "heating"})
+    assert _items(render(hass, data, {"climate_entity": "climate.room"}, "home"))["chip_climate"]["icon"] == (
+        "mdi:thermometer-lines"
+    )
+    assert "chip_climate" not in _items(render(hass, data, settings, "buttonpage01"))

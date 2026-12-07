@@ -42,6 +42,17 @@ STYLES: tuple[tuple[str, list[int], str], ...] = (
     ("idle", COLOR_OFF, ""),  # mdi:thermometer
 )
 DEFAULT_ICON = ""  # mdi:thermostat
+# The same icons by name, for the live preview, which draws mdi names.
+ICON_NAMES: dict[str, str] = {
+    "\ue392": "mdi:thermostat",
+    "\ue069": "mdi:autorenew",
+    "\ue50f": "mdi:thermometer-lines",
+    "\ue716": "mdi:snowflake",
+    "\ue58d": "mdi:water-percent",
+    "\ue20f": "mdi:fan",
+    "\uf8f1": "mdi:refresh-auto",
+    "\ue50e": "mdi:thermometer",
+}
 
 
 def climate_entity(settings: Mapping[str, Any]) -> str:
@@ -88,10 +99,8 @@ def boot_calls(settings: Mapping[str, Any], thermostat: str | None, friendly_nam
     return calls
 
 
-def chip_call(settings: Mapping[str, Any], state: State | None, thermostat: str | None) -> Call | None:
-    """The climate chip on the home page: icon and colour by what the climate does, black when hidden."""
-    if not climate_entity(settings) or is_embedded(settings, thermostat) or state is None:
-        return None
+def chip_style(settings: Mapping[str, Any], state: State) -> tuple[str, list[int], bool]:
+    """Icon glyph, colour and visibility of the climate chip for the climate's state."""
     has_value = state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN)
     action = state.attributes.get("hvac_action")
     known_action = isinstance(action, str) and action and action not in (STATE_UNAVAILABLE, STATE_UNKNOWN)
@@ -104,6 +113,14 @@ def chip_call(settings: Mapping[str, Any], state: State | None, thermostat: str 
         if match in current:
             icon, color = style_icon, style_color
             break
+    return icon, color, visible
+
+
+def chip_call(settings: Mapping[str, Any], state: State | None, thermostat: str | None) -> Call | None:
+    """The climate chip on the home page: icon and colour by what the climate does, black when hidden."""
+    if not climate_entity(settings) or is_embedded(settings, thermostat) or state is None:
+        return None
+    icon, color, visible = chip_style(settings, state)
     return (
         "icon",
         {

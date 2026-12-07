@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.26.3 – 2026-12-07
+
+**Fixed**
+- The live preview and *Now on panel* draw the climate chip, like the panel does (always, or while the climate is
+  active, per *Climate chip*); tapping it opens the Climate card.
+- *Own setting for this panel* on a card whose settings the profile only partly fills (such as Climate without
+  climate page buttons) fell back to *From profile* after saving. A card now counts as the panel's own when any of
+  its settings is, and saving stores the values the card shows.
+
 ## v0.26.2 – 2026-12-07
 
 **Fixed**

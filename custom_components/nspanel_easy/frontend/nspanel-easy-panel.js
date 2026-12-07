@@ -8,7 +8,7 @@
  * and the profile, panel, preview and diagnostics commands listed in the README.
  */
 
-const VERSION = "0.26.2";
+const VERSION = "0.26.3";
 // NSPanel Easy documentation of each add-on (upstream docs site).
 const UPSTREAM_DOCS = "https://edwardtfn.github.io/NSPanel-Easy/";
 const ADDON_DOCS = {
@@ -3164,7 +3164,7 @@ class NSPanelEasyEditor extends HTMLElement {
 
   _renderCard(card, open) {
     const panel = this._mode === "panel";
-    const own = panel && card.keys.every((k) => this._own.has(k));
+    const own = panel && card.keys.some((k) => this._own.has(k));
     const chip = panel ? `<span class="chip ${own ? "warn" : "ok"}">${esc(this._t(own ? "own_chip" : "from_profile"))}</span>` : "";
     const editable = this.admin && (!panel || own);
     return `
@@ -3748,7 +3748,14 @@ class NSPanelEasyEditor extends HTMLElement {
       } else {
         const set = {};
         for (const key of this._own) {
-          if (!this._baseOwn.has(key) || !same(this._draft[key], this._base[key])) set[key] = this._draft[key];
+          let value = this._draft[key];
+          if (value === undefined) {
+            // Not set in the profile either: store the value the card shows, so the card stays the panel's own
+            const field = CARDS.flatMap((c) => c.fields || []).find((f) => f.key === key);
+            value = field?.get ? field.get(this._draft) : undefined;
+            if (value === "" || value === null || (Array.isArray(value) && !value.length)) value = undefined;
+          }
+          if (value !== undefined && (!this._baseOwn.has(key) || !same(value, this._base[key]))) set[key] = value;
         }
         const reset = [...this._baseOwn].filter((k) => !this._own.has(k));
         const result = await this._ws({ type: "nspanel_easy/panel/overrides", entry_id: this._id, set, reset });

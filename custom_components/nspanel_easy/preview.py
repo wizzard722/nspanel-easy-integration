@@ -21,6 +21,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
+from .climate_page import ICON_NAMES, chip_style, climate_entity
 from .const import (
     BUTTON_PAGES,
     CHIP_COUNT,
@@ -325,6 +326,19 @@ def render(
         if rst is not None and rst.state == STATE_ON:
             color = hex_color(hardware[f"relay{number}_icon_color"], COLOR_ON)
             put(f"chip_relay{number}", icon=hardware[f"relay{number}_icon"], entity=rst.entity_id, color=color)
+
+    # The climate chip: drawn by the panel's own thermostat or pushed by the integration, the same way.
+    climate = climate_entity(settings) if chips_here else ""
+    if (cst := state(climate)) is not None:
+        glyph, rgb, visible = chip_style(settings, cst)
+        if visible:
+            put(
+                "chip_climate",
+                "climate",
+                icon=ICON_NAMES.get(glyph, "mdi:thermostat"),
+                entity=climate,
+                color=hex_color(rgb, COLOR_OFF),
+            )
 
     # Chips: on the home page, and on the button pages when the firmware shows them there.
     for index, chip in enumerate(settings.get(CONF_CHIPS, [])[:CHIP_COUNT] if chips_here else [], start=1):
