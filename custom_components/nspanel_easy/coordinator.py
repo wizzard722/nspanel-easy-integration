@@ -18,7 +18,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
-from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event, async_track_time_interval
 from homeassistant.util import dt as dt_util
 
@@ -67,6 +67,7 @@ from .const import (
 from .entity_pages import CONF_QRCODE, page_calls, page_entities, qrcode_call
 from .entity_pages import boot_calls as entity_boot_calls
 from .hardware import boot_calls, button_entity, button_on, hardware_button, hardware_settings, home_button_bindings
+from .health import PanelHealth
 from .icons import icon_names_block
 from .models import NSPanelConfigEntry
 from .preview import async_get_preview_data, entity_icon, panel_entities, remote_component
@@ -103,6 +104,7 @@ class NSPanelCoordinator:
         self._listeners: list[Callable[[], None]] = []
         self.compatibility: str = "unknown"
         self._available = False
+        self.health = PanelHealth(hass, self.device_id, lambda: self.name)
         self.last_settings_sent: datetime | None = None
         self.last_event: datetime | None = None
         self.api_version: str | None = None
@@ -142,6 +144,16 @@ class NSPanelCoordinator:
         if panel_entities:
             self._unsubs.append(async_track_state_change_event(self.hass, panel_entities, self._panel_state_changed))
         self._available = self._panel_online()
+        self.health.online_changed(self._available)
+        self._unsubs.append(async_dispatcher_connect(self.hass, SIGNAL_PANELS_UPDATED, self._check_firmware))
+        self._unsubs.append(
+            self.hass.bus.async_listen(
+                dr.EVENT_DEVICE_REGISTRY_UPDATED,
+                self._device_updated,
+                self._own_device,
+            )
+        )
+        self._check_firmware()
         await self.async_mark_settings_stale()
         self.entry.async_create_background_task(self.hass, self.async_read_esphome(), "nspanel_easy esphome options")
 
@@ -189,6 +201,7 @@ class NSPanelCoordinator:
         else:
             _LOGGER.info("NSPanel %s is offline", self.name)
         self._record("online" if online else "offline")
+        self.health.online_changed(online)
         self._notify()
 
     # ----- listeners for entities ----------------------------------------
@@ -251,7 +264,21 @@ class NSPanelCoordinator:
             )
         await self.async_mark_settings_stale()
 
+    @callback
+    def _own_device(self, data: Mapping[str, Any]) -> bool:
+        return bool(data.get("device_id") == self.device_id)
+
+    @callback
+    def _device_updated(self, _event: Event[dr.EventDeviceRegistryUpdatedData]) -> None:
+        self._check_firmware()
+
+    @callback
+    def _check_firmware(self) -> None:
+        device = self._device()
+        self.health.firmware_seen(device.sw_version if device else None)
+
     async def async_stop(self) -> None:
+        self.health.stop()
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()

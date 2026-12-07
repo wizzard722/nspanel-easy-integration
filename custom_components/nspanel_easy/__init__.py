@@ -8,8 +8,12 @@ from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType
 
+from . import upstream
 from .const import CONF_DEVICE_ID, DEVICE_MODELS, DOMAIN
 from .coordinator import NSPanelCoordinator
 from .models import NSPanelConfigEntry
@@ -39,6 +43,15 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.bus.async_listen(dr.EVENT_DEVICE_REGISTRY_UPDATED, _device_registry_updated)
     for device in list(dr.async_get(hass).devices.values()):
         async_discover_device(hass, device)
+
+    # The newest NSPanel Easy release, for the firmware repair issues (at most every six hours).
+    @callback
+    def _check_release(_arg: object = None) -> None:
+        if hass.config_entries.async_entries(DOMAIN):
+            upstream.check_if_due(hass)
+
+    async_at_started(hass, _check_release)
+    async_track_time_interval(hass, _check_release, upstream.CHECK_EVERY, cancel_on_shutdown=True)
     return True
 
 
@@ -76,6 +89,13 @@ async def async_unload_entry(hass: HomeAssistant, entry: NSPanelConfigEntry) -> 
     """Unload a panel."""
     unloaded: bool = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     return unloaded
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: NSPanelConfigEntry) -> None:
+    """The panel is removed: drop its repair issues."""
+    device_id = entry.data[CONF_DEVICE_ID]
+    for issue_id in (f"offline_{device_id}", f"update_{device_id}", f"version_{device_id}"):
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
 
 
 async def async_remove_config_entry_device(

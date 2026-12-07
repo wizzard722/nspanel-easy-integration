@@ -73,7 +73,9 @@ rules:
   exception-translations: done
   icon-translations: done
   reconfiguration-flow: done
-  repair-issues: done
+  repair-issues:
+    status: done
+    comment: Incompatible firmware/API, a panel offline for 15 minutes, firmware older than the newest release.
   stale-devices: done
 
   # Platinum

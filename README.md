@@ -16,7 +16,8 @@ firmware. It replaces the NSPanel Easy blueprint: no more automation per panel, 
 - Answers the panel's requests (settings, icon names) and runs button presses.
 - Lets the panel follow entities itself through the firmware's API subscriptions: no automation run per state change.
 - Profiles: set up once, use on every panel. Each panel can override settings.
-- Checks the firmware and API version and reports problems in **Repairs**.
+- Checks the firmware and API version and reports problems in **Repairs**, as well as a panel that stays
+  offline for 15 minutes and a panel whose firmware is older than the newest NSPanel Easy release.
 - An **NSPanels** page in the sidebar with all panels at a glance.
 
 ### Use cases
@@ -337,6 +338,8 @@ don't ask at the same moment.
 | The panel is not in the list during setup | Check that it is in ESPHome with model `NSPanel-Easy` and online. |
 | *Firmware is too old* | Install the latest NSPanel Easy firmware from the ESPHome dashboard. |
 | Repair *Integration outdated* | The firmware is newer than the integration supports. Update the integration and hold firmware updates until then. |
+| Repair *NSPanel offline* | The panel has been unavailable in ESPHome for 15 minutes. Check power and Wi-Fi; the repair clears itself when the panel is back. |
+| Repair *New NSPanel Easy firmware* | Build and install with the orange update icon on the NSPanels page; the repair clears itself once the panel runs the newest release. |
 | The screen shows old settings | Press **Resend settings**, or use **Send settings again** on the NSPanels page. |
 | An orange house icon next to the clock | The panel has not had all its start settings. Press **Resend settings** (v0.7.0 and later send all of them). |
 | The panel does things twice | Turn off the old blueprint automation (taking over can do that for you). |

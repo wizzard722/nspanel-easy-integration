@@ -130,6 +130,14 @@
     "integration_outdated": {
       "title": "NSPanel Easy-integratie verouderd voor {panel}",
       "description": "De firmware van {panel} gebruikt een nieuwere API dan deze integratie. Werk de NSPanel Easy-integratie bij."
+    },
+    "panel_offline": {
+      "title": "NSPanel offline: {panel}",
+      "description": "{panel} is al meer dan {minutes} minuten offline. Controleer de stroom en wifi, en of het paneel online is in ESPHome. Deze melding verdwijnt als het paneel terug is."
+    },
+    "firmware_update": {
+      "title": "Nieuwe NSPanel Easy-firmware voor {panel}",
+      "description": "{panel} draait firmware {current}; de nieuwste NSPanel Easy-release is {latest}. Bouw en installeer die met het oranje update-icoon op de [NSPanels-pagina]({url}). Deze melding verdwijnt als het paneel de nieuwste release draait."
     }
   },
   "services": {

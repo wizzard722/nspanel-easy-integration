@@ -130,6 +130,14 @@
     "integration_outdated": {
       "title": "NSPanel Easy integration outdated for {panel}",
       "description": "The firmware of {panel} uses a newer API than this integration. Update the NSPanel Easy integration."
+    },
+    "panel_offline": {
+      "title": "NSPanel offline: {panel}",
+      "description": "{panel} has been offline for more than {minutes} minutes. Check its power and Wi-Fi, and whether it is online in ESPHome. This message disappears when the panel is back."
+    },
+    "firmware_update": {
+      "title": "New NSPanel Easy firmware for {panel}",
+      "description": "{panel} runs firmware {current}; the newest NSPanel Easy release is {latest}. Build and install it with the orange update icon on the [NSPanels page]({url}). This message disappears when the panel runs the newest release."
     }
   },
   "services": {

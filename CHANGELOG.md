@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.24.0 – 2026-12-07
+
+**New**
+- **Panel health in Repairs**: a warning when a panel has been offline for 15 minutes, and one when its
+  firmware is older than the newest NSPanel Easy release (with a link to the release). Both clear themselves
+  when the panel is back or updated, and are removed with the panel.
+- The newest-release check now also runs in the background after Home Assistant starts and every six hours,
+  not only when the NSPanels page is open.
+
 ## v0.23.0 – 2026-12-07
 
 **Quality scale**
