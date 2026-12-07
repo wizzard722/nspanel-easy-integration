@@ -8,7 +8,7 @@
  * and the profile, panel, preview and diagnostics commands listed in the README.
  */
 
-const VERSION = "0.6.0";
+const VERSION = "0.6.2";
 
 const TEXTS = {
   en: {
@@ -568,10 +568,16 @@ class NSPanelEasyPanel extends HTMLElement {
           ]
             .filter(Boolean)
             .join(" \u00b7 ");
-          return `<label class="row imp">
+          return `<div class="row imp">
             <input type="checkbox" data-imp="${esc(a.automation_id)}" ${imp.selected.has(a.automation_id) ? "checked" : ""} />
-            <span class="row-text"><span class="row-title">${esc(a.name)}</span><span class="row-meta">${esc(meta)}</span></span>
-          </label>`;
+            <span class="row-text"><span class="row-title">${esc(a.name)}</span><span class="row-meta">${esc(meta)}</span>
+              ${
+                a.not_taken?.length
+                  ? `<details class="row-meta"><summary>${esc(this._count("imp_not_taken", a.not_taken.length))}</summary>
+                      <code>${a.not_taken.map(esc).join(", ")}</code></details>`
+                  : ""
+              }</span>
+          </div>`;
         })
         .join("");
       body = `${rows}
@@ -904,7 +910,9 @@ Object.assign(TEXTS.en, {
   imp_done: "{p} profiles made from {n} automations.",
   imp_done_one: "{p} profile made from {n} automations.",
   imp_counts: "{v} values \u00b7 {c} chips \u00b7 {b} buttons",
-  imp_rest: "Pages the integration does not handle yet (entities, climate, alarm, ...) stay in the automation.",
+  imp_rest: "Pages the integration does not handle yet (entities, climate, alarm, ...) stay in the automation. All inputs are kept with the profile, so later versions can take over more without importing again.",
+  imp_not_taken: "{n} settings not taken over yet",
+  imp_not_taken_one: "{n} setting not taken over yet",
 });
 Object.assign(TEXTS.nl, {
   imp_title: "Overnemen uit de blueprint",
@@ -919,7 +927,9 @@ Object.assign(TEXTS.nl, {
   imp_done: "{p} profielen gemaakt van {n} automatiseringen.",
   imp_done_one: "{p} profiel gemaakt van {n} automatiseringen.",
   imp_counts: "{v} waarden \u00b7 {c} chips \u00b7 {b} knoppen",
-  imp_rest: "Pagina's die de integratie nog niet doet (entiteiten, klimaat, alarm, ...) blijven in de automatisering.",
+  imp_rest: "Pagina's die de integratie nog niet doet (entiteiten, klimaat, alarm, ...) blijven in de automatisering. Alle instellingen worden bij het profiel bewaard, zodat latere versies meer kunnen overnemen zonder opnieuw te importeren.",
+  imp_not_taken: "{n} instellingen nog niet overgenomen",
+  imp_not_taken_one: "{n} instelling nog niet overgenomen",
 });
 
 // ----- editor: profile and panel screens (v0.3.0) --------------------------
@@ -1928,8 +1938,9 @@ const STYLE = `
   .fallback input[type=text] { padding: 8px; border-radius: 6px; border: 1px solid var(--divider-color); font: inherit; }
   .err { color: var(--tone-alarm); font-size: 13px; }
   .grow { flex: 1; }
-  .row.imp { cursor: pointer; padding: 10px 0; }
+  .row.imp { padding: 10px 0; }
   .row.imp .row-text { display: flex; flex-direction: column; }
+  .row.imp details code { font-size: 12px; word-break: break-word; }
   .opt { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; }
   .primary.ghost { background: none; color: var(--primary-color); border: 1px solid var(--primary-color); }
   .primary.danger { background: var(--tone-alarm); }

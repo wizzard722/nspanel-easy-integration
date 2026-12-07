@@ -457,7 +457,8 @@ def ws_panel_diagnostics(hass: HomeAssistant, connection: ActiveConnection, msg:
 async def ws_import_list(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """The NSPanel Easy blueprint automations that can be taken over."""
     found = await async_find(hass)
-    connection.send_result(msg["id"], {"automations": [{k: v for k, v in a.items() if k != "settings"} for a in found]})
+    hidden = ("settings", "inputs")
+    connection.send_result(msg["id"], {"automations": [{k: v for k, v in a.items() if k not in hidden} for a in found]})
 
 
 @websocket_command(
@@ -492,7 +493,10 @@ async def ws_import_apply(hass: HomeAssistant, connection: ActiveConnection, msg
     profiles = []
     for group in groups:
         name = group[0]["name"][:64] if len(group) == 1 else f"{group[0]['name'][:56]} (+{len(group) - 1})"
-        profile_id = await store.async_create(name, group[0]["settings"])
+        blueprint = {
+            "automations": {a["automation_id"]: {"name": a["name"], "inputs": a["inputs"]} for a in group},
+        }
+        profile_id = await store.async_create(name, group[0]["settings"], blueprint)
         panels = []
         if msg["assign"]:
             for automation in group:

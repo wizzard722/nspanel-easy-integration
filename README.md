@@ -78,11 +78,12 @@ integration entry only points there. Settings belong to a profile; a panel can h
 
 Already using the NSPanel Easy blueprint? **NSPanels → General → Take over from the blueprint** reads your
 blueprint automations (from `automations.yaml`) and makes profiles of them: date and time formats and colours,
-weather, outdoor and indoor temperature, the four home values (with icon and colour), the chips and the four
-button pages (name, icon, colour, confirm, state entity). Automations with exactly the same settings share
+temperature unit, weather, outdoor and indoor temperature, the four home values (with icon and colour), the chips and the four
+button pages (name, icon, colour, confirm, state entity, icon size). Automations with exactly the same settings share
 one profile. Optionally the panels get their new profile right away, and the blueprint automations are turned
 off so they don't act on the panels as well. Settings of pages the integration does not handle yet (entities,
-climate, alarm, media, ...) stay in the automation.
+climate, alarm, media, hardware buttons, ...) stay in the automation; the list shows them per automation. All
+inputs are kept with the profile, so later versions can take over more without importing again.
 
 ## The NSPanels page in the sidebar
 

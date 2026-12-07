@@ -11,9 +11,10 @@ from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
 from pytest_homeassistant_custom_component.typing import WebSocketGenerator
 
-from custom_components.nspanel_easy.blueprint_import import _read_automations, convert, summary
+from custom_components.nspanel_easy.blueprint_import import _read_automations, convert, not_taken, summary
 from custom_components.nspanel_easy.const import DOMAIN
 from custom_components.nspanel_easy.preview import panel_entities
+from custom_components.nspanel_easy.profiles import async_get_profile_store
 
 BLUEPRINT = "edwardtfn/nspanel_easy_blueprint.yaml"
 
@@ -67,6 +68,13 @@ def test_convert() -> None:
         {"label": "", "buttons": [{"entity": "cover.b"}]},
     ]
     assert summary(settings) == {"values": 2, "chips": 1, "buttons": 2}
+    assert not_taken({**inputs, "climate": "climate.x", "qrcode_label": "", "relay01_icon": "mdi:x"}) == [
+        "climate",
+        "relay01_icon",
+    ]
+    assert convert({"button_pages_icon_size": "7"})["button_icon_size"] == 7
+    assert "button_icon_size" not in convert({"button_pages_icon_size": "x"})
+    assert convert({"temperature_unit": "°F"})["temperature_unit"] == "°F"
     assert convert({"indoortemp": "sensor.x"})["indoor_temp_entity"] == "sensor.x"
     assert convert({})["button_pages"] == []
 
@@ -122,6 +130,7 @@ async def test_import(
       home_value01: sensor.pressure
       button_page01_label: Werkkamer
       entity01: light.bureau
+      climate: climate.werkkamer
 - id: a2
   alias: Old panel
   use_blueprint:
@@ -131,6 +140,7 @@ async def test_import(
       home_value01: sensor.pressure
       button_page01_label: Werkkamer
       entity01: light.bureau
+      climate: climate.werkkamer
 - id: a3
   alias: Zolder
   use_blueprint:
@@ -159,6 +169,8 @@ async def test_import(
     assert werkkamer["entity_id"] == auto.entity_id and werkkamer["enabled"] is True
     assert werkkamer["panel"] == "NSPanel Test" and werkkamer["entry_id"] == config_entry.entry_id
     assert werkkamer["summary"] == {"values": 1, "chips": 0, "buttons": 1}
+    assert werkkamer["not_taken"] == ["climate"]
+    assert "inputs" not in werkkamer
     assert found[1]["panel"] is None and found[1]["entity_id"] is None
 
     msg = await call(type=f"{DOMAIN}/import/blueprints/apply", automation_ids=["nope"])
@@ -180,6 +192,8 @@ async def test_import(
     settings = profiles[profile["profile_id"]]["settings"]
     assert settings["home_values"] == [{"entity": "sensor.pressure"}]
     assert settings["indoor_temp_entity"] == ""
+    stored = (await async_get_profile_store(hass)).profiles[profile["profile_id"]]["blueprint"]
+    assert stored["automations"]["a1"]["inputs"]["climate"] == "climate.werkkamer"
 
     msg = await call(type=f"{DOMAIN}/import/blueprints/apply", automation_ids=["a2"], assign=False)
     assert msg["result"]["profiles"][0]["name"] == "Old panel"

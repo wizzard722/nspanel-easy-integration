@@ -46,9 +46,14 @@ class ProfileStore:
         profile = self._profiles.get(profile_id or "")
         return profile["name"] if profile else ""
 
-    async def async_create(self, name: str, settings: dict[str, Any] | None = None) -> str:
+    async def async_create(
+        self, name: str, settings: dict[str, Any] | None = None, blueprint: dict[str, Any] | None = None
+    ) -> str:
+        """A new profile; "blueprint" keeps the complete inputs of the automations it was taken over from."""
         profile_id = uuid.uuid4().hex[:8]
         self._profiles[profile_id] = {"name": name, "settings": settings or {}}
+        if blueprint:
+            self._profiles[profile_id]["blueprint"] = blueprint
         await self._async_save()
         async_dispatcher_send(self.hass, SIGNAL_PANELS_UPDATED)
         return profile_id

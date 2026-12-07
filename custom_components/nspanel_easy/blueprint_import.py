@@ -6,7 +6,9 @@ the UI. Only the parts the integration supports are converted; the rest stays in
 
 from __future__ import annotations
 
+import contextlib
 import logging
+import re
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -28,10 +30,12 @@ from .const import (
     CONF_DATE_FORMAT,
     CONF_DEVICE_ID,
     CONF_HOME_VALUES,
+    CONF_ICON_SIZE,
     CONF_INDOOR_TEMP,
     CONF_OUTDOOR_TEMP,
     CONF_SHOW_INDOOR,
     CONF_SHOW_OUTDOOR,
+    CONF_TEMPERATURE_UNIT,
     CONF_TIME_COLOR,
     CONF_TIME_FORMAT,
     CONF_WEATHER,
@@ -53,9 +57,18 @@ _PLAIN = {
     "compact_unit_display": CONF_COMPACT_UNITS,
     "home_outdoor_temp_visible": CONF_SHOW_OUTDOOR,
     "home_indoor_temp_visible": CONF_SHOW_INDOOR,
+    "temperature_unit": CONF_TEMPERATURE_UNIT,
 }
 _ENTITIES = {"weather_entity": CONF_WEATHER, "outdoortemp": CONF_OUTDOOR_TEMP, "indoortemp": CONF_INDOOR_TEMP}
 _COLORS = {"date_label_color": CONF_DATE_COLOR, "time_label_color": CONF_TIME_COLOR}
+# Every input that convert() takes over; the rest stays in the automation (and is kept with the profile).
+TAKEN = re.compile(
+    "^(nspanel_name|button_pages_icon_size|"
+    + "|".join([*_PLAIN, *_ENTITIES, *_COLORS])
+    + r"|home_value0[1-4](_icon|_icon_color)?|chip0[1-7](_icon|_icon_color|_inverted)?"
+    + r"|button_page0[1-4]_label|entity(0[1-9]|[12][0-9]|3[0-2])"
+    + r"(_name|_icon|_icon_color|_confirm|_state_entity|_state_value)?)$"
+)
 
 
 def _entity(value: Any) -> str:
@@ -100,6 +113,8 @@ def convert(inputs: Mapping[str, Any], own_temperature: str = "") -> dict[str, A
     for key, setting in _COLORS.items():
         if (color := _color(inputs.get(key))) is not None:
             settings[setting] = color
+    with contextlib.suppress(KeyError, TypeError, ValueError):
+        settings[CONF_ICON_SIZE] = int(inputs["button_pages_icon_size"])
 
     values = [_item(inputs, f"home_value{n:02d}", {"icon": "icon", "icon_color": "icon_color"}) for n in range(1, 5)]
     settings[CONF_HOME_VALUES] = [v for v in values if v][:HOME_VALUE_COUNT]
@@ -132,6 +147,11 @@ def convert(inputs: Mapping[str, Any], own_temperature: str = "") -> dict[str, A
         pages.pop()
     settings[CONF_BUTTON_PAGES] = pages
     return settings
+
+
+def not_taken(inputs: Mapping[str, Any]) -> list[str]:
+    """The inputs that are set but not taken over (pages the integration does not handle yet)."""
+    return sorted(k for k, v in inputs.items() if v not in (None, "", [], {}) and not TAKEN.match(k))
 
 
 def summary(settings: Mapping[str, Any]) -> dict[str, int]:
@@ -186,7 +206,9 @@ async def async_find(hass: HomeAssistant) -> list[dict[str, Any]]:
                 "panel": (device.name_by_user or device.name) if device else None,
                 "entry_id": entry.entry_id if entry else None,
                 "summary": summary(settings),
+                "not_taken": not_taken(inputs),
                 "settings": settings,
+                "inputs": inputs,
             }
         )
     found.sort(key=lambda a: str(a["name"]).casefold())

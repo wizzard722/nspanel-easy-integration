@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.6.2 – 2026-12-07
+
+**Changed**
+- Taking over from the blueprint also takes the temperature unit and the button icon size, shows per
+  automation which settings are not taken over yet, and keeps all inputs of the automations with the profile,
+  so later versions can take over more without importing again.
+
+
 ## v0.6.1 – 2026-12-07
 
 **Fixed**
