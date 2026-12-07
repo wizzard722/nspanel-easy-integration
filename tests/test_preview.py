@@ -75,7 +75,8 @@ async def test_render_pages(hass: HomeAssistant) -> None:
     assert home["background"] == "#000000" and home["width"] == 480
     assert items["time"]["text"] == "2:05" and items["meridiem"]["text"] == "PM"
     assert items["date"]["text"] == "07.12"
-    assert items["weather"]["icon"] == "mdi:weather-pouring" or items["weather"]["icon"] == "mdi:weather-rainy"
+    assert items["weather"]["picture"] == "/nspanel_easy/frontend/weather/picture-0004.png"
+    assert items["wifi_icon"]["icon"] == "mdi:wifi" and items["indr_temp_icon"]["icon"] == "mdi:thermometer"
     assert items["outdoor_temp"]["text"] == "7 °C"
     assert items["indr_temp"]["text"] == "21.4 °C"
     assert items["value01"]["text"] == "350 W" and items["value01"]["card"] == "home"
@@ -91,6 +92,28 @@ async def test_render_pages(hass: HomeAssistant) -> None:
     assert page["button01text"]["text"] == "Plafond" and page["button02text"]["text"] == "Uit"
     assert page["button01bri"]["text"] == "50%" and "button02bri" not in page
     assert page["chip01"]["card"] == "chips"
+    # The panel's own parts: its temperature without an indoor entity, relay chips, offline wifi.
+    hass.states.async_set("sensor.panel_temperature", "19.84", {"unit_of_measurement": "°C"})
+    hass.states.async_set("switch.panel_relay_1", "on")
+    hass.states.async_set("switch.panel_relay_2", "off")
+    hass.states.async_set("sun.sun", "below_horizon")
+    hass.states.async_set("weather.home", "sunny", {"temperature": 7, "temperature_unit": "°C"})
+    panel = {
+        "temperature": "sensor.panel_temperature",
+        "relay1": "switch.panel_relay_1",
+        "relay2": "switch.panel_relay_2",
+        "online": False,
+    }
+    own = _items(render(hass, data, {**settings, "indoor_temp_entity": ""}, "home", now, panel=panel))
+    assert own["indr_temp"]["text"] == "19.8 °C" and own["indr_temp"]["entity"] == "sensor.panel_temperature"
+    assert own["chip_relay1"]["icon"] == "mdi:numeric-1-box-outline" and "chip_relay2" not in own
+    assert own["wifi_icon"]["icon"] == "mdi:wifi-off"
+    assert own["weather"]["picture"].endswith("picture-0015.png")
+    hass.states.async_set("sensor.indoor", "unavailable")
+    assert _items(render(hass, data, settings, "home", now, panel=panel))["indr_temp"]["text"] == "19.8 °C"
+    assert _items(render(hass, data, settings, "home", now))["indr_temp"]["text"] == "--"
+    hass.states.async_set("weather.home", "something-new")
+    assert _items(render(hass, data, settings, "home", now))["weather"]["picture"].endswith("picture-0001.png")
     empty = _items(render(hass, data, {**settings, "show_outdoor_temp": False, "show_indoor_temp": False}, "home", now))
     assert "outdoor_temp" not in empty and "indr_temp" not in empty
     assert _items(render(hass, data, settings, "buttonpage04", now))["page_label"]["text"] == ""
@@ -118,6 +141,10 @@ async def test_render_websocket(
     assert _items(msg["result"])["page_label"]["text"] == "Nieuw"
     msg = await call(page="home")
     assert msg["success"]
+    msg = await call(page="home", profile_id="p1")
+    assert _items(msg["result"])["wifi_icon"]["icon"] == "mdi:wifi"
+    msg = await call(page="home", entry_id=config_entry.entry_id)
+    assert _items(msg["result"])["wifi_icon"]["icon"] == "mdi:wifi"
     assert (await call(page="home", profile_id="nope"))["error"]["code"] == "not_found"
     assert (await call(page="home", entry_id="nope"))["error"]["code"] == "not_found"
     assert (await call(page="nope"))["error"]["code"] == "invalid_format"

@@ -8,7 +8,7 @@
  * and the profile, panel, preview and diagnostics commands listed in the README.
  */
 
-const VERSION = "0.5.0";
+const VERSION = "0.6.0";
 
 const TEXTS = {
   en: {
@@ -155,6 +155,7 @@ class NSPanelEasyPanel extends HTMLElement {
     this._creating = false;
     this._applying = false;
     this._profiles = null;
+    this._import = null;
   }
 
   set hass(hass) {
@@ -548,7 +549,88 @@ class NSPanelEasyPanel extends HTMLElement {
           <input type="checkbox" class="switch" data-setting="admin_only" ${this._page.admin_only ? "checked" : ""} />
         </div>
       </div>
+      ${this._renderImport()}
       <p class="empty">${esc(this._t("version", { v: VERSION }))}</p>`;
+  }
+
+  _renderImport() {
+    const imp = this._import;
+    let body = `<div class="actions"><button class="primary ghost" data-act="imp-load">${esc(this._t("imp_load"))}</button></div>`;
+    if (imp?.loading) body = `<p class="note">${esc(this._t("loading"))}</p>`;
+    else if (imp?.list && !imp.list.length) body = `<p class="note">${esc(this._t("imp_none"))}</p>`;
+    else if (imp?.list) {
+      const rows = imp.list
+        .map((a) => {
+          const meta = [
+            a.panel || this._t("imp_no_panel"),
+            this._t("imp_counts", { v: a.summary.values, c: a.summary.chips, b: a.summary.buttons }),
+            a.enabled ? null : this._t("imp_off"),
+          ]
+            .filter(Boolean)
+            .join(" \u00b7 ");
+          return `<label class="row imp">
+            <input type="checkbox" data-imp="${esc(a.automation_id)}" ${imp.selected.has(a.automation_id) ? "checked" : ""} />
+            <span class="row-text"><span class="row-title">${esc(a.name)}</span><span class="row-meta">${esc(meta)}</span></span>
+          </label>`;
+        })
+        .join("");
+      body = `${rows}
+        <label class="opt"><input type="checkbox" id="imp-assign" ${imp.assign ? "checked" : ""} /> ${esc(this._t("imp_assign"))}</label>
+        <label class="opt"><input type="checkbox" id="imp-disable" ${imp.disable ? "checked" : ""} /> ${esc(this._t("imp_disable"))}</label>
+        <p class="note">${esc(this._t("imp_rest"))}</p>
+        <div class="actions"><button class="primary" data-act="imp-apply" ${imp.selected.size && !this._busy ? "" : "disabled"}>${esc(this._t("imp_go", { n: imp.selected.size }))}</button></div>`;
+    }
+    return `
+      <div class="grp open">
+        <div class="grp-head">
+          <span class="tile plain"><ha-icon icon="mdi:file-import-outline"></ha-icon></span>
+          <span class="grp-text"><span class="grp-title">${esc(this._t("imp_title"))}</span>
+            <span class="grp-sum">${esc(this._t("imp_hint"))}</span></span>
+        </div>
+        <div class="grp-body pinfo">${body}</div>
+      </div>`;
+  }
+
+  async _loadImport() {
+    this._import = { loading: true };
+    this._renderBody();
+    try {
+      const { automations } = await this._hass.connection.sendMessagePromise({ type: "nspanel_easy/import/blueprints" });
+      this._import = {
+        list: automations,
+        selected: new Set(automations.filter((a) => a.entry_id).map((a) => a.automation_id)),
+        assign: true,
+        disable: true,
+      };
+    } catch (err) {
+      this._import = null;
+      this._toast(this._t("save_failed", { error: err?.message || err?.code || err }));
+    }
+    this._renderBody();
+  }
+
+  async _applyImport() {
+    const imp = this._import;
+    if (!imp?.selected?.size || this._busy) return;
+    this._busy = true;
+    this._renderBody();
+    try {
+      const { profiles } = await this._hass.connection.sendMessagePromise({
+        type: "nspanel_easy/import/blueprints/apply",
+        automation_ids: [...imp.selected],
+        assign: imp.assign,
+        disable: imp.disable,
+      });
+      this._toast(this._t(profiles.length === 1 ? "imp_done_one" : "imp_done", { p: profiles.length, n: imp.selected.size }));
+      this._import = null;
+      this._tab = "overview";
+      this._groupBy = "profile";
+    } catch (err) {
+      this._toast(this._t("save_failed", { error: err?.message || err?.code || err }));
+    } finally {
+      this._busy = false;
+      this._render();
+    }
   }
 
   async _loadPage() {
@@ -655,6 +737,10 @@ class NSPanelEasyPanel extends HTMLElement {
       this.shadowRoot.getElementById("newname")?.focus();
     } else if (el.dataset.act === "create-profile") {
       this._createProfile();
+    } else if (el.dataset.act === "imp-load") {
+      this._loadImport();
+    } else if (el.dataset.act === "imp-apply") {
+      this._applyImport();
     } else if (el.dataset.act === "apply-open") {
       this._openApply();
     } else if (el.dataset.act === "apply-cancel") {
@@ -690,6 +776,19 @@ class NSPanelEasyPanel extends HTMLElement {
   }
 
   _onChange(ev) {
+    if (this._import?.list) {
+      const imp = ev.target.dataset?.imp;
+      if (imp) {
+        if (ev.target.checked) this._import.selected.add(imp);
+        else this._import.selected.delete(imp);
+        this._renderBody();
+        return;
+      }
+      if (ev.target.id === "imp-assign" || ev.target.id === "imp-disable") {
+        this._import[ev.target.id.slice(4)] = ev.target.checked;
+        return;
+      }
+    }
     const setting = ev.target.dataset?.setting;
     if (setting) {
       this._savePage({ [setting]: ev.target.checked });
@@ -788,6 +887,39 @@ Object.assign(TEXTS.nl, {
   k_button: "Knop",
   k_online: "Online",
   k_offline: "Offline",
+});
+
+// ----- v0.6.0: taking over blueprint automations ----------------------------
+
+Object.assign(TEXTS.en, {
+  imp_title: "Take over from the blueprint",
+  imp_hint: "Makes profiles from your NSPanel Easy blueprint automations: date and time, weather, temperatures, values, chips and button pages. Automations with the same settings share one profile.",
+  imp_load: "Find blueprint automations",
+  imp_none: "No NSPanel Easy blueprint automations found in automations.yaml.",
+  imp_no_panel: "panel not set up in the integration",
+  imp_off: "off",
+  imp_assign: "Give the panels their new profile (their own settings are removed)",
+  imp_disable: "Turn off the blueprint automations, so they don't act on the panels as well",
+  imp_go: "Take over ({n})",
+  imp_done: "{p} profiles made from {n} automations.",
+  imp_done_one: "{p} profile made from {n} automations.",
+  imp_counts: "{v} values \u00b7 {c} chips \u00b7 {b} buttons",
+  imp_rest: "Pages the integration does not handle yet (entities, climate, alarm, ...) stay in the automation.",
+});
+Object.assign(TEXTS.nl, {
+  imp_title: "Overnemen uit de blueprint",
+  imp_hint: "Maakt profielen van je NSPanel Easy blueprint-automatiseringen: datum en tijd, weer, temperaturen, waarden, chips en knoppenpagina's. Automatiseringen met dezelfde instellingen delen \u00e9\u00e9n profiel.",
+  imp_load: "Blueprint-automatiseringen zoeken",
+  imp_none: "Geen NSPanel Easy blueprint-automatiseringen gevonden in automations.yaml.",
+  imp_no_panel: "paneel niet ingesteld in de integratie",
+  imp_off: "uit",
+  imp_assign: "De panelen hun nieuwe profiel geven (hun eigen instellingen vervallen)",
+  imp_disable: "De blueprint-automatiseringen uitzetten, zodat ze niet ook de panelen aansturen",
+  imp_go: "Overnemen ({n})",
+  imp_done: "{p} profielen gemaakt van {n} automatiseringen.",
+  imp_done_one: "{p} profiel gemaakt van {n} automatiseringen.",
+  imp_counts: "{v} waarden \u00b7 {c} chips \u00b7 {b} knoppen",
+  imp_rest: "Pagina's die de integratie nog niet doet (entiteiten, klimaat, alarm, ...) blijven in de automatisering.",
 });
 
 // ----- editor: profile and panel screens (v0.3.0) --------------------------
@@ -1315,7 +1447,9 @@ class NSPanelEasyEditor extends HTMLElement {
       const card = it.card ? ` data-pv-card="${esc(it.card)}" class="pv-hit"` : "";
       const box = it.box ? `<rect x="${it.x + 3}" y="${it.y + 3}" width="${it.w - 6}" height="${it.h - 6}" rx="10" fill="${esc(it.box)}" />` : "";
       let content = "";
-      if (it.icon) {
+      if (it.picture) {
+        content = `<image href="${esc(it.picture)}" x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" />`;
+      } else if (it.icon) {
         const size = Math.min(it.w, it.h, Math.max(it.size || 24, 20));
         const x = it.align === "left" ? it.x : it.align === "right" ? it.x + it.w - size : it.x + (it.w - size) / 2;
         content = `<foreignObject x="${x}" y="${it.y + (it.h - size) / 2}" width="${size}" height="${size}">
@@ -1789,6 +1923,9 @@ const STYLE = `
   .fallback input[type=text] { padding: 8px; border-radius: 6px; border: 1px solid var(--divider-color); font: inherit; }
   .err { color: var(--tone-alarm); font-size: 13px; }
   .grow { flex: 1; }
+  .row.imp { cursor: pointer; padding: 10px 0; }
+  .row.imp .row-text { display: flex; flex-direction: column; }
+  .opt { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; }
   .primary.ghost { background: none; color: var(--primary-color); border: 1px solid var(--primary-color); }
   .primary.danger { background: var(--tone-alarm); }
   .applybar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 16px; margin-bottom: 12px;

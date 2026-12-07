@@ -1,0 +1,193 @@
+"""Take over the settings of existing NSPanel Easy blueprint automations (ADR 0013).
+
+The blueprint inputs are read from automations.yaml, where Home Assistant keeps the automations made in
+the UI. Only the parts the integration supports are converted; the rest stays in the automation.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.util.yaml import Secrets, load_yaml
+
+from .const import (
+    BUTTON_PAGES,
+    BUTTONS_PER_PAGE,
+    CHIP_COUNT,
+    CONF_BUTTON_PAGES,
+    CONF_CHIPS,
+    CONF_COMPACT_UNITS,
+    CONF_DATE_COLOR,
+    CONF_DATE_FORMAT,
+    CONF_DEVICE_ID,
+    CONF_HOME_VALUES,
+    CONF_INDOOR_TEMP,
+    CONF_OUTDOOR_TEMP,
+    CONF_SHOW_INDOOR,
+    CONF_SHOW_OUTDOOR,
+    CONF_TIME_COLOR,
+    CONF_TIME_FORMAT,
+    CONF_WEATHER,
+    DOMAIN,
+    HOME_VALUE_COUNT,
+)
+from .preview import panel_entities
+from .settings import is_entity
+
+_LOGGER = logging.getLogger(__name__)
+
+AUTOMATIONS_FILE = "automations.yaml"
+BLUEPRINT_MARK = "nspanel_easy"
+
+# Blueprint input -> setting, for the plain values.
+_PLAIN = {
+    "date_format": CONF_DATE_FORMAT,
+    "time_format": CONF_TIME_FORMAT,
+    "compact_unit_display": CONF_COMPACT_UNITS,
+    "home_outdoor_temp_visible": CONF_SHOW_OUTDOOR,
+    "home_indoor_temp_visible": CONF_SHOW_INDOOR,
+}
+_ENTITIES = {"weather_entity": CONF_WEATHER, "outdoortemp": CONF_OUTDOOR_TEMP, "indoortemp": CONF_INDOOR_TEMP}
+_COLORS = {"date_label_color": CONF_DATE_COLOR, "time_label_color": CONF_TIME_COLOR}
+
+
+def _entity(value: Any) -> str:
+    """An entity id from an entity selector (a string, or a list with one)."""
+    if isinstance(value, list):
+        value = value[0] if value else ""
+    return value if is_entity(value) else ""
+
+
+def _color(value: Any) -> list[int] | None:
+    if isinstance(value, list) and len(value) == 3 and all(isinstance(c, int) for c in value):
+        return list(value)
+    return None
+
+
+def _item(inputs: Mapping[str, Any], key: str, extras: Mapping[str, str]) -> dict[str, Any] | None:
+    """One {entity, ...} item from an input and its companion inputs (icon, colour, name...)."""
+    if not (entity := _entity(inputs.get(key))):
+        return None
+    item: dict[str, Any] = {"entity": entity}
+    for suffix, field in extras.items():
+        value = inputs.get(f"{key}_{suffix}")
+        if field == "icon_color":
+            value = _color(value)
+        if field == "state_entity":
+            value = _entity(value)
+        if value not in (None, "", [], False):
+            item[field] = value
+    return item
+
+
+def convert(inputs: Mapping[str, Any], own_temperature: str = "") -> dict[str, Any]:
+    """Settings of the integration from the inputs of one blueprint automation."""
+    settings: dict[str, Any] = {}
+    for key, setting in _PLAIN.items():
+        if key in inputs and inputs[key] is not None:
+            settings[setting] = inputs[key]
+    for key, setting in _ENTITIES.items():
+        settings[setting] = _entity(inputs.get(key))
+    if own_temperature and settings.get(CONF_INDOOR_TEMP) == own_temperature:
+        settings[CONF_INDOOR_TEMP] = ""  # the panel shows its own sensor without an indoor entity
+    for key, setting in _COLORS.items():
+        if (color := _color(inputs.get(key))) is not None:
+            settings[setting] = color
+
+    values = [_item(inputs, f"home_value{n:02d}", {"icon": "icon", "icon_color": "icon_color"}) for n in range(1, 5)]
+    settings[CONF_HOME_VALUES] = [v for v in values if v][:HOME_VALUE_COUNT]
+    chips = [
+        _item(inputs, f"chip{n:02d}", {"icon": "icon", "icon_color": "icon_color", "inverted": "inverted"})
+        for n in range(1, CHIP_COUNT + 1)
+    ]
+    settings[CONF_CHIPS] = [c for c in chips if c]
+
+    extras = {
+        "name": "name",
+        "icon": "icon",
+        "icon_color": "icon_color",
+        "confirm": "confirm",
+        "state_entity": "state_entity",
+        "state_value": "state_value",
+    }
+    pages = []
+    for page in range(len(BUTTON_PAGES)):
+        buttons = [
+            _item(inputs, f"entity{page * BUTTONS_PER_PAGE + n:02d}", extras) for n in range(1, BUTTONS_PER_PAGE + 1)
+        ]
+        pages.append(
+            {
+                "label": str(inputs.get(f"button_page{page + 1:02d}_label") or "")[:32],
+                "buttons": [b for b in buttons if b],
+            }
+        )
+    while pages and not pages[-1]["label"] and not pages[-1]["buttons"]:
+        pages.pop()
+    settings[CONF_BUTTON_PAGES] = pages
+    return settings
+
+
+def summary(settings: Mapping[str, Any]) -> dict[str, int]:
+    return {
+        "values": len(settings.get(CONF_HOME_VALUES, [])),
+        "chips": len(settings.get(CONF_CHIPS, [])),
+        "buttons": sum(len(p["buttons"]) for p in settings.get(CONF_BUTTON_PAGES, [])),
+    }
+
+
+def _read_automations(config_dir: str) -> list[dict[str, Any]]:
+    path = Path(config_dir) / AUTOMATIONS_FILE
+    if not path.exists():
+        return []
+    try:
+        data = load_yaml(path, Secrets(Path(config_dir)))
+    except HomeAssistantError as err:
+        _LOGGER.warning("Could not read %s: %s", AUTOMATIONS_FILE, err)
+        return []
+    return [a for a in data if isinstance(a, dict)] if isinstance(data, list) else []
+
+
+async def async_find(hass: HomeAssistant) -> list[dict[str, Any]]:
+    """The NSPanel Easy blueprint automations, with their settings converted."""
+    automations = await hass.async_add_executor_job(_read_automations, hass.config.config_dir)
+    entities = er.async_get(hass)
+    devices = dr.async_get(hass)
+    entries = {e.data.get(CONF_DEVICE_ID): e for e in hass.config_entries.async_entries(DOMAIN)}
+    found: list[dict[str, Any]] = []
+    for automation in automations:
+        blueprint = automation.get("use_blueprint")
+        if not isinstance(blueprint, dict) or BLUEPRINT_MARK not in str(blueprint.get("path", "")).lower():
+            continue
+        inputs = blueprint.get("input") or {}
+        if not isinstance(inputs, dict):
+            continue
+        automation_id = str(automation.get("id", ""))
+        device_id = inputs.get("nspanel_name") if isinstance(inputs.get("nspanel_name"), str) else None
+        device = devices.async_get(device_id) if device_id else None
+        entity_id = entities.async_get_entity_id("automation", "automation", automation_id) if automation_id else None
+        state = hass.states.get(entity_id) if entity_id else None
+        own = panel_entities(hass, device_id).get("temperature", "")
+        settings = convert(inputs, own)
+        entry = entries.get(device_id)
+        found.append(
+            {
+                "automation_id": automation_id,
+                "entity_id": entity_id,
+                "name": str(automation.get("alias") or automation_id),
+                "enabled": state is not None and state.state == "on",
+                "device_id": device_id,
+                "panel": (device.name_by_user or device.name) if device else None,
+                "entry_id": entry.entry_id if entry else None,
+                "summary": summary(settings),
+                "settings": settings,
+            }
+        )
+    found.sort(key=lambda a: str(a["name"]).casefold())
+    return found

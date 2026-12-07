@@ -1,8 +1,10 @@
 """Build custom_components/nspanel_easy/data/preview.json from an NSPanel Easy checkout.
 
 The live preview on the NSPanels page draws the panel screen from these data:
-the screen layout of the TFT (hmi/src/nspanel_landscape/pages/*.page.toml) and the
-icon rules of the firmware (components/nspanel_easy/icon_rules.h).
+the screen layout of the TFT (hmi/src/nspanel_landscape/pages/*.page.toml), the
+icon rules of the firmware (components/nspanel_easy/icon_rules.h) and the weather
+pictures of the dark theme (components/nspanel_easy/weather.h), which are copied to
+custom_components/nspanel_easy/frontend/weather/.
 
 Usage: python scripts/build_preview_data.py <path to NSPanel-Easy> <release tag>
 Run it again for every NSPanel Easy release that the integration follows (ADR 0005).
@@ -12,6 +14,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import sys
 import tomllib
 from pathlib import Path
@@ -59,13 +62,42 @@ def build(root: Path, release: str) -> dict[str, object]:
 
     rules_src = (root / "components/nspanel_easy/icon_rules.h").read_text()
     rules = {key: _icon_name(const) for key, const in re.findall(r'\{"([^"]+)",\s*Icons::(\w+)\}', rules_src)}
-    return {"release": release, "width": 480, "height": 320, "pages": pages, "icon_rules": rules}
+    return {
+        "release": release,
+        "width": 480,
+        "height": 320,
+        "pages": pages,
+        "icon_rules": rules,
+        "weather_pictures": weather_pictures(root),
+    }
+
+
+def weather_pictures(root: Path) -> dict[str, list[int]]:
+    """Condition -> [picture with the sun up, with the sun down], legacy device, dark theme (as the firmware)."""
+    src = (root / "components/nspanel_easy/weather.h").read_text()
+    result: dict[str, list[int]] = {}
+    for key, pics in re.findall(r"\{(nullptr|\"\w+\"), \{(WPV2?\([^}]*?\)(?:, WPV2?\([^)]*\)){3})\}\}", src):
+        variants = re.findall(r"WPV2?\(([^)]*)\)", pics)
+        numbers = [int(n) for n in variants[1].split(",")]  # legacy_dark
+        result[key.strip('"') if key != "nullptr" else ""] = numbers if len(numbers) == 2 else numbers * 2
+    return result
+
+
+def copy_weather_pictures(root: Path, pictures: dict[str, list[int]], out: Path) -> None:
+    out.mkdir(exist_ok=True)
+    for old in out.glob("*.png"):
+        old.unlink()
+    for number in sorted({n for pair in pictures.values() for n in pair}):
+        name = f"picture-{number:04d}.png"
+        shutil.copyfile(root / "hmi/src/nspanel_landscape/pictures" / name, out / name)
 
 
 def main() -> None:
     root, release = Path(sys.argv[1]), sys.argv[2]
     out = Path(__file__).resolve().parent.parent / "custom_components/nspanel_easy/data/preview.json"
-    out.write_text(json.dumps(build(root, release), indent=1, sort_keys=True) + "\n")
+    data = build(root, release)
+    out.write_text(json.dumps(data, indent=1, sort_keys=True) + "\n")
+    copy_weather_pictures(root, data["weather_pictures"], out.parent.parent / "frontend" / "weather")  # type: ignore[arg-type]
     print(f"wrote {out}")
 
 

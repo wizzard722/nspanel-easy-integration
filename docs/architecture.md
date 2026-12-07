@@ -18,7 +18,7 @@ firmware and changes nothing there.
  ProfileStore (.storage/nspanel_easy.profiles)  +  panel overrides (config entry options)
 
  NSPanels sidebar page (frontend/nspanel-easy-panel.js)
-        │  websocket nspanel_easy/panels, /subscribe, /profiles*, /panel/*, /preview/render, /page/settings*
+        │  websocket nspanel_easy/panels, /subscribe, /profiles*, /panel/*, /preview/render, /import/*, /page/settings*
         ▼
  websocket.py ── reads config entries and coordinators, listens to SIGNAL_PANELS_UPDATED
  page.py ─────── registers the page (panel_custom) and keeps its settings (.storage/nspanel_easy.page)
@@ -38,6 +38,7 @@ firmware and changes nothing there.
 | `diagnostics.py` | Diagnostics download; the runtime part comes from the coordinator, as on the Diagnostics tab |
 | `websocket.py` | Websocket commands of the sidebar page (read: everyone unless limited, write: admins) |
 | `page.py` | Registration of the NSPanels page and its general settings (`admin_only`) |
+| `blueprint_import.py` | Take over settings from blueprint automations in automations.yaml (ADR 0013) |
 | `preview.py` | Live preview: what each component of a page shows, from `data/preview.json` (ADR 0012) |
 | `schema.py` | What the page may save: validation of settings and the setting keys per card |
 | `frontend/nspanel-easy-panel.js` | The NSPanels sidebar page: one bundle without a build (ADR 0010) |

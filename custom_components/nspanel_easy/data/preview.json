@@ -2813,5 +2813,71 @@
   }
  },
  "release": "v2026.12.0",
+ "weather_pictures": {
+  "": [
+   1,
+   1
+  ],
+  "clear_night": [
+   2,
+   15
+  ],
+  "cloudy": [
+   3,
+   3
+  ],
+  "exceptional": [
+   13,
+   14
+  ],
+  "fog": [
+   8,
+   8
+  ],
+  "hail": [
+   7,
+   7
+  ],
+  "lightning": [
+   10,
+   10
+  ],
+  "lightning_rainy": [
+   13,
+   14
+  ],
+  "partlycloudy": [
+   11,
+   12
+  ],
+  "pouring": [
+   5,
+   5
+  ],
+  "rainy": [
+   4,
+   4
+  ],
+  "snowy": [
+   6,
+   6
+  ],
+  "snowy_rainy": [
+   7,
+   7
+  ],
+  "sunny": [
+   2,
+   15
+  ],
+  "windy": [
+   9,
+   9
+  ],
+  "windy_variant": [
+   9,
+   9
+  ]
+ },
  "width": 480
 }

@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.6.0 – 2026-12-07
+
+**New**
+- **Take over from the blueprint** (NSPanels → General): makes profiles of your NSPanel Easy blueprint
+  automations (date/time, weather, temperatures, home values, chips, button pages); identical settings share a
+  profile; optionally gives the panels their profile and turns the automations off. Websocket
+  `nspanel_easy/import/blueprints` and `.../apply`. ADR 0013.
+
+**Fixed**
+- The live preview now shows what the panel shows by itself: the weather picture of the panel (by day or
+  night) instead of a small icon, the panel's own temperature when no indoor temperature entity is set,
+  the relay chips while a relay is on, and the Wi-Fi icon. The indoor temperature icon is `mdi:thermometer`,
+  as on the panel.
+
+
 ## v0.5.0 – 2026-12-07
 
 **New**

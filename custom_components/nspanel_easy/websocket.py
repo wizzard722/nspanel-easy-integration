@@ -17,6 +17,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import floor_registry as fr
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
+from .blueprint_import import async_find
 from .const import (
     API_VERSION,
     COMPAT_BLUEPRINT_VERSION,
@@ -30,7 +31,7 @@ from .const import (
 from .coordinator import NSPanelCoordinator
 from .models import NSPanelConfigEntry
 from .page import CONF_ADMIN_ONLY, PAGE_SETTINGS
-from .preview import PAGES, async_get_preview_data, render
+from .preview import PAGES, async_get_preview_data, panel_entities, render
 from .profiles import async_get_profile_store
 from .schema import EDITABLE_KEYS, GROUPS, SETTINGS_SCHEMA, editable
 from .settings import merge_settings
@@ -58,6 +59,8 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     async_register_command(hass, ws_profile_save)
     async_register_command(hass, ws_profile_delete)
     async_register_command(hass, ws_panel_diagnostics)
+    async_register_command(hass, ws_import_list)
+    async_register_command(hass, ws_import_apply)
     async_register_command(hass, ws_panel_get)
     async_register_command(hass, ws_panel_overrides)
     async_register_command(hass, ws_panel_set_profile)
@@ -397,9 +400,11 @@ async def ws_preview_render(hass: HomeAssistant, connection: ActiveConnection, m
         return
     store = await async_get_profile_store(hass)
     base: dict[str, Any] = {}
+    source: NSPanelConfigEntry | None = None
     if "entry_id" in msg:
         if (entry := _loaded_entry(hass, connection, msg)) is None:
             return
+        source = entry
         base = merge_settings(
             store.get_settings(entry.data.get(CONF_PROFILE_ID)), entry.options.get(CONF_OVERRIDES, {})
         )
@@ -408,11 +413,17 @@ async def ws_preview_render(hass: HomeAssistant, connection: ActiveConnection, m
             connection.send_error(msg["id"], "not_found", "Profile not found")
             return
         base = merge_settings(store.get_settings(msg["profile_id"]), {})
+        # The panel's own parts (temperature, relays) come from the first panel with the profile.
+        source = next((e for e in _entries(hass) if e.data.get(CONF_PROFILE_ID) == msg["profile_id"]), None)
     else:
         base = merge_settings({}, {})
     settings = {**base, **msg.get("settings", {})}
     data = await async_get_preview_data(hass)
-    connection.send_result(msg["id"], render(hass, data, settings, msg["page"]))
+    panel: dict[str, Any] = {}
+    if source is not None:
+        panel = {**panel_entities(hass, source.data[CONF_DEVICE_ID])}
+        panel["online"] = source.state is ConfigEntryState.LOADED and source.runtime_data.available
+    connection.send_result(msg["id"], render(hass, data, settings, msg["page"], panel=panel))
 
 
 @websocket_command({vol.Required("type"): f"{DOMAIN}/panel/diagnostics", vol.Required("entry_id"): str})
@@ -438,3 +449,77 @@ def ws_panel_diagnostics(hass: HomeAssistant, connection: ActiveConnection, msg:
             "runtime": runtime,
         },
     )
+
+
+@websocket_command({vol.Required("type"): f"{DOMAIN}/import/blueprints"})
+@require_admin
+@async_response
+async def ws_import_list(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """The NSPanel Easy blueprint automations that can be taken over."""
+    found = await async_find(hass)
+    connection.send_result(msg["id"], {"automations": [{k: v for k, v in a.items() if k != "settings"} for a in found]})
+
+
+@websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/import/blueprints/apply",
+        vol.Required("automation_ids"): vol.All([str], vol.Length(min=1)),
+        vol.Optional("assign", default=True): bool,
+        vol.Optional("disable", default=False): bool,
+    }
+)
+@require_admin
+@async_response
+async def ws_import_apply(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Make profiles from blueprint automations; identical settings share one profile.
+
+    With "assign" the panels of the automations get their profile (their own settings removed); with
+    "disable" the automations are turned off, so they no longer act on the panels next to the integration.
+    """
+    wanted = set(msg["automation_ids"])
+    chosen = [a for a in await async_find(hass) if a["automation_id"] in wanted]
+    if not chosen:
+        connection.send_error(msg["id"], "not_found", "No NSPanel Easy blueprint automation found")
+        return
+    groups: list[list[dict[str, Any]]] = []
+    for automation in chosen:
+        group = next((g for g in groups if g[0]["settings"] == automation["settings"]), None)
+        if group is None:
+            groups.append([automation])
+        else:
+            group.append(automation)
+    store = await async_get_profile_store(hass)
+    profiles = []
+    for group in groups:
+        name = group[0]["name"][:64] if len(group) == 1 else f"{group[0]['name'][:56]} (+{len(group) - 1})"
+        profile_id = await store.async_create(name, group[0]["settings"])
+        panels = []
+        if msg["assign"]:
+            for automation in group:
+                entry: NSPanelConfigEntry | None = (
+                    hass.config_entries.async_get_entry(automation["entry_id"]) if automation["entry_id"] else None
+                )
+                if entry is None:
+                    continue
+                hass.config_entries.async_update_entry(
+                    entry,
+                    data={**entry.data, CONF_PROFILE_ID: profile_id},
+                    options={**entry.options, CONF_OVERRIDES: {}},
+                )
+                await _mark_stale(entry)
+                panels.append(entry.entry_id)
+        profiles.append(
+            {
+                "profile_id": profile_id,
+                "name": name,
+                "automations": [a["automation_id"] for a in group],
+                "panels": panels,
+            }
+        )
+    disabled = []
+    if msg["disable"]:
+        targets = [a["entity_id"] for a in chosen if a["entity_id"] and a["enabled"]]
+        if targets:
+            await hass.services.async_call("automation", "turn_off", {"entity_id": targets}, blocking=True)
+            disabled = targets
+    connection.send_result(msg["id"], {"profiles": profiles, "disabled": disabled})

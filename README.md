@@ -4,7 +4,7 @@ A Home Assistant integration for Sonoff NSPanels running the [NSPanel Easy](http
 firmware. It replaces the NSPanel Easy blueprint: no more automation per panel, but setup through
 **Devices & services**, shared **profiles** for many panels, and an **NSPanels** page in the sidebar.
 
-> Status: v0.5.x. The home page (weather, temperatures, values), chips, four button pages, date/time and
+> Status: v0.6.x. The home page (weather, temperatures, values), chips, four button pages, date/time and
 > icons work. All panels and profiles are set up on the NSPanels page. The other panel pages follow; see
 > [Known limitations](#known-limitations).
 
@@ -67,12 +67,22 @@ integration entry only points there. Settings belong to a profile; a panel can h
 | | Compact units | Values without a space before the unit (21°C). |
 | Home page | Weather | Weather entity; empty = the first one found. |
 | | Outdoor temperature | Sensor or weather entity; empty = the weather's temperature. |
-| | Indoor temperature | Sensor or climate entity. |
+| | Indoor temperature | Sensor or climate entity; empty = the panel's own temperature sensor. |
 | | Show outdoor/indoor temperature | On or off on the home page. |
 | | Values | Up to 4 entities with a unit. |
 | Chips | Chips | Up to 7 status icons at the top. |
 | Button page 1–4 | Page title | Title at the top. |
 | | Buttons | Up to 8 entities. A short press toggles (light, switch, cover, scene, script, ...). |
+
+### Coming from the blueprint
+
+Already using the NSPanel Easy blueprint? **NSPanels → General → Take over from the blueprint** reads your
+blueprint automations (from `automations.yaml`) and makes profiles of them: date and time formats and colours,
+weather, outdoor and indoor temperature, the four home values (with icon and colour), the chips and the four
+button pages (name, icon, colour, confirm, state entity). Automations with exactly the same settings share
+one profile. Optionally the panels get their new profile right away, and the blueprint automations are turned
+off so they don't act on the panels as well. Settings of pages the integration does not handle yet (entities,
+climate, alarm, media, ...) stay in the automation.
 
 ## The NSPanels page in the sidebar
 
@@ -89,8 +99,7 @@ After installation **NSPanels** appears in the Home Assistant sidebar, with all 
 - Shortcuts to the device and to the panel's settings.
 - **General** tab (administrators): **Only administrators see this page**. Off (default): every user sees the
   overview and only administrators can change anything. On: the page disappears from other users' sidebar and
-  its websocket commands refuse them.
-
+  its websocket commands refuse them. **Take over from the blueprint**: see *Coming from the blueprint*.
 - **Diagnostics** tab: one row per panel with firmware, the API version the panel reports, compatibility, its
   last message, when the settings were last sent and the number of errors. Panels with errors come first; a
   row opens the panel's own Diagnostics tab.
@@ -142,7 +151,11 @@ Next to the settings of a profile or panel (above them on narrow screens) the pa
 - **Tap** a button, chip or value in the preview to open its setting.
 
 The layout (position, size, colour and font size of every component) is read from the NSPanel Easy TFT source
-files of the release the integration follows, and the icons follow the firmware's icon rules. Fonts and button
+files of the release the integration follows, and the icons follow the firmware's icon rules. The weather
+picture is the panel's own picture (dark theme), by day or night as the sun is. What the panel shows by itself
+is drawn too: its own temperature when no indoor temperature entity is set, the relay chips while a relay is
+on, and the Wi-Fi icon (green when the panel is online, red when not). A profile's preview takes these from
+the first panel that uses the profile. Fonts and button
 pictures are drawn by the browser, so the preview is close to the panel but not pixel-exact. The preview of a
 profile uses the profile's settings; a panel's preview includes its own settings.
 
@@ -162,6 +175,8 @@ profile uses the profile's settings; a panel's preview includes its own settings
 | `nspanel_easy/panel/get` | A panel's profile settings, overrides and effective settings | everyone (admins only when limited) |
 | `nspanel_easy/panel/overrides` | Set own settings (`set`) or go back to the profile (`reset`) | admins |
 | `nspanel_easy/panel/set_profile` | Give `entry_ids` a profile; `clear_overrides` removes their own settings | admins |
+| `nspanel_easy/import/blueprints` | The NSPanel Easy blueprint automations with panel and what can be taken over | admins |
+| `nspanel_easy/import/blueprints/apply` | Make profiles of `automation_ids`; `assign` gives the panels their profile, `disable` turns the automations off | admins |
 | `nspanel_easy/panel/diagnostics` | Versions, status and the recent happenings of an `entry_id` | everyone (admins only when limited) |
 | `nspanel_easy/preview/render` | The screen of a `page` for an `entry_id` or `profile_id`, optionally with unsaved `settings` | everyone (admins only when limited) |
 
@@ -237,7 +252,8 @@ don't ask at the same moment.
 - Not yet converted from the blueprint: entity pages, utilities, climate, boiler, humidifier, alarm, media,
   weather and QR pages, hardware buttons, screensaver, notifications, long press (detail pages) and custom
   icons/colours per button in the form.
-- Importing settings from an existing blueprint automation follows later.
+- Taking over from the blueprint reads `automations.yaml`; blueprint automations kept in YAML packages are not
+  found.
 - The live preview covers the home page and the four button pages.
 - The panel settings can't be changed in the integration's options any more: use the NSPanels page.
 - Only the landscape layout has been tested.
@@ -250,7 +266,8 @@ don't ask at the same moment.
 | *Firmware is too old* | Install the latest NSPanel Easy firmware from the ESPHome dashboard. |
 | Repair *Integration outdated* | The firmware is newer than the integration supports. Update the integration and hold firmware updates until then. |
 | The screen shows old settings | Press **Resend settings**, or use **Send settings again** on the NSPanels page. |
-| The panel does things twice | Turn off the old blueprint automation. |
+| The panel does things twice | Turn off the old blueprint automation (taking over can do that for you). |
+| The preview misses values that the panel shows | The panel still shows what the blueprint sent. Take over from the blueprint, or add them to the profile. |
 | NSPanels is missing from the sidebar | An administrator limited the page to administrators (NSPanels → General). |
 
 The **Diagnostics** tab on the NSPanels page shows what each panel did recently and which actions failed.

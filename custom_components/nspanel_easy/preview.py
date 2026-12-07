@@ -16,6 +16,7 @@ from typing import Any
 
 from homeassistant.const import STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, State
+from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
@@ -33,6 +34,7 @@ from .const import (
     CONF_SHOW_OUTDOOR,
     CONF_TIME_FORMAT,
     DOMAIN,
+    FRONTEND_URL,
     HOME_VALUE_COUNT,
 )
 from .icons import icon_names
@@ -46,27 +48,13 @@ PAGES = ["home", *BUTTON_PAGES]
 GREY = "#cecfce"
 DIM = "#848284"
 WHITE = "#ffffff"
+GREEN = "#00ff00"
+RED = "#ff0000"
+INDOOR_ICON = "mdi:thermometer"
+RELAY_ICONS = ("mdi:numeric-1-box-outline", "mdi:numeric-2-box-outline")
 BUTTON_ON = "#cecfce"
 BUTTON_OFF = "#212421"
 ACTIVE_STATES = {STATE_ON, "open", "opening", "closing", "playing", "home", "heat", "cool", "heat_cool", "auto"}
-
-WEATHER_ICONS = {
-    "clear-night": "mdi:weather-night",
-    "cloudy": "mdi:weather-cloudy",
-    "exceptional": "mdi:alert-circle-outline",
-    "fog": "mdi:weather-fog",
-    "hail": "mdi:weather-hail",
-    "lightning": "mdi:weather-lightning",
-    "lightning-rainy": "mdi:weather-lightning-rainy",
-    "partlycloudy": "mdi:weather-partly-cloudy",
-    "pouring": "mdi:weather-pouring",
-    "rainy": "mdi:weather-rainy",
-    "snowy": "mdi:weather-snowy",
-    "snowy-rainy": "mdi:weather-snowy-rainy",
-    "sunny": "mdi:weather-sunny",
-    "windy": "mdi:weather-windy",
-    "windy-variant": "mdi:weather-windy-variant",
-}
 
 
 async def async_get_preview_data(hass: HomeAssistant) -> dict[str, Any]:
@@ -81,6 +69,29 @@ async def async_get_preview_data(hass: HomeAssistant) -> dict[str, Any]:
 def _read_data() -> dict[str, Any]:
     data: dict[str, Any] = json.loads(DATA_FILE.read_text(encoding="utf-8"))
     return data
+
+
+def panel_entities(hass: HomeAssistant, device_id: str | None) -> dict[str, str]:
+    """The panel's own entities that the screen uses: its temperature sensor and its two relays."""
+    found: dict[str, str] = {}
+    if not device_id:
+        return found
+    for entry in er.async_entries_for_device(er.async_get(hass), device_id):
+        if entry.platform != "esphome":
+            continue
+        entity_id = entry.entity_id
+        if entity_id.startswith("sensor.") and entity_id.endswith("_temperature"):
+            found.setdefault("temperature", entity_id)
+        elif entity_id.startswith("switch.") and entity_id.endswith(("_relay_1", "_relay_2")):
+            found[f"relay{entity_id[-1]}"] = entity_id
+    return found
+
+
+def weather_picture(data: Mapping[str, Any], condition: str, sun_up: bool) -> str:
+    """URL of the weather picture the panel shows (dark theme), as the firmware chooses it."""
+    pictures: Mapping[str, list[int]] = data.get("weather_pictures", {})
+    pair = pictures.get(condition.replace("-", "_")) or pictures.get("", [1, 1])
+    return f"{FRONTEND_URL}/weather/picture-{pair[0 if sun_up else 1]:04d}.png"
 
 
 def entity_icon(state: State | None, rules: Mapping[str, str], own_icon: str = "") -> str:
@@ -140,8 +151,14 @@ def render(
     settings: Mapping[str, Any],
     page: str,
     now: datetime | None = None,
+    panel: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """What the panel shows on one page for these settings and the current states."""
+    """What the panel shows on one page for these settings and the current states.
+
+    "panel" holds the panel's own entities (see panel_entities) and "online"; without it (a profile
+    that no panel uses yet) the parts that come from the panel itself show placeholders.
+    """
+    panel = panel or {}
     layout = data["pages"][page]
     rules: Mapping[str, str] = data["icon_rules"]
     compact = bool(settings.get(CONF_COMPACT_UNITS))
@@ -157,6 +174,12 @@ def render(
 
     def put(component: str, card: str | None = None, **values: Any) -> None:
         shown[component] = {**values, **({"card": card} if card else {})}
+
+    # The panel's own chips: a relay chip shows while the relay is on (firmware, hw_relays).
+    for number in (1, 2):
+        rst = state(panel.get(f"relay{number}", ""))
+        if rst is not None and rst.state == STATE_ON:
+            put(f"chip_relay{number}", icon=RELAY_ICONS[number - 1], entity=rst.entity_id, color=GREY)
 
     # Chips: on both the home page and the button pages.
     for index, chip in enumerate(settings.get(CONF_CHIPS, [])[:CHIP_COUNT], start=1):
@@ -176,7 +199,12 @@ def render(
         weather_entities = sorted(hass.states.async_entity_ids("weather"))
         weather = resolve_weather(settings, weather_entities)
         if (wst := state(weather)) is not None:
-            put("weather", "home", icon=WEATHER_ICONS.get(wst.state, "mdi:weather-cloudy"), entity=weather, color=WHITE)
+            sun = hass.states.get("sun.sun")
+            sun_up = sun is None or sun.state != "below_horizon"
+            entities.add("sun.sun")
+            put("weather", "home", picture=weather_picture(data, wst.state, sun_up), entity=weather)
+        online = panel.get("online", True)
+        put("wifi_icon", icon="mdi:wifi" if online else "mdi:wifi-off", color=GREEN if online else RED)
         if settings.get(CONF_SHOW_OUTDOOR, True):
             outdoor = settings.get(CONF_OUTDOOR_TEMP) or weather
             ost = state(outdoor)
@@ -186,15 +214,17 @@ def render(
                 text=_value(ost, compact, "temperature" if outdoor == weather else ""),
                 entity=outdoor,
             )
-        if settings.get(CONF_SHOW_INDOOR, True) and (indoor := settings.get(CONF_INDOOR_TEMP) or ""):
-            ist = state(indoor)
-            put("indr_temp_icon", "home", icon="mdi:home-thermometer-outline")
-            put(
-                "indr_temp",
-                "home",
-                text=_value(ist, compact, "current_temperature" if indoor.startswith("climate.") else ""),
-                entity=indoor,
-            )
+        if settings.get(CONF_SHOW_INDOOR, True):
+            # Without an indoor entity (or while it has no number) the panel shows its own sensor.
+            indoor = settings.get(CONF_INDOOR_TEMP) or ""
+            attribute = "current_temperature" if indoor.startswith("climate.") else ""
+            text = _value(state(indoor), compact, attribute) if indoor else ""
+            if text in ("", "--"):
+                own = panel.get("temperature", "")
+                text = _value(state(own), compact) or "--"
+                indoor = own or indoor
+            put("indr_temp_icon", "home", icon=INDOOR_ICON, color=WHITE)
+            put("indr_temp", "home", text=text, entity=indoor)
         for index, item in enumerate(settings.get(CONF_HOME_VALUES, [])[:HOME_VALUE_COUNT], start=1):
             entity_id = item.get("entity", "")
             if (vst := state(entity_id)) is None:
