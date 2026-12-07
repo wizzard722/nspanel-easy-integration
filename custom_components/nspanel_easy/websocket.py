@@ -59,6 +59,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     async_register_command(hass, ws_page_settings_update)
     async_register_command(hass, ws_profiles)
     async_register_command(hass, ws_profile_create)
+    async_register_command(hass, ws_template_preview)
     async_register_command(hass, ws_profile_save)
     async_register_command(hass, ws_profile_delete)
     async_register_command(hass, ws_panel_diagnostics)
@@ -278,6 +279,20 @@ async def ws_profile_create(hass: HomeAssistant, connection: ActiveConnection, m
         settings = store.get_settings(msg["copy_from"]) if "copy_from" in msg else {}
     profile_id = await store.async_create(msg["name"], settings)
     connection.send_result(msg["id"], {"profile_id": profile_id})
+
+
+@websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/templates/preview",
+        vol.Optional("template"): vol.Any(None, "", vol.In(list(templates.TEMPLATES))),
+        vol.Optional("area_id"): vol.Any(None, str),
+    }
+)
+@require_admin
+@callback
+def ws_template_preview(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """The devices found in an area, the room type that fits it, and what a template would fill."""
+    connection.send_result(msg["id"], templates.preview(hass, msg.get("template") or None, msg.get("area_id") or None))
 
 
 @websocket_command(

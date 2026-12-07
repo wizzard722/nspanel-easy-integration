@@ -92,3 +92,46 @@ async def test_create_from_template(
     assert store.get_settings(result["profile_id"])["climate_entity"] == "climate.t1"
     await client.send_json_auto_id({"type": f"{DOMAIN}/profiles/create", "name": "X", "template": "garage"})
     assert not (await client.receive_json())["success"]
+
+
+async def test_suggest_and_preview(hass: HomeAssistant, panel_device: dr.DeviceEntry) -> None:
+    area_id = _room(hass, panel_device)
+    areas = ar.async_get(hass)
+    assert templates.suggest(hass, area_id) == "bedroom"
+    assert templates.suggest(hass, areas.async_create("Ouderslaapkamer").id) == "bedroom"
+    assert templates.suggest(hass, areas.async_create("Hal boven").id) == "hallway"
+    assert templates.suggest(hass, areas.async_create("WC 1ste").id) == "bathroom"
+    assert templates.suggest(hass, areas.async_create("Halfway").id) is None
+    assert templates.suggest(hass, "missing") is None
+    zolder = areas.async_create("Zolder")
+    entry = er.async_get(hass).async_get_or_create("media_player", "demo", "tv", suggested_object_id="tv")
+    er.async_get(hass).async_update_entity(entry.entity_id, area_id=zolder.id)
+    assert templates.suggest(hass, zolder.id) == "living_room"
+    schuur = areas.async_create("Schuur")
+    entry = er.async_get(hass).async_get_or_create("fan", "demo", "f", suggested_object_id="afzuiging")
+    er.async_get(hass).async_update_entity(entry.entity_id, area_id=schuur.id)
+    assert templates.suggest(hass, schuur.id) == "bathroom"
+
+    found = templates.preview(hass, None, area_id)
+    assert found["suggested"] == found["template"] == "bedroom"
+    assert found["devices"] == ["Lamp"]  # the NSPanel itself is not listed
+    assert found["buttons"] == 11 and found["pages"] == 3 and found["chips"] == 1
+    assert found["climate"] == "climate.t1" and found["temperature"] == "sensor.temp"
+    assert found["wake_up"] is None
+    assert templates.preview(hass, "hallway", area_id)["wake_up"] == "binary_sensor.pir"
+    assert templates.preview(hass, None, None)["template"] is None
+
+
+async def test_preview_command(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    config_entry: MockConfigEntry,
+    panel_device: dr.DeviceEntry,
+    hass_storage_profiles: Any,
+) -> None:
+    area_id = _room(hass, panel_device)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": f"{DOMAIN}/templates/preview", "template": "", "area_id": area_id})
+    assert (await client.receive_json())["result"]["template"] == "bedroom"

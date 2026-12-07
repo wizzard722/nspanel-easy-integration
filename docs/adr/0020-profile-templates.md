@@ -20,6 +20,10 @@ entity ids can't fit anyone's home, while an empty profile means filling every b
 - The result is validated with `SETTINGS_SCHEMA` and saved as an ordinary profile; after that the template
   plays no role. Without an area only the display choices are set.
 - Templates: living room, bedroom, kitchen, hallway, bathroom, office.
+- Before creating, the page shows the **devices found in the area** (devices placed in it, and devices of
+  entities placed in it; NSPanels left out) and what the profile will get. Picking an area without a room type
+  chooses one that fits: by words in the area's name (Dutch and English, e.g. "slaapkamer", "hal", "wc"), else
+  by what is in it (a media player: living room; a fan: bathroom). Paul asked for this in v0.25.1.
 
 ## Consequences
 

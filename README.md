@@ -160,7 +160,9 @@ The page updates live.
 **+ New profile** can start from a template: living room, bedroom, kitchen, hallway, bathroom or office. Pick
 an area as well, and the profile is filled with that area's lights and switches, scenes, covers, media and
 fans (button pages), chips, climate entity, temperature sensor and, for the hallway and bathroom, a motion
-sensor that wakes the panel. Without a name the profile is named after the area. The NSPanels' own relays are
+sensor that wakes the panel. Before you create it, the page lists the devices it found in the area and what
+the profile will get; an area without a chosen room type gets one that fits its name or its devices. Without a
+name the profile is named after the area. The NSPanels' own relays are
 left out. Afterwards it is an ordinary profile.
 
 ### Editing a profile

@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.25.1 – 2026-12-07
+
+**Changed**
+- Ready-made profiles: after picking an area, the page lists the devices found there and what the profile will
+  get (buttons, chips, climate, temperature, wake-up sensor). Without a chosen room type, one is picked that
+  fits the area's name or devices (new websocket command `templates/preview`).
+
 ## v0.25.0 – 2026-12-07
 
 **New**

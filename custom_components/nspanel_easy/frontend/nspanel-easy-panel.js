@@ -8,7 +8,7 @@
  * and the profile, panel, preview and diagnostics commands listed in the README.
  */
 
-const VERSION = "0.25.0";
+const VERSION = "0.25.1";
 // Ready-made profiles (templates.py TEMPLATES), in this order in the list.
 const TEMPLATES = ["living_room", "bedroom", "kitchen", "hallway", "bathroom", "office"];
 const ESP_CLIMATE = ["climate_heat", "climate_cool", "climate_dual", "climate_pid_single", "climate_pid_dual"];
@@ -309,6 +309,7 @@ class NSPanelEasyPanel extends HTMLElement {
     this._view = null;
     this._editor = null;
     this._creating = false;
+    this._tpl = { name: "", template: "", area: "", info: null };
     this._applying = false;
     this._profiles = null;
     this._import = null;
@@ -485,10 +486,51 @@ class NSPanelEasyPanel extends HTMLElement {
     }
   }
 
+  /** Ask what the chosen area holds and what the template would fill; an area picks a fitting room type. */
+  async _previewTemplate() {
+    const { template, area } = this._tpl;
+    if (!template && !area) {
+      this._tpl.info = null;
+      this._renderBody();
+      return;
+    }
+    try {
+      const info = await this._hass.connection.sendMessagePromise({
+        type: "nspanel_easy/templates/preview",
+        template: template || null,
+        area_id: area || null,
+      });
+      if (!template && info.suggested) this._tpl.template = info.suggested;
+      this._tpl.info = info;
+    } catch (err) {
+      this._tpl.info = null;
+    }
+    this._renderBody();
+  }
+
+  _renderTemplateInfo() {
+    const info = this._tpl.info;
+    if (!info || !this._tpl.area) return "";
+    const devices = info.devices.length
+      ? this._t("template_devices", { n: info.devices.length, list: info.devices.join(", ") })
+      : this._t("template_no_devices");
+    const fills = [
+      info.buttons ? this._t(info.pages === 1 ? "template_buttons_one" : "template_buttons", { n: info.buttons, pages: info.pages }) : null,
+      info.chips ? this._t(info.chips === 1 ? "template_chip" : "template_chips", { n: info.chips }) : null,
+      info.climate ? this._t("template_climate") : null,
+      info.temperature ? this._t("template_temperature") : null,
+      info.wake_up ? this._t("template_wake") : null,
+    ].filter(Boolean);
+    const suggested = info.suggested && info.suggested === this._tpl.template ? ` ${this._t("template_suggested")}` : "";
+    return `<div class="tplinfo"><ha-icon icon="mdi:home-search-outline"></ha-icon><span>${esc(devices)}<br />${esc(
+      fills.length ? this._t("template_fills", { list: fills.join(", ") }) : this._t("template_nothing")
+    )}${esc(suggested)}</span></div>`;
+  }
+
   async _createProfile() {
     const root = this.shadowRoot;
-    const template = root.getElementById("newtemplate")?.value || "";
-    const areaId = root.getElementById("newarea")?.value || "";
+    const template = this._tpl.template;
+    const areaId = this._tpl.area;
     let name = root.getElementById("newname")?.value.trim();
     if (!name && template) {
       // A template without a name: call it after the area, else after the room type.
@@ -828,16 +870,16 @@ class NSPanelEasyPanel extends HTMLElement {
     const searching = Boolean(this._search.trim()) || this._tab === "attention";
     const selected = [...this._selected].filter((id) => visible.some((p) => p.entry_id === id));
     const create = this._creating
-      ? `<span class="newprof"><input id="newname" type="text" maxlength="64" placeholder="${esc(this._t("new_profile_name"))}" />
+      ? `<span class="newprof"><input id="newname" type="text" maxlength="64" placeholder="${esc(this._t("new_profile_name"))}" value="${esc(this._tpl.name)}" />
            <select id="newtemplate" title="${esc(this._t("template"))}">
              <option value="">${esc(this._t("template_empty"))}</option>
-             ${TEMPLATES.map((id) => `<option value="${id}">${esc(this._t(`template_${id}`))}</option>`).join("")}
+             ${TEMPLATES.map((id) => `<option value="${id}" ${this._tpl.template === id ? "selected" : ""}>${esc(this._t(`template_${id}`))}</option>`).join("")}
            </select>
            <select id="newarea" title="${esc(this._t("template_area"))}">
              <option value="">${esc(this._t("template_no_area"))}</option>
              ${Object.values(this._hass?.areas || {})
                .sort((x, y) => String(x.name).localeCompare(String(y.name)))
-               .map((ar) => `<option value="${esc(ar.area_id)}">${esc(ar.name)}</option>`)
+               .map((ar) => `<option value="${esc(ar.area_id)}" ${this._tpl.area === ar.area_id ? "selected" : ""}>${esc(ar.name)}</option>`)
                .join("")}
            </select>
            <button class="link" data-act="create-profile">${esc(this._t("create"))}</button>
@@ -870,7 +912,7 @@ class NSPanelEasyPanel extends HTMLElement {
           <button class="primary" data-act="resync-selected" ${selected.length && !this._busy ? "" : "disabled"}>
             <ha-icon icon="mdi:sync"></ha-icon>${esc(selected.length ? this._t("resync_n", { n: selected.length }) : this._t("resync"))}
           </button>
-        </div>${apply}`
+        </div>${apply}${this._creating ? this._renderTemplateInfo() : ""}`
       : "";
     body.innerHTML =
       bulk +
@@ -1183,6 +1225,7 @@ class NSPanelEasyPanel extends HTMLElement {
       this._closeView();
     } else if (el.dataset.act === "new-profile") {
       this._creating = !this._creating;
+      this._tpl = { name: "", template: "", area: "", info: null };
       this._renderBody();
       this.shadowRoot.getElementById("newname")?.focus();
     } else if (el.dataset.act === "create-profile") {
@@ -1246,6 +1289,19 @@ class NSPanelEasyPanel extends HTMLElement {
   }
 
   _onChange(ev) {
+    if (ev.target.id === "newtemplate" || ev.target.id === "newarea") {
+      this._tpl.name = this.shadowRoot.getElementById("newname")?.value || "";
+      if (ev.target.id === "newtemplate") {
+        this._tpl.template = ev.target.value;
+        this._tpl.picked = Boolean(ev.target.value);
+      } else {
+        this._tpl.area = ev.target.value;
+        // A room type the user didn't pick follows the area.
+        if (!this._tpl.picked) this._tpl.template = "";
+      }
+      this._previewTemplate();
+      return;
+    }
     if (this._import?.list) {
       const imp = ev.target.dataset?.imp;
       if (imp) {
@@ -1741,6 +1797,18 @@ Object.assign(TEXTS.en, {
   template_hallway: "Hallway",
   template_bathroom: "Bathroom",
   template_office: "Office",
+  template_devices: "Found {n} devices: {list}.",
+  template_no_devices: "No devices found in this area.",
+  template_buttons: "{n} buttons on {pages} pages",
+  template_buttons_one: "{n} buttons on 1 page",
+  template_chips: "{n} chips",
+  template_chip: "1 chip",
+  template_climate: "climate",
+  template_temperature: "temperature sensor",
+  template_wake: "motion sensor to wake up",
+  template_fills: "The profile gets: {list}.",
+  template_nothing: "The template finds nothing to fill in this area.",
+  template_suggested: "Room type chosen to fit the area.",
   create: "Create",
   profile_changed: "Profile changed. The panel fetches its new settings.",
   read_only: "Only administrators can change settings.",
@@ -1991,6 +2059,18 @@ Object.assign(TEXTS.nl, {
   template_hallway: "Hal",
   template_bathroom: "Badkamer",
   template_office: "Werkkamer",
+  template_devices: "{n} apparaten gevonden: {list}.",
+  template_no_devices: "Geen apparaten gevonden in deze ruimte.",
+  template_buttons: "{n} knoppen op {pages} pagina's",
+  template_buttons_one: "{n} knoppen op 1 pagina",
+  template_chips: "{n} chips",
+  template_chip: "1 chip",
+  template_climate: "klimaat",
+  template_temperature: "temperatuursensor",
+  template_wake: "bewegingssensor om te wekken",
+  template_fills: "Het profiel krijgt: {list}.",
+  template_nothing: "Het sjabloon vindt niets om in te vullen in deze ruimte.",
+  template_suggested: "Ruimtetype gekozen dat bij de ruimte past.",
   create: "Maken",
   profile_changed: "Profiel gewijzigd. Het paneel haalt zijn nieuwe instellingen op.",
   read_only: "Alleen beheerders kunnen instellingen wijzigen.",
@@ -3529,6 +3609,9 @@ const STYLE = `
   .link.name:hover { text-decoration: underline; }
   .icon.update { color: var(--tone-on, #ff9800); }
   .link ha-icon { --mdc-icon-size: 18px; flex: none; }
+  .tplinfo { display: flex; gap: 10px; align-items: flex-start; padding: 10px 16px; margin-bottom: 12px; border-radius: 12px;
+    background: var(--secondary-background-color); color: var(--secondary-text-color); font-size: 13px; line-height: 1.5; }
+  .tplinfo ha-icon { color: var(--primary-color); flex: none; }
   .newprof { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .newprof input, .namefield input, select { padding: 6px 8px; border-radius: 6px; border: 1px solid var(--divider-color);
     background: var(--card-background-color); color: inherit; font: inherit; }
