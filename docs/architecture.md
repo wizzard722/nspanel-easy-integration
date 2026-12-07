@@ -1,65 +1,69 @@
-# Architectuur
+# Architecture
 
-De integratie `nspanel_easy` vervangt de blueprint-automatisering van NSPanel Easy. Ze praat met dezelfde
-ESPHome-firmware en verandert daar niets aan.
+The `nspanel_easy` integration replaces the NSPanel Easy blueprint automation. It talks to the same ESPHome
+firmware and changes nothing there.
 
-## Overzicht
+## Overview
 
 ```
- NSPanel (ESPHome-firmware NSPanel Easy)
+ NSPanel (NSPanel Easy ESPHome firmware)
         │  event esphome.nspanel_easy (boot, icon_names_request, button_click, ...)
         ▼
- ESPHome-integratie (transport, eigenaar van de verbinding)
+ ESPHome integration (transport, owns the connection)
         │                                   ▲
-        ▼                                   │  acties esphome.<prefix>_component_*, _api_subscribe, _buttons_setup, ...
- NSPanelCoordinator (één per paneel) ───────┘
-        │  leest instellingen
+        ▼                                   │  actions esphome.<prefix>_component_*, _api_subscribe, _buttons_setup, ...
+ NSPanelCoordinator (one per panel) ────────┘
+        │  reads settings
         ▼
- ProfileStore (.storage/nspanel_easy.profiles)  +  paneel-afwijkingen (config entry options)
+ ProfileStore (.storage/nspanel_easy.profiles)  +  panel overrides (config entry options)
 
- Zijbalkpagina NSPanels (frontend/nspanel-easy-panel.js)
-        │  websocket nspanel_easy/panels, /subscribe, /panel/resync
+ NSPanels sidebar page (frontend/nspanel-easy-panel.js)
+        │  websocket nspanel_easy/panels, /subscribe, /panel/resync, /page/settings
         ▼
- websocket.py ── leest config entries en coordinators, luistert naar SIGNAL_PANELS_UPDATED
+ websocket.py ── reads config entries and coordinators, listens to SIGNAL_PANELS_UPDATED
+ page.py ─────── registers the page (panel_custom) and keeps its settings (.storage/nspanel_easy.page)
 ```
 
-| Module | Verantwoordelijkheid |
+| Module | Responsibility |
 | --- | --- |
-| `__init__.py` | Setup, platforms, discovery van nieuwe panelen, acties registreren |
-| `config_flow.py` | Wizard (apparaat, profiel), reconfigure (profiel wisselen), opties per onderdeel |
-| `coordinator.py` | Eén paneel: events afhandelen, instellingen versturen, beschikbaarheid, versiecontrole |
-| `settings.py` | Pure functies: instellingen samenvoegen en omzetten naar firmware-payloads |
-| `profiles.py` | Gedeelde profielen opslaan en wijzigingen melden |
-| `versions.py` | Firmware- en API-versie parsen en vergelijken |
-| `icons.py` | Iconnamen van de NSPanel Easy-iconenset |
-| `entity.py`, `sensor.py`, `button.py` | Entiteiten op het ESPHome-apparaat van het paneel |
-| `services.py` | Actie `nspanel_easy.resync` |
-| `diagnostics.py` | Diagnostiek |
-| `websocket.py` | Websocket-commando's voor de zijbalkpagina (lezen: iedereen, schrijven: beheerders) |
-| `frontend/nspanel-easy-panel.js` | De zijbalkpagina NSPanels: één bundel zonder build (ADR 0010) |
+| `__init__.py` | Setup, platforms, discovery of new panels, registering actions, websocket and page |
+| `config_flow.py` | Wizard (device, profile), reconfigure (switch profile), options per part |
+| `coordinator.py` | One panel: handle events, send settings, availability, version check |
+| `settings.py` | Pure functions: merge settings and turn them into firmware payloads |
+| `profiles.py` | Store shared profiles and report changes |
+| `versions.py` | Parse and compare firmware and API versions |
+| `icons.py` | Icon names of the NSPanel Easy icon set |
+| `entity.py`, `sensor.py`, `button.py` | Entities on the panel's ESPHome device |
+| `services.py` | Action `nspanel_easy.resync` |
+| `diagnostics.py` | Diagnostics |
+| `websocket.py` | Websocket commands of the sidebar page (read: everyone unless limited, write: admins) |
+| `page.py` | Registration of the NSPanels page and its general settings (`admin_only`) |
+| `frontend/nspanel-easy-panel.js` | The NSPanels sidebar page: one bundle without a build (ADR 0010) |
 
-## Principes
+## Principles
 
-1. **Firmware is leidend.** Het API-contract van de NSPanel Easy-firmware (`api_version`, acties, events)
-   bepaalt wat de integratie doet. We wijken er niet van af en pinnen de versie in `const.py`.
-2. **Geen eigen verbinding.** ESPHome is het transport. Er is geen polling, geen netwerkcode en geen
-   externe library.
-3. **Het paneel vraagt, de integratie antwoordt.** Net als de blueprint sinds v2026.11.18 duwt de integratie
-   geen instellingen; ze zet `settings_stale` en het paneel vraagt ze zelf op, in zijn eigen tijdslot.
-   Zo blijven 12 of meer panelen die tegelijk starten rustig.
-4. **Eén keer instellen, overal gebruiken.** Instellingen horen bij een profiel. Een paneel legt alleen
-   vast wat afwijkt. Effectieve instellingen = standaard ← profiel ← paneel.
-5. **Logica puur houden.** Alles wat payloads berekent staat in `settings.py` zonder Home Assistant-state,
-   zodat het los te testen is en eenvoudig mee te bewegen met upstream-wijzigingen.
-6. **Gelijk aan de blueprint waar het gedrag zichtbaar is.** Knopacties, iconkeuze en volgordes volgen de
-   blueprint, zodat een paneel er na de overstap hetzelfde uitziet en werkt.
-7. **Kwaliteit is een eis.** Doel is de Integration Quality Scale Platinum: strict typing, ≥ 95% testdekking,
-   vertaalbare teksten, diagnostiek en repairs. `quality_scale.yaml` houdt de stand bij.
-8. **Upstream volgen is werk dat de machine doet.** Een dagelijkse workflow vergelijkt de nieuwste
-   NSPanel Easy-release met `upstream.json` en opent een issue met de verschillen.
-9. **De pagina toont, Python beslist.** De zijbalkpagina krijgt kant-en-klare gegevens via de websocket en
-   rekent zelf niets uit dat ergens anders ook nodig is. Alle regels en controles staan in Python, getest.
+1. **The firmware leads.** The API contract of the NSPanel Easy firmware (`api_version`, actions, events)
+   decides what the integration does. We don't deviate from it and pin the version in `const.py`.
+2. **No connection of our own.** ESPHome is the transport. There is no polling, no network code and no
+   external library.
+3. **The panel asks, the integration answers.** Like the blueprint since v2026.11.18, the integration doesn't
+   push settings; it sets `settings_stale` and the panel requests them itself, in its own time slot. That keeps
+   12 or more panels that start at the same time calm.
+4. **Set up once, use everywhere.** Settings belong to a profile. A panel only records what differs.
+   Effective settings = defaults ← profile ← panel.
+5. **Keep logic pure.** Everything that computes payloads lives in `settings.py` without Home Assistant state,
+   so it can be tested on its own and follow upstream changes easily.
+6. **Match the blueprint where behaviour is visible.** Button actions, icon choice and ordering follow the
+   blueprint, so a panel looks and works the same after switching.
+7. **Quality is a requirement.** The target is Integration Quality Scale Platinum: strict typing, ≥ 95% test
+   coverage, translatable texts, diagnostics and repairs. `quality_scale.yaml` tracks the status.
+8. **Following upstream is the machine's job.** A daily workflow compares the latest NSPanel Easy release with
+   `upstream.json` and opens an issue with the differences.
+9. **The page shows, Python decides.** The sidebar page gets ready-made data through the websocket and computes
+   nothing that is needed elsewhere. All rules and checks live in Python, where they are tested.
+10. **Everyone may look, administrators change.** Reading is open to every user unless an administrator limits
+    the page; every write command requires an administrator.
 
-## Beslissingen
+## Decisions
 
-Zie [adr/](adr/README.md).
+See [adr/](adr/README.md).

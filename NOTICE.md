@@ -1,11 +1,11 @@
-# Herkomst
+# Origin
 
-Deze integratie vervangt de blueprint van [NSPanel Easy](https://github.com/edwardtfn/NSPanel-Easy)
-(MIT, Copyright (c) 2026 Edward Firmo) en praat met dezelfde ESPHome-firmware.
+This integration replaces the blueprint of [NSPanel Easy](https://github.com/edwardtfn/NSPanel-Easy)
+(MIT, Copyright (c) 2026 Edward Firmo) and talks to the same ESPHome firmware.
 
-Overgenomen of afgeleid uit NSPanel Easy:
+Taken over or derived from NSPanel Easy:
 
-- `custom_components/nspanel_easy/data/icon_names.txt`: de iconnamen in volgorde van codepunt, uit `all_icon_names` in de blueprint.
-- De logica voor instellingen, API-subscriptions en knopacties, omgezet van de blueprint naar Python.
+- `custom_components/nspanel_easy/data/icon_names.txt`: the icon names in codepoint order, from `all_icon_names` in the blueprint.
+- The logic for settings, API subscriptions and button actions, converted from the blueprint to Python.
 
-De Material Design Icons vallen onder de Apache License 2.0 (Pictogrammers).
+The Material Design Icons are licensed under the Apache License 2.0 (Pictogrammers).

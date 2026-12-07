@@ -1,17 +1,17 @@
 # Architecture Decision Records
 
-Elke beslissing met blijvende gevolgen krijgt een ADR. Nieuwe ADR: kopieer `template.md`, geef het
-volgende nummer en zet de status op *Voorgesteld* tot hij is aangenomen.
+Every decision with lasting consequences gets an ADR. New ADR: copy `template.md`, give it the next number and
+set the status to *Proposed* until it is accepted.
 
-| Nr | Titel | Status |
+| No. | Title | Status |
 | --- | --- | --- |
-| [0001](0001-integratie-in-plaats-van-blueprint.md) | Custom integratie in plaats van blueprint | Aangenomen |
-| [0002](0002-firmware-contract-ongewijzigd.md) | Firmware en API-contract van NSPanel Easy ongewijzigd gebruiken | Aangenomen |
-| [0003](0003-esphome-als-transport.md) | ESPHome als transport, entiteiten op het bestaande apparaat | Aangenomen |
-| [0004](0004-profielen-met-afwijkingen.md) | Profielen met afwijkingen per paneel | Aangenomen |
-| [0005](0005-live-voorbeeld-uit-tft-bronnen.md) | Live voorbeeld uit de TFT-bronbestanden en de iconenset | Aangenomen |
-| [0006](0006-upstream-volgen.md) | Upstream-releases automatisch volgen | Aangenomen |
-| [0007](0007-kwaliteitsdoel-platinum.md) | Kwaliteitsdoel Platinum | Aangenomen |
-| [0008](0008-licentie-mit.md) | MIT-licentie met naamsvermelding | Aangenomen |
-| [0009](0009-eigen-zijbalkpagina.md) | Eigen zijbalkpagina NSPanels naast de config flow | Aangenomen |
-| [0010](0010-frontend-als-een-bundel.md) | Frontend als één JS-bundel zonder build | Aangenomen |
+| [0001](0001-integration-instead-of-blueprint.md) | Custom integration instead of a blueprint | Accepted |
+| [0002](0002-unchanged-firmware-contract.md) | Use the NSPanel Easy firmware and API contract unchanged | Accepted |
+| [0003](0003-esphome-as-transport.md) | ESPHome as transport, entities on the existing device | Accepted |
+| [0004](0004-profiles-with-overrides.md) | Profiles with overrides per panel | Accepted |
+| [0005](0005-live-preview-from-tft-sources.md) | Live preview from the TFT source files and the icon set | Accepted |
+| [0006](0006-follow-upstream.md) | Follow upstream releases automatically | Accepted |
+| [0007](0007-quality-target-platinum.md) | Quality target Platinum | Accepted |
+| [0008](0008-mit-license.md) | MIT license with attribution | Accepted |
+| [0009](0009-own-sidebar-page.md) | Own NSPanels sidebar page next to the config flow | Accepted |
+| [0010](0010-frontend-as-one-bundle.md) | Frontend as one JS bundle without a build | Accepted |

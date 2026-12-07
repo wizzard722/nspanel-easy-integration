@@ -1,111 +1,126 @@
-# NSPanel Easy – Home Assistant-integratie
+# NSPanel Easy – Home Assistant integration
 
-Een Home Assistant-integratie voor Sonoff NSPanels met de [NSPanel Easy](https://github.com/edwardtfn/NSPanel-Easy)-firmware.
-Ze vervangt de NSPanel Easy-blueprint: geen automatisering per paneel meer, maar instellen via
-**Apparaten & diensten**, met gedeelde **profielen** voor meerdere panelen.
+A Home Assistant integration for Sonoff NSPanels running the [NSPanel Easy](https://github.com/edwardtfn/NSPanel-Easy)
+firmware. It replaces the NSPanel Easy blueprint: no more automation per panel, but setup through
+**Devices & services**, shared **profiles** for many panels, and an **NSPanels** page in the sidebar.
 
-> Status: v0.1.0, fase 1. Home-pagina (weer, temperaturen, waarden), chips, vier knoppenpagina's,
-> datum/tijd en iconen werken. De overige pagina's volgen; zie [Beperkingen](#bekende-beperkingen).
+> Status: v0.2.x. The home page (weather, temperatures, values), chips, four button pages, date/time and
+> icons work, and the NSPanels page shows all panels. The other pages follow; see
+> [Known limitations](#known-limitations).
 
-## Wat het doet
+## What it does
 
-- Koppelt aan het bestaande ESPHome-apparaat van het paneel; geen eigen verbinding.
-- Antwoordt op de vragen van het paneel (instellingen, iconnamen) en voert knopdrukken uit.
-- Laat het paneel entiteiten zelf volgen via de API-subscriptions van de firmware: geen automation-runs per statuswijziging.
-- Profielen: één keer instellen, gebruiken op alle panelen. Per paneel kun je afwijken.
-- Controleert firmware- en API-versie en meldt problemen in **Reparaties**.
+- Binds to the panel's existing ESPHome device; it has no connection of its own.
+- Answers the panel's requests (settings, icon names) and runs button presses.
+- Lets the panel follow entities itself through the firmware's API subscriptions: no automation run per state change.
+- Profiles: set up once, use on every panel. Each panel can override settings.
+- Checks the firmware and API version and reports problems in **Repairs**.
+- An **NSPanels** page in the sidebar with all panels at a glance.
 
-### Gebruiksvoorbeelden
+### Use cases
 
-- Twaalf panelen in huis met drie profielen: *Woonruimtes*, *Slaapkamers* en *Bijgebouw*.
-- Eén paneel in de woonkamer met eigen lampen op knoppenpagina 1, verder alles van het profiel.
-- Na een wijziging in het profiel halen alle panelen met dat profiel hun nieuwe instellingen op.
+- Twelve panels in a house with three profiles: *Living areas*, *Bedrooms* and *Annex*.
+- One panel in the living room with its own lights on button page 1, everything else from the profile.
+- After a change to a profile, every panel with that profile fetches its new settings.
 
-## Ondersteunde apparaten
+## Supported devices
 
-| Apparaat | Ondersteund |
+| Device | Supported |
 | --- | --- |
-| Sonoff NSPanel (EU/US, liggend) met NSPanel Easy-firmware ≥ 2026.11.18 | Ja |
-| NSPanel met oudere NSPanel Easy-firmware | Nee: eerst firmware bijwerken |
-| NSPanel Pro, of NSPanel met andere firmware | Nee |
+| Sonoff NSPanel (EU/US, landscape) with NSPanel Easy firmware ≥ 2026.11.18 | Yes |
+| NSPanel with older NSPanel Easy firmware | No: update the firmware first |
+| NSPanel Pro, or an NSPanel with other firmware | No |
 
-De integratie volgt NSPanel Easy **v2026.12.0**, API-versie **4.0** (zie `upstream.json`).
+The integration follows NSPanel Easy **v2026.12.0**, API version **4.0** (see `upstream.json`).
 
-## Installatie
+## Installation
 
-Vereisten: Home Assistant 2026.11 of nieuwer, en het paneel moet al in de ESPHome-integratie staan.
+Requirements: Home Assistant 2026.11 or newer, and the panel must already be in the ESPHome integration.
 
-1. Kopieer de map `custom_components/nspanel_easy` naar `config/custom_components/` van Home Assistant,
-   of pak `nspanel_easy.zip` van de [laatste release](https://github.com/wizzard722/nspanel-easy-integration/releases/latest) daar uit.
-   Via HACS (aangepaste repository) kan zodra deze repository publiek is.
-2. Herstart Home Assistant.
-3. Nieuwe panelen verschijnen onder **Instellingen → Apparaten & diensten** als *Ontdekt*. Of kies
-   **Integratie toevoegen → NSPanel Easy**.
-4. Schakel daarna de oude NSPanel Easy-blueprint-automatisering van dat paneel uit.
+1. HACS: add this repository as a custom repository (category *Integration*) and install **NSPanel Easy**.
+   Or copy `custom_components/nspanel_easy` to `config/custom_components/`, or unzip `nspanel_easy.zip` from the
+   [latest release](https://github.com/wizzard722/nspanel-easy-integration/releases/latest) there.
+2. Restart Home Assistant.
+3. New panels show up under **Settings → Devices & services** as *Discovered*. Or choose
+   **Add integration → NSPanel Easy**.
+4. Then turn off the old NSPanel Easy blueprint automation of that panel.
 
-### Velden bij het instellen
+### Setup fields
 
-| Veld | Uitleg |
+| Field | Description |
 | --- | --- |
-| NSPanel-apparaat | Het ESPHome-apparaat van het paneel (model `NSPanel-Easy`). |
-| Profiel | Een bestaand profiel, of *Nieuw profiel*. |
-| Naam van het nieuwe profiel | Alleen bij een nieuw profiel. |
-| Datumnotatie, Tijdnotatie | `strftime`-notatie, bijvoorbeeld `%A, %d.%m` en `%H:%M`. Alleen bij een nieuw profiel. |
+| NSPanel device | The panel's ESPHome device (model `NSPanel-Easy`). |
+| Profile | An existing profile, or *New profile*. |
+| Name of the new profile | Only for a new profile. |
+| Date format, Time format | `strftime` format, for example `%A, %d.%m` and `%H:%M`. Only for a new profile. |
 
-Een ander profiel kiezen kan later via **⋮ → Opnieuw configureren**.
+To pick another profile later, use **⋮ → Reconfigure**.
 
-## Configuratie (opties)
+## Configuration (options)
 
-Via **Configureren** op het paneel. Elk formulier heeft **Toepassen op**: het profiel (alle panelen die het
-gebruiken) of alleen dit paneel.
+Through **Configure** on the panel. Each form has **Apply to**: the profile (every panel that uses it) or only
+this panel. From v0.3.0 these settings move to the NSPanels page.
 
-| Onderdeel | Optie | Uitleg |
+| Part | Option | Description |
 | --- | --- | --- |
-| Datum, tijd en eenheden | Datumnotatie, Tijdnotatie | `strftime`-notatie van datum en klok. |
-| | Compacte eenheden | Waarden zonder spatie voor de eenheid (21°C). |
-| Home-pagina | Weer | Weer-entiteit; leeg = de eerste die er is. |
-| | Buitentemperatuur | Sensor of weer-entiteit; leeg = temperatuur van het weer. |
-| | Binnentemperatuur | Sensor of klimaat-entiteit. |
-| | Buiten-/binnentemperatuur tonen | Aan of uit op de home-pagina. |
-| | Waarden | Tot 4 entiteiten met eenheid. |
-| Chips | Chips | Tot 7 statusiconen bovenaan. |
-| Knoppenpagina 1–4 | Paginatitel | Titel bovenaan. |
-| | Knoppen | Tot 8 entiteiten. Kort drukken schakelt (lamp, schakelaar, cover, scène, script, ...). |
+| Date, time and units | Date format, Time format | `strftime` format of the date and the clock. |
+| | Compact units | Values without a space before the unit (21°C). |
+| Home page | Weather | Weather entity; empty = the first one found. |
+| | Outdoor temperature | Sensor or weather entity; empty = the weather's temperature. |
+| | Indoor temperature | Sensor or climate entity. |
+| | Show outdoor/indoor temperature | On or off on the home page. |
+| | Values | Up to 4 entities with a unit. |
+| Chips | Chips | Up to 7 status icons at the top. |
+| Button page 1–4 | Page title | Title at the top. |
+| | Buttons | Up to 8 entities. A short press toggles (light, switch, cover, scene, script, ...). |
 
-## De pagina NSPanels in de zijbalk
+## The NSPanels page in the sidebar
 
-Na installatie staat **NSPanels** in de zijbalk van Home Assistant. Daar zie je alle panelen in één overzicht,
-gegroepeerd per profiel:
+After installation **NSPanels** appears in the Home Assistant sidebar, with all panels in one overview:
 
-- per profiel een kaart met een samenvatting (aantal panelen, online, aandacht nodig, laatst verstuurd);
-- per paneel: online of offline, ruimte, firmware, compatibiliteit, wanneer de instellingen voor het laatst
-  zijn gestuurd en hoeveel eigen instellingen het paneel heeft;
-- een zoekveld (naam, ruimte, profiel of firmware) en het tabblad **Aandacht nodig** met panelen die offline,
-  niet geladen of niet compatibel zijn;
-- **Instellingen opnieuw sturen** voor één paneel of voor een selectie (alleen beheerders);
-- snelkoppelingen naar het apparaat en naar de instellingen van het paneel.
+- **Per profile** or **Per floor**: panels are grouped by profile, or by floor (lowest floor first, sorted by
+  area), like RoomControl. The choice is remembered in the browser.
+- Each group is a card with a one-line summary (panels, online, needing attention, settings last sent).
+- Per panel: online or offline, area, firmware, compatibility, when the settings were last sent and how many
+  own settings the panel has.
+- A search field (name, area, profile or firmware) and a **Needs attention** tab with panels that are offline,
+  not loaded or not compatible.
+- **Send settings again** for one panel or a selection (administrators only).
+- Shortcuts to the device and to the panel's settings.
+- **General** tab (administrators): **Only administrators see this page**. Off (default): every user sees the
+  overview and only administrators can change anything. On: the page disappears from other users' sidebar and
+  its websocket commands refuse them.
 
-De pagina werkt live bij. Profielen bewerken en het live voorbeeld van het paneel komen in v0.3.0 en v0.4.0
-(zie [het plan](https://claude.ai/artifact/H6rQGiUw8CkVwsSu5Aew1W)).
+The page updates live. Editing profiles and the live preview of the panel follow in v0.3.0 and v0.4.0.
 
-## Entiteiten
+### Websocket API
 
-| Entiteit | Soort | Uitleg |
+| Command | Does | Who |
 | --- | --- | --- |
-| Profiel | Sensor | Het profiel van het paneel. |
-| Compatibiliteit | Sensor (diagnostisch) | `compatible`, `firmware_outdated`, `firmware_unknown` of `integration_outdated`. |
-| Instellingen laatst verstuurd | Sensor (diagnostisch, standaard uit) | Tijdstip van de laatste keer dat het paneel zijn instellingen ophaalde. |
-| Instellingen opnieuw sturen | Knop (configuratie) | Laat het paneel alle instellingen opnieuw ophalen. |
+| `nspanel_easy/panels` | All panels with status, profile, area, floor and versions | everyone (admins only when limited) |
+| `nspanel_easy/subscribe` | The same list now and after every change | everyone (admins only when limited) |
+| `nspanel_easy/panel/resync` | Send the settings again to `entry_ids`; result per panel | admins |
+| `nspanel_easy/page/settings` | General settings of the page | everyone (admins only when limited) |
+| `nspanel_easy/page/settings/update` | Change `admin_only` | admins |
 
-## Acties
+## Entities
+
+| Entity | Kind | Description |
+| --- | --- | --- |
+| Profile | Sensor | The panel's profile. |
+| Compatibility | Sensor (diagnostic) | `compatible`, `firmware_outdated`, `firmware_unknown` or `integration_outdated`. |
+| Settings last sent | Sensor (diagnostic, disabled by default) | When the panel last fetched its settings. |
+| Resend settings | Button (configuration) | Makes the panel fetch all settings again. |
+
+## Actions
 
 ### `nspanel_easy.resync`
 
-Laat een paneel al zijn instellingen opnieuw ophalen.
+Makes a panel fetch all its settings again.
 
-| Veld | Verplicht | Uitleg |
+| Field | Required | Description |
 | --- | --- | --- |
-| `config_entry_id` | Ja | Het NSPanel Easy-item van het paneel. |
+| `config_entry_id` | Yes | The panel's NSPanel Easy entry. |
 
 ```yaml
 action: nspanel_easy.resync
@@ -113,13 +128,13 @@ data:
   config_entry_id: 01JXYZ...
 ```
 
-## Voorbeelden
+## Examples
 
-Alle panelen opnieuw laten synchroniseren na een herstart van Home Assistant:
+Resync all panels after Home Assistant starts:
 
 ```yaml
 automation:
-  - alias: NSPanels synchroniseren na start
+  - alias: Resync NSPanels after start
     triggers:
       - trigger: homeassistant
         event: start
@@ -127,69 +142,72 @@ automation:
       - action: button.press
         target:
           entity_id:
-            - button.nspanel_woonkamer_instellingen_opnieuw_sturen
-            - button.nspanel_keuken_instellingen_opnieuw_sturen
+            - button.nspanel_living_room_resend_settings
+            - button.nspanel_kitchen_resend_settings
 ```
 
-Melding als een paneel nieuwe firmware nodig heeft:
+Notify when a panel needs new firmware:
 
 ```yaml
 automation:
-  - alias: NSPanel firmware verouderd
+  - alias: NSPanel firmware outdated
     triggers:
       - trigger: state
-        entity_id: sensor.nspanel_woonkamer_compatibiliteit
+        entity_id: sensor.nspanel_living_room_compatibility
         to: firmware_outdated
     actions:
       - action: notify.notify
         data:
-          message: "NSPanel woonkamer: firmware bijwerken in ESPHome."
+          message: "NSPanel living room: update the firmware in ESPHome."
 ```
 
-## Hoe gegevens worden bijgewerkt
+## How data is updated
 
-Er wordt niets gepold. Het paneel stuurt events via ESPHome; de integratie reageert daarop.
-Statuswijzigingen van entiteiten op het scherm volgt het paneel zelf via de API-subscriptions van ESPHome.
-Na een wijziging in de instellingen zet de integratie `settings_stale`; het paneel haalt dan in zijn eigen
-tijdslot de nieuwe instellingen op, zodat veel panelen niet tegelijk vragen.
+Nothing is polled. The panel sends events through ESPHome and the integration reacts to them. The panel follows
+the state of the entities on its screen itself, through ESPHome's API subscriptions. After a settings change the
+integration sets `settings_stale`; the panel then fetches the new settings in its own time slot, so many panels
+don't ask at the same moment.
 
-## Bekende beperkingen
+## Known limitations
 
-- Nog niet omgezet uit de blueprint: entiteitenpagina's, utilities, klimaat-, boiler-, luchtbevochtiger-,
-  alarm-, media-, weer- en QR-pagina's, hardwareknoppen, screensaver, notificaties, lange druk (detailpagina's)
-  en eigen iconen/kleuren per knop in het formulier.
-- Importeren van instellingen uit een bestaande blueprint-automatisering volgt in fase 4.
-- Het live voorbeeld per profiel volgt in v0.4.0; profielen bewerken op de NSPanels-pagina in v0.3.0.
-- Alleen de liggende indeling is getest.
+- Not yet converted from the blueprint: entity pages, utilities, climate, boiler, humidifier, alarm, media,
+  weather and QR pages, hardware buttons, screensaver, notifications, long press (detail pages) and custom
+  icons/colours per button in the form.
+- Importing settings from an existing blueprint automation follows later.
+- Editing profiles on the NSPanels page follows in v0.3.0, the live preview in v0.4.0.
+- Only the landscape layout has been tested.
 
-## Problemen oplossen
+## Troubleshooting
 
-| Probleem | Oplossing |
+| Problem | Solution |
 | --- | --- |
-| Paneel staat niet in de lijst bij instellen | Controleer dat het in ESPHome staat met model `NSPanel-Easy` en online is. |
-| *Firmware is te oud* | Installeer de nieuwste NSPanel Easy-firmware via het ESPHome-dashboard. |
-| Reparatie *Integratie verouderd* | De firmware is nieuwer dan de integratie aankan. Werk de integratie bij en wacht tot dan met firmware-updates. |
-| Scherm toont oude instellingen | Druk op **Instellingen opnieuw sturen**. |
-| Paneel doet dubbel werk | Schakel de oude blueprint-automatisering uit. |
+| The panel is not in the list during setup | Check that it is in ESPHome with model `NSPanel-Easy` and online. |
+| *Firmware is too old* | Install the latest NSPanel Easy firmware from the ESPHome dashboard. |
+| Repair *Integration outdated* | The firmware is newer than the integration supports. Update the integration and hold firmware updates until then. |
+| The screen shows old settings | Press **Resend settings**, or use **Send settings again** on the NSPanels page. |
+| The panel does things twice | Turn off the old blueprint automation. |
+| NSPanels is missing from the sidebar | An administrator limited the page to administrators (NSPanels → General). |
 
-Diagnostiek downloaden kan via **⋮ → Diagnostiek downloaden** op het paneel.
+Download diagnostics with **⋮ → Download diagnostics** on the panel.
 
-## Verwijderen
+## Removal
 
-1. **Instellingen → Apparaten & diensten → NSPanel Easy → ⋮ → Verwijderen** per paneel.
-2. Verwijder de map `custom_components/nspanel_easy` en herstart Home Assistant.
-3. Profielen staan in `.storage/nspanel_easy.profiles`; verwijder dat bestand als je ze niet meer nodig hebt.
-4. Wil je terug naar de blueprint, zet de blueprint-automatisering dan weer aan.
+1. **Settings → Devices & services → NSPanel Easy → ⋮ → Delete** for each panel.
+2. Remove the folder `custom_components/nspanel_easy` and restart Home Assistant.
+3. Profiles are in `.storage/nspanel_easy.profiles` and the page settings in `.storage/nspanel_easy.page`;
+   delete those files if you no longer need them.
+4. To go back to the blueprint, turn the blueprint automation on again.
 
-## Ontwikkelen
+## Development
 
 ```bash
 pip install -r requirements_test.txt
 ruff check . && mypy custom_components/nspanel_easy && pytest --cov
+node --check custom_components/nspanel_easy/frontend/nspanel-easy-panel.js
 ```
 
-Architectuur en beslissingen: [docs/architecture.md](docs/architecture.md) en [docs/adr](docs/adr/README.md).
+Architecture and decisions: [docs/architecture.md](docs/architecture.md) and [docs/adr](docs/adr/README.md).
 
-## Licentie
+## License
 
-MIT, zie [LICENSE](LICENSE) en [NOTICE.md](NOTICE.md).
+MIT, see [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).

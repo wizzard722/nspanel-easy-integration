@@ -44,7 +44,7 @@ jobs:
 
   hacs:
     runs-on: ubuntu-latest
-    # HACS validation needs a public repository; informational until then.
+    # Informational: the brands check needs the logo in home-assistant/brands.
     continue-on-error: true
     steps:
       - uses: hacs/action@main

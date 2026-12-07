@@ -1,16 +1,16 @@
-# NNNN. Titel
+# NNNN. Title
 
-- Status: Voorgesteld | Aangenomen | Vervangen door NNNN
-- Datum: JJJJ-MM-DD
+- Status: Proposed | Accepted | Superseded by NNNN
+- Date: YYYY-MM-DD
 
 ## Context
 
-Wat speelt er, en waarom moet er iets besloten worden?
+What is going on, and why does something need to be decided?
 
-## Besluit
+## Decision
 
-Wat doen we?
+What do we do?
 
-## Gevolgen
+## Consequences
 
-Wat wordt makkelijker, wat moeilijker, en wat moeten we in de gaten houden?
+What becomes easier, what becomes harder, and what do we need to watch?

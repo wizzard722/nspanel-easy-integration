@@ -1,33 +1,48 @@
 # Changelog
 
+## v0.2.1 – 2026-12-07
+
+**New**
+- NSPanels page: group panels **per floor** (lowest floor first, sorted by area) or per profile, like RoomControl.
+  Each panel shows its area and floor; the choice is remembered in the browser.
+- NSPanels page: **General** tab for administrators with **Only administrators see this page**. Off (default):
+  everyone sees the overview and only administrators change things. On: the page leaves other users' sidebar and
+  the read commands refuse them.
+- Websocket: `floor` and `floor_level` per panel; `nspanel_easy/page/settings` and `nspanel_easy/page/settings/update`.
+
+**Changed**
+- All documentation on GitHub is now in English: README, architecture principles, ADRs (renamed to English file
+  names) and this changelog.
+
 ## v0.2.0 – 2026-12-07
 
-Nieuwe pagina **NSPanels** in de zijbalk, met een overzicht van alle panelen.
+New **NSPanels** page in the sidebar, with an overview of all panels.
 
-**Nieuw**
-- Overzicht van alle panelen, gegroepeerd per profiel, met online/offline, ruimte, firmware, compatibiliteit,
-  laatst verstuurde instellingen en eigen instellingen
-- Zoekveld en tabblad "Aandacht nodig" (offline, niet geladen of niet compatibel)
-- Instellingen opnieuw sturen naar één paneel of naar een selectie (beheerders)
-- Websocket-API `nspanel_easy/panels`, `nspanel_easy/subscribe` (live) en `nspanel_easy/panel/resync`
-- ADR 0009 (eigen zijbalkpagina) en ADR 0010 (frontend als één bundel)
+**New**
+- Overview of all panels, grouped by profile, with online/offline, area, firmware, compatibility, settings last
+  sent and own settings
+- Search field and a "Needs attention" tab (offline, not loaded or not compatible)
+- Send settings again to one panel or to a selection (administrators)
+- Websocket API `nspanel_easy/panels`, `nspanel_easy/subscribe` (live) and `nspanel_easy/panel/resync`
+- ADR 0009 (own sidebar page) and ADR 0010 (frontend as one bundle)
 
-**Volgende**: v0.3.0 profielen en paneelinstellingen bewerken op de pagina, v0.4.0 live voorbeeld.
+**Next**: v0.3.0 editing profiles and panel settings on the page, v0.4.0 live preview.
 
 ## v0.1.0 – 2026-12-06
 
-Eerste release: fase 1 van de NSPanel Easy-integratie, ter vervanging van de blueprint.
+First release: phase 1 of the NSPanel Easy integration, replacing the blueprint.
 
-**Werkt**
-- Installatiewizard met automatisch vinden van NSPanels en profielkeuze
-- Profielen gedeeld door meerdere panelen, met afwijkingen per paneel
-- Instellingen per onderdeel: datum/tijd, home-pagina (weer, temperaturen, 4 waarden), 7 chips, 4 knoppenpagina's
-- Instellingen en iconnamen op verzoek van het paneel, API-subscriptions, korte druk op knoppen
-- Versiecontrole met Reparaties-meldingen, diagnostiek, actie `nspanel_easy.resync`
-- Entiteiten: Profiel, Compatibiliteit, Instellingen laatst verstuurd, Instellingen opnieuw sturen
+**Works**
+- Setup wizard with automatic discovery of NSPanels and a choice of profile
+- Profiles shared by several panels, with overrides per panel
+- Settings per part: date/time, home page (weather, temperatures, 4 values), 7 chips, 4 button pages
+- Settings and icon names on the panel's request, API subscriptions, short press on buttons
+- Version check with Repairs issues, diagnostics, action `nspanel_easy.resync`
+- Entities: Profile, Compatibility, Settings last sent, Resend settings
 
-**Vereist** NSPanel Easy-firmware ≥ 2026.11.18 (API 4.0), Home Assistant ≥ 2026.11.
+**Requires** NSPanel Easy firmware ≥ 2026.11.18 (API 4.0), Home Assistant ≥ 2026.11.
 
-**Nog niet**: entiteitenpagina's, utilities, klimaat/alarm/media/weer/QR-pagina's, hardwareknoppen, screensaver, lange druk, import uit blueprint, live voorbeeld.
+**Not yet**: entity pages, utilities, climate/alarm/media/weather/QR pages, hardware buttons, screensaver, long
+press, import from the blueprint, live preview.
 
-Installatie: pak `nspanel_easy.zip` uit in `config/custom_components/nspanel_easy/` en herstart Home Assistant.
+Installation: unzip `nspanel_easy.zip` into `config/custom_components/nspanel_easy/` and restart Home Assistant.
