@@ -1445,7 +1445,10 @@ class NSPanelEasyEditor extends HTMLElement {
   _screen(r) {
     const parts = r.items.map((it) => {
       const card = it.card ? ` data-pv-card="${esc(it.card)}" class="pv-hit"` : "";
-      const box = it.box ? `<rect x="${it.x + 3}" y="${it.y + 3}" width="${it.w - 6}" height="${it.h - 6}" rx="10" fill="${esc(it.box)}" />` : "";
+      // A crop shows the part of a full-screen picture at the component's place (Nextion "picc").
+      const box = it.crop
+        ? `<svg x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" viewBox="${it.x} ${it.y} ${it.w} ${it.h}"><image href="${esc(it.crop)}" width="${r.width}" height="${r.height}" /></svg>`
+        : "";
       let content = "";
       if (it.picture) {
         content = `<image href="${esc(it.picture)}" x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" />`;
@@ -1465,7 +1468,9 @@ class NSPanelEasyEditor extends HTMLElement {
       return `<g${card}>${box}${content}${it.card ? `<rect x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" fill="transparent" />` : ""}</g>`;
     });
     return `<svg class="pv-screen" viewBox="0 0 ${r.width} ${r.height}" xmlns="http://www.w3.org/2000/svg" font-family="Sarasa Gothic, Noto Sans, Roboto, sans-serif">
-        <rect width="${r.width}" height="${r.height}" rx="8" fill="${esc(r.background)}" />${parts.join("")}</svg>`;
+        <rect width="${r.width}" height="${r.height}" rx="8" fill="${esc(r.background)}" />${
+          r.background_picture ? `<image href="${esc(r.background_picture)}" width="${r.width}" height="${r.height}" />` : ""
+        }${parts.join("")}</svg>`;
   }
 
   _schedulePreview(delay) {

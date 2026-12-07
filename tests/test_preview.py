@@ -73,9 +73,10 @@ async def test_render_pages(hass: HomeAssistant) -> None:
     home = render(hass, data, settings, "home", now)
     items = _items(home)
     assert home["background"] == "#000000" and home["width"] == 480
+    assert home["background_picture"] == "/nspanel_easy/frontend/pictures/picture-0000.png"
     assert items["time"]["text"] == "2:05" and items["meridiem"]["text"] == "PM"
     assert items["date"]["text"] == "07.12"
-    assert items["weather"]["picture"] == "/nspanel_easy/frontend/weather/picture-0004.png"
+    assert items["weather"]["picture"] == "/nspanel_easy/frontend/pictures/picture-0004.png"
     assert items["wifi_icon"]["icon"] == "mdi:wifi" and items["indr_temp_icon"]["icon"] == "mdi:thermometer"
     assert items["outdoor_temp"]["text"] == "7 °C"
     assert items["indr_temp"]["text"] == "21.4 °C"
@@ -88,7 +89,8 @@ async def test_render_pages(hass: HomeAssistant) -> None:
 
     page = _items(render(hass, data, settings, "buttonpage01", now))
     assert page["page_label"]["text"] == "Woonkamer"
-    assert page["button01pic"]["box"] != page["button02pic"]["box"]
+    assert page["button01pic"]["crop"].endswith("picture-0047.png")
+    assert page["button02pic"]["crop"].endswith("picture-0046.png")
     assert page["button01text"]["text"] == "Plafond" and page["button02text"]["text"] == "Uit"
     assert page["button01bri"]["text"] == "50%" and "button02bri" not in page
     assert page["chip01"]["card"] == "chips"

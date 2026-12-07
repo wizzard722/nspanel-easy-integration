@@ -151,8 +151,8 @@ Next to the settings of a profile or panel (above them on narrow screens) the pa
 - **Tap** a button, chip or value in the preview to open its setting.
 
 The layout (position, size, colour and font size of every component) is read from the NSPanel Easy TFT source
-files of the release the integration follows, and the icons follow the firmware's icon rules. The weather
-picture is the panel's own picture (dark theme), by day or night as the sun is. What the panel shows by itself
+files of the release the integration follows, and the icons follow the firmware's icon rules. The background,
+the button pictures and the weather picture are the panel's own pictures (dark theme); the weather picture follows day and night as the sun does. What the panel shows by itself
 is drawn too: its own temperature when no indoor temperature entity is set, the relay chips while a relay is
 on, and the Wi-Fi icon (green when the panel is online, red when not). A profile's preview takes these from
 the first panel that uses the profile. Fonts and button

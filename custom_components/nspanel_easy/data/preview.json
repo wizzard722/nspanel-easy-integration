@@ -1,4 +1,8 @@
 {
+ "button_pictures": [
+  46,
+  47
+ ],
  "height": 320,
  "icon_rules": {
   "air_quality": "mdi:air-filter",
@@ -782,7 +786,8 @@
      "y": 33,
      "ycen": 2
     }
-   ]
+   ],
+   "picture": 0
   },
   "buttonpage02": {
    "bco": "#000000",
@@ -1295,7 +1300,8 @@
      "y": 33,
      "ycen": 2
     }
-   ]
+   ],
+   "picture": 0
   },
   "buttonpage03": {
    "bco": "#000000",
@@ -1808,7 +1814,8 @@
      "y": 33,
      "ycen": 2
     }
-   ]
+   ],
+   "picture": 0
   },
   "buttonpage04": {
    "bco": "#000000",
@@ -2321,7 +2328,8 @@
      "y": 33,
      "ycen": 2
     }
-   ]
+   ],
+   "picture": 0
   },
   "home": {
    "bco": "#000000",
@@ -2809,7 +2817,8 @@
      "x": 422,
      "y": 32
     }
-   ]
+   ],
+   "picture": 0
   }
  },
  "release": "v2026.12.0",

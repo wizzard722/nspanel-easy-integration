@@ -91,7 +91,12 @@ def weather_picture(data: Mapping[str, Any], condition: str, sun_up: bool) -> st
     """URL of the weather picture the panel shows (dark theme), as the firmware chooses it."""
     pictures: Mapping[str, list[int]] = data.get("weather_pictures", {})
     pair = pictures.get(condition.replace("-", "_")) or pictures.get("", [1, 1])
-    return f"{FRONTEND_URL}/weather/picture-{pair[0 if sun_up else 1]:04d}.png"
+    return picture_url(pair[0 if sun_up else 1])
+
+
+def picture_url(number: int) -> str:
+    """URL of a picture of the TFT that the page serves (frontend/pictures)."""
+    return f"{FRONTEND_URL}/pictures/picture-{number:04d}.png"
 
 
 def entity_icon(state: State | None, rules: Mapping[str, str], own_icon: str = "") -> str:
@@ -236,6 +241,7 @@ def render(
         card = f"buttons_{number}"
         pages = settings.get(CONF_BUTTON_PAGES, [])
         config = pages[number - 1] if number <= len(pages) else {}
+        button_pics: list[int] = data["button_pictures"]
         put("page_label", card, text=str(config.get("label") or ""))
         put("page_index", card, text=f"{number}/{len(BUTTON_PAGES)}")
         for index, button in enumerate(config.get("buttons", [])[:8], start=1):
@@ -246,7 +252,8 @@ def render(
             active = _active(bst)
             fg = BUTTON_OFF if active else GREY
             name = button.get("name") or (bst.attributes.get("friendly_name") if bst else None) or entity_id
-            put(f"button{index:02d}pic", card, box=BUTTON_ON if active else BUTTON_OFF, entity=entity_id)
+            # The button picture is a crop of a full-screen picture at the button's place, as on the panel.
+            put(f"button{index:02d}pic", card, crop=picture_url(button_pics[1 if active else 0]), entity=entity_id)
             put(f"button{index:02d}icon", card, icon=entity_icon(bst, rules, button.get("icon", "")), color=fg)
             put(f"button{index:02d}text", card, text=str(name), color=fg)
             brightness = bst.attributes.get("brightness") if bst is not None and active else None
@@ -273,6 +280,7 @@ def render(
     return {
         "page": page,
         "background": layout.get("bco", "#000000"),
+        "background_picture": picture_url(layout["picture"]) if layout.get("picture") is not None else None,
         "width": data["width"],
         "height": data["height"],
         "release": data["release"],

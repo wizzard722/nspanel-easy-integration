@@ -2,9 +2,10 @@
 
 The live preview on the NSPanels page draws the panel screen from these data:
 the screen layout of the TFT (hmi/src/nspanel_landscape/pages/*.page.toml), the
-icon rules of the firmware (components/nspanel_easy/icon_rules.h) and the weather
-pictures of the dark theme (components/nspanel_easy/weather.h), which are copied to
-custom_components/nspanel_easy/frontend/weather/.
+icon rules of the firmware (components/nspanel_easy/icon_rules.h) and the pictures of
+the dark theme that the panel draws itself (page backgrounds, button backgrounds from
+components/nspanel_easy/page_buttons.h, weather pictures from components/nspanel_easy/weather.h),
+which are copied to custom_components/nspanel_easy/frontend/pictures/.
 
 Usage: python scripts/build_preview_data.py <path to NSPanel-Easy> <release tag>
 Run it again for every NSPanel Easy release that the integration follows (ADR 0005).
@@ -18,6 +19,7 @@ import shutil
 import sys
 import tomllib
 from pathlib import Path
+from typing import Any
 
 PAGES = ["home", "buttonpage01", "buttonpage02", "buttonpage03", "buttonpage04"]
 VISIBLE = {"text", "button", "picture", "dual-state-button", "number", "xfloat"}
@@ -45,8 +47,8 @@ def _icon_name(constant: str) -> str:
     return "mdi:" + constant.removeprefix("MDI_").lower().replace("_", "-")
 
 
-def build(root: Path, release: str) -> dict[str, object]:
-    pages: dict[str, object] = {}
+def build(root: Path, release: str) -> dict[str, Any]:
+    pages: dict[str, Any] = {}
     for name in PAGES:
         data = tomllib.loads((root / f"hmi/src/nspanel_landscape/pages/{name}.page.toml").read_text())
         components = []
@@ -58,7 +60,9 @@ def build(root: Path, release: str) -> dict[str, object]:
             if "font" in comp:
                 item["size"] = FONT_SIZES.get(comp["font"], 24)
             components.append(item)
-        pages[name] = {"bco": data["page"].get("bco", "#000000"), "components": components}
+        page = data["page"]
+        picture = int(page["pic"].split("-")[1]) if page.get("sta") == 2 and "pic" in page else None
+        pages[name] = {"bco": page.get("bco", "#000000"), "picture": picture, "components": components}
 
     rules_src = (root / "components/nspanel_easy/icon_rules.h").read_text()
     rules = {key: _icon_name(const) for key, const in re.findall(r'\{"([^"]+)",\s*Icons::(\w+)\}', rules_src)}
@@ -69,7 +73,17 @@ def build(root: Path, release: str) -> dict[str, object]:
         "pages": pages,
         "icon_rules": rules,
         "weather_pictures": weather_pictures(root),
+        "button_pictures": button_pictures(root),
     }
+
+
+def button_pictures(root: Path) -> list[int]:
+    """[off, on] background of the buttons on the button pages, dark theme (as the firmware)."""
+    src = (root / "components/nspanel_easy/page_buttons.h").read_text()
+    off = re.search(r"BUTTON_PIC_DARK = (\d+);", src)
+    on = re.search(r"BUTTON_PIC_DARK_PRESSED = (\d+);", src)
+    assert off and on, "button pictures not found"
+    return [int(off.group(1)), int(on.group(1))]
 
 
 def weather_pictures(root: Path) -> dict[str, list[int]]:
@@ -83,11 +97,14 @@ def weather_pictures(root: Path) -> dict[str, list[int]]:
     return result
 
 
-def copy_weather_pictures(root: Path, pictures: dict[str, list[int]], out: Path) -> None:
+def copy_pictures(root: Path, data: dict[str, Any], out: Path) -> None:
+    """Copy every picture the preview uses."""
+    numbers = {n for pair in data["weather_pictures"].values() for n in pair} | set(data["button_pictures"])
+    numbers |= {p["picture"] for p in data["pages"].values() if p["picture"] is not None}
     out.mkdir(exist_ok=True)
     for old in out.glob("*.png"):
         old.unlink()
-    for number in sorted({n for pair in pictures.values() for n in pair}):
+    for number in sorted(numbers):
         name = f"picture-{number:04d}.png"
         shutil.copyfile(root / "hmi/src/nspanel_landscape/pictures" / name, out / name)
 
@@ -97,7 +114,7 @@ def main() -> None:
     out = Path(__file__).resolve().parent.parent / "custom_components/nspanel_easy/data/preview.json"
     data = build(root, release)
     out.write_text(json.dumps(data, indent=1, sort_keys=True) + "\n")
-    copy_weather_pictures(root, data["weather_pictures"], out.parent.parent / "frontend" / "weather")  # type: ignore[arg-type]
+    copy_pictures(root, data, out.parent.parent / "frontend" / "pictures")
     print(f"wrote {out}")
 
 

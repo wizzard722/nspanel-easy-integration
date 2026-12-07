@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.6.1 – 2026-12-07
+
+**Fixed**
+- The live preview draws the panel's background picture, and the buttons on the button pages with the panel's
+  own button pictures (off and on), as the TFT does (dark theme). The pictures moved to `frontend/pictures/`.
+
+
 ## v0.6.0 – 2026-12-07
 
 **New**
