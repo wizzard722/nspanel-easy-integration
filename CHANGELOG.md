@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.19.0 – 2026-12-07
+
+**New**
+- **Switch NSPanel Easy add-ons** on the ESPHome tab (admins, ESPHome Device Builder): one climate add-on
+  (heating, cooling, both, PID one or two relays) with its relays, the climate backup with its relays, cover,
+  display as a light, Bluetooth proxy, ESPectre and upload TFT. Only the add-on lines and those relays
+  change in the YAML. The old YAML is kept (last five) and can be put back with one click; the write is
+  refused when the file changed in the meantime. Build and install the firmware afterwards.
+
+
 ## v0.18.0 – 2026-12-07
 
 **New**

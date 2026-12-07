@@ -15,6 +15,8 @@ from typing import Any, Protocol
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
 
 ADDON_PREFIX = "nspanel_esphome_addon_"
 # The add-ons a panel's YAML can include, in the order of the upstream documentation.
@@ -164,14 +166,21 @@ async def async_command(api: DashboardApi, command: str, args: Mapping[str, Any]
             return msg.get("result")
 
 
-async def async_read_yaml(api: DashboardApi, configuration: str) -> str | None:
-    """The raw YAML of a configuration: the Device Builder's devices/get_config, else the old /edit endpoint."""
+async def async_read_yaml(api: DashboardApi, configuration: str) -> tuple[str | None, bool]:
+    """The raw YAML of a configuration, and whether the dashboard can also write it (Device Builder /ws).
+
+    The Device Builder answers devices/get_config; an older dashboard only has its editor endpoint.
+    """
     try:
         text = await async_command(api, "devices/get_config", {"configuration": configuration})
         if isinstance(text, str):
-            return text
+            return text, True
     except Exception:  # an older dashboard has no /ws; try its editor endpoint
         pass
+    return await _read_legacy(api, configuration), False
+
+
+async def _read_legacy(api: DashboardApi, configuration: str) -> str | None:
     session = getattr(api, "session", None)
     if session is None:
         return None
@@ -210,11 +219,14 @@ async def async_panel_config(hass: HomeAssistant, device_id: str, prefix: str | 
         "substitutions": {},
         "package": {"source": None, "ref": None},
         "framework": None,
+        "writable": False,
+        "backup": None,
     }
     try:
-        text = await async_read_yaml(api, configuration)
+        text, result["writable"] = await async_read_yaml(api, configuration)
     except Exception:
         text = None
+    result["backup"] = await async_last_backup(hass, configuration)
     if text is not None:
         result["addons"] = addons(text)
         result["substitutions"] = substitutions(text)
@@ -224,3 +236,172 @@ async def async_panel_config(hass: HomeAssistant, device_id: str, prefix: str | 
     except Exception:  # validation can fail on a broken YAML; the rest is still useful
         result["framework"] = None
     return result
+
+
+# ----- changing the add-ons (v0.19) ---------------------------------------------------------------------------
+
+CLIMATE_MODES = ("climate_heat", "climate_cool", "climate_dual", "climate_pid_single", "climate_pid_dual")
+# Substitutions the NSPanels page may change: the relays of the climate add-ons.
+EDITABLE_SUBSTITUTIONS = ("heater_relay", "cooler_relay", "backup_heater_relay", "backup_cooler_relay")
+RELAY_VALUES = ("0", "1", "2")
+BACKUP_KEY = "nspanel_easy.esphome_backups"
+BACKUPS_KEPT = 5
+
+
+class AddonError(ValueError):
+    """A wanted combination of add-ons or a YAML the integration cannot change; the message is a code."""
+
+
+def validate_addons(wanted: Mapping[str, bool], subs: Mapping[str, str]) -> None:
+    """The rules of the add-ons (from the upstream documentation)."""
+    if unknown := set(wanted) - set(ADDONS):
+        raise AddonError(f"unknown_addon:{','.join(sorted(unknown))}")
+    if sum(bool(wanted.get(mode)) for mode in CLIMATE_MODES) > 1:
+        raise AddonError("climate_one")
+    if wanted.get("climate_backup") and not any(
+        wanted.get(m) for m in ("climate_heat", "climate_cool", "climate_dual")
+    ):
+        raise AddonError("backup_needs_climate")
+    for key, value in subs.items():
+        if key not in EDITABLE_SUBSTITUTIONS or value not in RELAY_VALUES:
+            raise AddonError(f"bad_substitution:{key}")
+
+
+def _files_block(lines: list[str]) -> tuple[int, str, str] | None:
+    """Where the add-on lines of the remote package go: (insert after index, indent, path prefix)."""
+    for index, line in enumerate(lines):
+        if not re.match(r"^\s*files:\s*(#.*)?$", line):
+            continue
+        base = len(line) - len(line.lstrip())
+        last, indent, prefix = index, "", ""
+        for pos in range(index + 1, len(lines)):
+            item = lines[pos]
+            if not item.strip():
+                continue
+            if len(item) - len(item.lstrip()) <= base and not item.lstrip().startswith("#"):
+                break
+            if match := re.match(r"^(\s*)(#\s*)?-\s*(\S+)", item):
+                if not match[2]:
+                    last = pos
+                indent = indent or match[1]
+                if ADDON_PREFIX in match[3]:
+                    prefix = match[3][: match[3].index(ADDON_PREFIX)]
+                elif match[3].endswith("nspanel_esphome.yaml") and not prefix:
+                    prefix = match[3][: -len("nspanel_esphome.yaml")] + "esphome/"
+        return last, indent or " " * (base + 2), prefix or "esphome/"
+    return None
+
+
+def set_addons(yaml_text: str, wanted: Mapping[str, bool]) -> str:
+    """The YAML with the wanted add-ons on or off; only the add-on lines change."""
+    lines = yaml_text.split("\n")
+    present: set[str] = set()
+    for index, line in enumerate(lines):
+        if not (match := _FILE.match(line)) or match["addon"] not in wanted:
+            continue
+        addon, on = match["addon"], bool(wanted[match["addon"]])
+        present.add(addon)
+        rest = line[len(match["indent"]) :]
+        if on and match["comment"]:
+            lines[index] = match["indent"] + rest[len(match["comment"]) :]
+        elif not on and not match["comment"]:
+            lines[index] = f"{match['indent']}# {rest}"
+    missing = [addon for addon in ADDONS if wanted.get(addon) and addon not in present]
+    if missing:
+        if (block := _files_block(lines)) is None:
+            raise AddonError("no_files_list")
+        after, indent, prefix = block
+        new = [f"{indent}- {prefix}{ADDON_PREFIX}{addon}.yaml" for addon in missing]
+        lines[after + 1 : after + 1] = new
+    return "\n".join(lines)
+
+
+def set_substitutions(yaml_text: str, values: Mapping[str, str]) -> str:
+    """The YAML with these substitutions set in its top-level substitutions block (added when missing)."""
+    lines = yaml_text.split("\n")
+    todo = dict(values)
+    start = next((i for i, line in enumerate(lines) if re.match(r"^substitutions:\s*(#.*)?$", line)), None)
+    if start is None:
+        if not todo:
+            return yaml_text
+        return "\n".join(["substitutions:", *(f'  {k}: "{v}"' for k, v in todo.items()), *lines])
+    last = start
+    for index in range(start + 1, len(lines)):
+        line = lines[index]
+        if line and not line.startswith((" ", "#")):
+            break
+        if (match := _SUB.match(line)) is None:
+            continue
+        last = index
+        if match["key"] in todo:
+            comment = found[1] if (found := re.search(r"\s(#.*)$", line)) else ""
+            value = todo.pop(match["key"])
+            lines[index] = f'  {match["key"]}: "{value}"' + (f"  {comment}" if comment else "")
+    lines[last + 1 : last + 1] = [f'  {k}: "{v}"' for k, v in todo.items()]
+    return "\n".join(lines)
+
+
+async def _backups(hass: HomeAssistant) -> tuple[Store[dict[str, Any]], dict[str, Any]]:
+    store: Store[dict[str, Any]] = Store(hass, 1, BACKUP_KEY)
+    return store, (await store.async_load()) or {}
+
+
+async def async_last_backup(hass: HomeAssistant, configuration: str) -> str | None:
+    """When the last copy of this configuration was kept, if any."""
+    _store, data = await _backups(hass)
+    copies = data.get(configuration) or []
+    return str(copies[-1]["time"]) if copies else None
+
+
+async def _find(hass: HomeAssistant, device_id: str, prefix: str | None) -> tuple[DashboardApi, str]:
+    if (api := dashboard_api(hass)) is None:
+        raise AddonError("no_dashboard")
+    device = find_device(await api.get_devices(), node_names(hass, device_id, prefix))
+    if device is None:
+        raise AddonError("not_found")
+    return api, str(device.get("configuration") or "")
+
+
+async def async_update_addons(
+    hass: HomeAssistant,
+    device_id: str,
+    prefix: str | None,
+    wanted: Mapping[str, bool],
+    subs: Mapping[str, str],
+) -> bool:
+    """Switch add-ons and set relay substitutions in the panel's YAML; False when nothing changed.
+
+    The old YAML is kept (last five per configuration) so it can be put back, and the write only happens while
+    the file still holds what was read (the Device Builder checks that).
+    """
+    validate_addons(wanted, subs)
+    api, configuration = await _find(hass, device_id, prefix)
+    old = await async_command(api, "devices/get_config", {"configuration": configuration})
+    if not isinstance(old, str):
+        raise AddonError("unreadable")
+    new = set_substitutions(set_addons(old, wanted), subs)
+    if new == old:
+        return False
+    store, data = await _backups(hass)
+    copies = [*(data.get(configuration) or []), {"time": dt_util.utcnow().isoformat(), "content": old}]
+    data[configuration] = copies[-BACKUPS_KEPT:]
+    await store.async_save(data)
+    await async_command(api, "devices/update_config", {"configuration": configuration, "content": new, "expected": old})
+    return True
+
+
+async def async_restore(hass: HomeAssistant, device_id: str, prefix: str | None) -> None:
+    """Put the last kept copy of the panel's YAML back."""
+    api, configuration = await _find(hass, device_id, prefix)
+    store, data = await _backups(hass)
+    copies = data.get(configuration) or []
+    if not copies:
+        raise AddonError("no_backup")
+    current = await async_command(api, "devices/get_config", {"configuration": configuration})
+    await async_command(
+        api,
+        "devices/update_config",
+        {"configuration": configuration, "content": copies[-1]["content"], "expected": current},
+    )
+    data[configuration] = copies[:-1]
+    await store.async_save(data)

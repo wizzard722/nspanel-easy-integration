@@ -17,6 +17,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import floor_registry as fr
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
+from . import esphome_config as esp
 from .blueprint_import import async_find
 from .const import (
     API_VERSION,
@@ -29,7 +30,6 @@ from .const import (
     SIGNAL_PANELS_UPDATED,
 )
 from .coordinator import NSPanelCoordinator
-from .esphome_config import async_panel_config
 from .models import NSPanelConfigEntry
 from .page import CONF_ADMIN_ONLY, PAGE_SETTINGS
 from .preview import PAGES, async_get_preview_data, panel_entities, render
@@ -68,6 +68,8 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     async_register_command(hass, ws_preview_render)
     async_register_command(hass, ws_panel_live)
     async_register_command(hass, ws_panel_esphome)
+    async_register_command(hass, ws_panel_esphome_addons)
+    async_register_command(hass, ws_panel_esphome_restore)
 
 
 def _panel(hass: HomeAssistant, entry: NSPanelConfigEntry) -> dict[str, Any]:
@@ -459,8 +461,58 @@ async def ws_panel_esphome(hass: HomeAssistant, connection: ActiveConnection, ms
     """The panel's ESPHome configuration, read through the ESPHome dashboard (admins)."""
     if (entry := _loaded_entry(hass, connection, msg)) is None:
         return
-    prefix = entry.runtime_data.prefix if entry.state is ConfigEntryState.LOADED else None
-    connection.send_result(msg["id"], await async_panel_config(hass, entry.data[CONF_DEVICE_ID], prefix))
+    connection.send_result(msg["id"], await esp.async_panel_config(hass, entry.data[CONF_DEVICE_ID], _prefix(entry)))
+
+
+def _prefix(entry: NSPanelConfigEntry) -> str | None:
+    return entry.runtime_data.prefix if entry.state is ConfigEntryState.LOADED else None
+
+
+async def _esphome_change(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any], entry: NSPanelConfigEntry, change: Any
+) -> None:
+    try:
+        changed = await change
+    except esp.AddonError as err:
+        connection.send_error(msg["id"], "invalid", str(err))
+        return
+    except esp.DashboardError as err:
+        connection.send_error(msg["id"], "dashboard", str(err))
+        return
+    result = await esp.async_panel_config(hass, entry.data[CONF_DEVICE_ID], _prefix(entry))
+    connection.send_result(msg["id"], {**result, "changed": changed is not False})
+
+
+@websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/panel/esphome/addons",
+        vol.Required("entry_id"): str,
+        vol.Required("addons"): {str: bool},
+        vol.Optional("substitutions", default={}): {str: str},
+    }
+)
+@require_admin
+@async_response
+async def ws_panel_esphome_addons(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Switch NSPanel Easy add-ons (and the climate relays) in the panel's ESPHome YAML (admins)."""
+    if (entry := _loaded_entry(hass, connection, msg)) is None:
+        return
+    change = esp.async_update_addons(
+        hass, entry.data[CONF_DEVICE_ID], _prefix(entry), msg["addons"], msg["substitutions"]
+    )
+    await _esphome_change(hass, connection, msg, entry, change)
+
+
+@websocket_command({vol.Required("type"): f"{DOMAIN}/panel/esphome/restore", vol.Required("entry_id"): str})
+@require_admin
+@async_response
+async def ws_panel_esphome_restore(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Put the last kept copy of the panel's ESPHome YAML back (admins)."""
+    if (entry := _loaded_entry(hass, connection, msg)) is None:
+        return
+    await _esphome_change(
+        hass, connection, msg, entry, esp.async_restore(hass, entry.data[CONF_DEVICE_ID], _prefix(entry))
+    )
 
 
 @websocket_command({vol.Required("type"): f"{DOMAIN}/panel/diagnostics", vol.Required("entry_id"): str})

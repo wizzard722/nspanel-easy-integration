@@ -8,7 +8,9 @@
  * and the profile, panel, preview and diagnostics commands listed in the README.
  */
 
-const VERSION = "0.18.0";
+const VERSION = "0.19.0";
+const ESP_CLIMATE = ["climate_heat", "climate_cool", "climate_dual", "climate_pid_single", "climate_pid_dual"];
+const ESP_RELAYS = ["heater_relay", "cooler_relay", "backup_heater_relay", "backup_cooler_relay"];
 const PV_PAGES = ["home", "buttonpage01", "buttonpage02", "buttonpage03", "buttonpage04", "entitypage01", "entitypage02", "entitypage03", "entitypage04"];
 const SWIPE_MIN = 40; // px
 
@@ -998,6 +1000,26 @@ Object.assign(TEXTS.en, {
   esp_local: "local files",
   esp_update: "The dashboard has a newer ESPHome version than the panel runs.",
   esp_addons: "Add-ons in the configuration",
+  esp_read_only: "This dashboard cannot change the configuration from here (update the ESPHome add-on to the Device Builder).",
+  esp_climate: "Climate (thermostat on the panel)",
+  esp_climate_none: "none",
+  esp_heater_relay: "Heating relay",
+  esp_cooler_relay: "Cooling relay",
+  esp_backup_heater_relay: "Backup heating relay",
+  esp_backup_cooler_relay: "Backup cooling relay",
+  esp_relay_0: "none (dummy)",
+  esp_relay_1: "Relay 1",
+  esp_relay_2: "Relay 2",
+  esp_addons_hint: "Saving changes only the add-on lines and these relays in the YAML; a copy of the old YAML is kept. The panel gets the change after the firmware is built and installed again.",
+  esp_save: "Save in ESPHome",
+  esp_undo: "Undo",
+  esp_restore: "Put back the copy from {when}",
+  esp_saved: "Saved in ESPHome. Build and install the firmware to apply it.",
+  esp_restored: "The previous YAML is back.",
+  esp_err_climate_one: "Choose one climate add-on.",
+  esp_err_backup_needs_climate: "The backup needs climate heating, cooling or both.",
+  esp_err_no_files_list: "The YAML has no files list of the NSPanel Easy package; change it in ESPHome.",
+  esp_err_precondition_failed: "The YAML changed in the meantime; refresh and try again.",
   esp_on: "on",
   esp_off: "off",
   esp_subs: "Substitutions",
@@ -1069,6 +1091,26 @@ Object.assign(TEXTS.nl, {
   esp_local: "lokale bestanden",
   esp_update: "Het dashboard heeft een nieuwere ESPHome-versie dan op het paneel staat.",
   esp_addons: "Add-ons in de configuratie",
+  esp_read_only: "Dit dashboard kan de configuratie niet vanaf hier wijzigen (werk de ESPHome-add-on bij naar de Device Builder).",
+  esp_climate: "Klimaat (thermostaat op het paneel)",
+  esp_climate_none: "geen",
+  esp_heater_relay: "Relais verwarmen",
+  esp_cooler_relay: "Relais koelen",
+  esp_backup_heater_relay: "Relais noodbediening verwarmen",
+  esp_backup_cooler_relay: "Relais noodbediening koelen",
+  esp_relay_0: "geen (dummy)",
+  esp_relay_1: "Relais 1",
+  esp_relay_2: "Relais 2",
+  esp_addons_hint: "Opslaan verandert alleen de add-on-regels en deze relais in de yaml; er wordt een kopie van de oude yaml bewaard. Het paneel krijgt de wijziging nadat de firmware opnieuw is gebouwd en ge\u00efnstalleerd.",
+  esp_save: "Opslaan in ESPHome",
+  esp_undo: "Ongedaan maken",
+  esp_restore: "Kopie van {when} terugzetten",
+  esp_saved: "Opgeslagen in ESPHome. Bouw en installeer de firmware om het toe te passen.",
+  esp_restored: "De vorige yaml staat er weer.",
+  esp_err_climate_one: "Kies een klimaat-add-on.",
+  esp_err_backup_needs_climate: "De noodbediening heeft klimaat verwarmen, koelen of beide nodig.",
+  esp_err_no_files_list: "De yaml heeft geen files-lijst van het NSPanel Easy-pakket; pas het aan in ESPHome.",
+  esp_err_precondition_failed: "De yaml is intussen gewijzigd; vernieuw en probeer opnieuw.",
   esp_on: "aan",
   esp_off: "uit",
   esp_subs: "Substitutions",
@@ -2786,10 +2828,84 @@ class NSPanelEasyEditor extends HTMLElement {
     this._esp = { loading: true };
     try {
       this._esp = await this._ws({ type: "nspanel_easy/panel/esphome", entry_id: this._id });
+      this._espDraftFrom(this._esp);
     } catch (err) {
       this._esp = { status: "error", error: err?.message || err?.code || String(err) };
     }
     if (this._tab === "esphome") this._render();
+  }
+
+  _espDraftFrom(e) {
+    const subs = {};
+    for (const key of ESP_RELAYS) subs[key] = e?.substitutions?.[key] ?? "0";
+    this._espDraft = e?.status === "ok" ? { addons: { ...(e.addons || {}) }, subs } : null;
+  }
+
+  _espChanges() {
+    const e = this._esp;
+    const d = this._espDraft;
+    if (!e || !d) return null;
+    const addons = Object.fromEntries(Object.entries(d.addons).filter(([k, v]) => Boolean(e.addons?.[k]) !== v));
+    const subs = Object.fromEntries(Object.entries(d.subs).filter(([k, v]) => (e.substitutions?.[k] ?? "0") !== v));
+    return Object.keys(addons).length || Object.keys(subs).length ? { addons, subs } : null;
+  }
+
+  async _espSave(restore) {
+    const changes = this._espChanges();
+    if (!restore && !changes) return;
+    this._espBusy = true;
+    this._render();
+    try {
+      const msg = restore
+        ? { type: "nspanel_easy/panel/esphome/restore", entry_id: this._id }
+        : { type: "nspanel_easy/panel/esphome/addons", entry_id: this._id, addons: changes.addons, substitutions: changes.subs };
+      this._esp = await this._ws(msg);
+      this._espDraftFrom(this._esp);
+      this._main._toast(this._t(restore ? "esp_restored" : "esp_saved"));
+    } catch (err) {
+      const code = String(err?.message || err?.code || err).split(":")[0];
+      const known = `esp_err_${code}`;
+      this._main._toast(this._t(TEXTS.en[known] ? known : "save_failed", { error: err?.message || err?.code || err }));
+    }
+    this._espBusy = false;
+    this._render();
+  }
+
+  _renderEspAddons(e) {
+    const d = this._espDraft;
+    if (!this.admin || !e.writable || !d) {
+      return Object.entries(e.addons || {})
+        .map(
+          ([key, on]) => `<div class="kv"><span>${esc(this._t(`addon_${key}`))}</span>
+            <span class="chip ${on ? "ok" : ""}">${esc(this._t(on ? "esp_on" : "esp_off"))}</span></div>`,
+        )
+        .join("") + (this.admin && !e.writable ? `<p class="note">${esc(this._t("esp_read_only"))}</p>` : "");
+    }
+    const climate = ESP_CLIMATE.find((m) => d.addons[m]) || "";
+    const relay = (key) => `<div class="kv"><span>${esc(this._t(`esp_${key}`))}</span><span>
+        <select data-esp-sub="${key}">${["0", "1", "2"].map((v) => `<option value="${v}" ${d.subs[key] === v ? "selected" : ""}>${esc(this._t(`esp_relay_${v}`))}</option>`).join("")}</select></span></div>`;
+    const toggle = (key, disabled) => `<div class="kv"><span>${esc(this._t(`addon_${key}`))}</span>
+        <input type="checkbox" class="switch" data-esp-addon="${key}" ${d.addons[key] ? "checked" : ""} ${disabled ? "disabled" : ""} /></div>`;
+    const changes = this._espChanges();
+    const heats = ["climate_heat", "climate_dual", "climate_pid_single", "climate_pid_dual"].includes(climate);
+    const cools = ["climate_cool", "climate_dual", "climate_pid_dual"].includes(climate);
+    return `
+      ${toggle("upload_tft")}
+      <div class="kv"><span>${esc(this._t("esp_climate"))}</span><span><select data-esp-climate>
+        <option value="" ${climate ? "" : "selected"}>${esc(this._t("esp_climate_none"))}</option>
+        ${ESP_CLIMATE.map((m) => `<option value="${m}" ${m === climate ? "selected" : ""}>${esc(this._t(`addon_${m}`))}</option>`).join("")}
+      </select></span></div>
+      ${heats ? relay("heater_relay") : ""}
+      ${cools ? relay("cooler_relay") : ""}
+      ${toggle("climate_backup", !["climate_heat", "climate_cool", "climate_dual"].includes(climate))}
+      ${d.addons.climate_backup ? relay("backup_heater_relay") + relay("backup_cooler_relay") : ""}
+      ${["cover", "display_light", "bluetooth_proxy", "espectre"].map((k) => toggle(k)).join("")}
+      <p class="note">${esc(this._t("esp_addons_hint"))}</p>
+      <div class="actions">
+        <button class="primary" data-eact="esp-save" ${changes && !this._espBusy ? "" : "disabled"}>${esc(this._t("esp_save"))}</button>
+        ${changes ? `<button class="link" data-eact="esp-undo">${esc(this._t("esp_undo"))}</button>` : ""}
+        ${e.backup ? `<button class="link" data-eact="esp-restore" ${this._espBusy ? "disabled" : ""}><ha-icon icon="mdi:history"></ha-icon>${esc(this._t("esp_restore", { when: this._main._ago(e.backup) }))}</button>` : ""}
+      </div>`;
   }
 
   _renderEsphome() {
@@ -2813,12 +2929,7 @@ class NSPanelEasyEditor extends HTMLElement {
       ["esp_framework", e.framework || "-"],
       ["esp_package", pkg.source === "remote" ? `NSPanel-Easy @ ${pkg.ref || "main"}` : pkg.source === "local" ? this._t("esp_local") : "-"],
     ];
-    const addons = Object.entries(e.addons || {})
-      .map(
-        ([key, on]) => `<div class="kv"><span>${esc(this._t(`addon_${key}`))}</span>
-          <span class="chip ${on ? "ok" : ""}">${esc(this._t(on ? "esp_on" : "esp_off"))}</span></div>`,
-      )
-      .join("");
+    const addons = this._renderEspAddons(e);
     const subs = Object.entries(e.substitutions || {})
       .map(([k, v]) => `<div class="kv"><span><code>${esc(k)}</code></span><span>${esc(v)}</span></div>`)
       .join("");
@@ -2943,6 +3054,13 @@ class NSPanelEasyEditor extends HTMLElement {
       this._delete();
     } else if (el.dataset.eact === "diag-refresh") {
       this._loadDiagnostics();
+    } else if (el.dataset.eact === "esp-save") {
+      this._espSave(false);
+    } else if (el.dataset.eact === "esp-restore") {
+      this._espSave(true);
+    } else if (el.dataset.eact === "esp-undo") {
+      this._espDraftFrom(this._esp);
+      this._render();
     } else if (el.dataset.eact === "esp-refresh") {
       this._esp = null;
       this._render();
@@ -2952,6 +3070,17 @@ class NSPanelEasyEditor extends HTMLElement {
   }
 
   async _onChange(ev) {
+    const espKey = ev.target.dataset?.espAddon || ev.target.dataset?.espSub || ev.target.dataset?.espClimate;
+    if (espKey !== undefined && this._espDraft) {
+      const d = this._espDraft;
+      if (ev.target.dataset.espClimate !== undefined) {
+        for (const mode of ESP_CLIMATE) d.addons[mode] = mode === ev.target.value;
+        if (!["climate_heat", "climate_cool", "climate_dual"].includes(ev.target.value)) d.addons.climate_backup = false;
+      } else if (ev.target.dataset.espAddon) d.addons[espKey] = ev.target.checked;
+      else d.subs[espKey] = ev.target.value;
+      this._render();
+      return;
+    }
     if (ev.target.dataset?.pvCompare !== undefined) {
       this._pvCompare = ev.target.checked;
       const host = this.querySelector(".pv-screens");

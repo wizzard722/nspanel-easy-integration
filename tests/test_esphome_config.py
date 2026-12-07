@@ -140,10 +140,10 @@ async def test_command_errors() -> None:
         await ec.async_command(api, "devices/get_config", {})
     with pytest.raises(ec.DashboardError):
         await ec.async_command(object(), "x", {})  # type: ignore[arg-type]
-    assert await ec.async_read_yaml(object(), "x.yaml") is None  # type: ignore[arg-type]
+    assert await ec.async_read_yaml(object(), "x.yaml") == (None, False)  # type: ignore[arg-type]
     # An older dashboard: no /ws, the editor endpoint answers.
-    assert await ec.async_read_yaml(FakeApi(FakeSession(None, (200, "old"))), "x.yaml") == "old"
-    assert await ec.async_read_yaml(FakeApi(FakeSession(None)), "x.yaml") is None
+    assert await ec.async_read_yaml(FakeApi(FakeSession(None, (200, "old"))), "x.yaml") == ("old", False)
+    assert await ec.async_read_yaml(FakeApi(FakeSession(None)), "x.yaml") == (None, False)
 
 
 async def test_panel_config(hass: HomeAssistant, panel_device: dr.DeviceEntry, esphome_entry: MockConfigEntry) -> None:
@@ -165,7 +165,7 @@ async def test_panel_config(hass: HomeAssistant, panel_device: dr.DeviceEntry, e
     assert result["update_available"] and result["framework"] == "esp-idf"
     assert result["addons"]["climate_heat"] and not result["addons"]["cover"]
     assert "wifi_password" not in result["substitutions"] and "api_encryption_key" not in result["substitutions"]
-    assert result["package"]["ref"] == "v2026.12.0"
+    assert result["package"]["ref"] == "v2026.12.0" and result["writable"] and result["backup"] is None
 
     # Unreadable YAML and a failing validation still give the dashboard's facts.
     class Broken(FakeSession):
@@ -209,4 +209,141 @@ async def test_ws_panel_esphome(
         msg = await client.receive_json()
     assert msg["result"] == {"status": "no_dashboard"}
     await client.send_json_auto_id({"type": f"{DOMAIN}/panel/esphome", "entry_id": "gone"})
+    assert (await client.receive_json())["error"]["code"] == "not_found"
+
+
+class BuilderWs:
+    def __init__(self, files: dict[str, str]) -> None:
+        self.files = files
+        self.queue: list[dict[str, Any]] = [{"server_version": "1"}]
+
+    async def receive_json(self) -> dict[str, Any]:
+        return self.queue.pop(0)
+
+    async def send_json(self, data: dict[str, Any]) -> None:
+        args = data["args"]
+        if data["command"] == "devices/get_config":
+            self.queue.append({"message_id": "1", "result": self.files[args["configuration"]]})
+        elif self.files[args["configuration"]] != args["expected"]:
+            self.queue.append({"message_id": "1", "error_code": "precondition_failed"})
+        else:
+            self.files[args["configuration"]] = args["content"]
+            self.queue.append({"message_id": "1", "result": None})
+
+
+class Builder(FakeSession):
+    def __init__(self, files: dict[str, str]) -> None:
+        super().__init__(None)
+        self.files = files
+
+    @asynccontextmanager
+    async def ws_connect(self, url: str) -> AsyncIterator[BuilderWs]:  # type: ignore[override]
+        yield BuilderWs(self.files)
+
+
+def test_set_addons_and_substitutions() -> None:
+    new = ec.set_addons(YAML, {"climate_heat": False, "cover": True, "bluetooth_proxy": True})
+    assert "      # - esphome/nspanel_esphome_addon_climate_heat.yaml" in new
+    assert "      - esphome/nspanel_esphome_addon_cover.yaml" in new
+    # A new add-on goes after the last active file, with the same indent and folder.
+    lines = new.split("\n")
+    assert lines[lines.index("      - esphome/nspanel_esphome_addon_unknown.yaml") + 1].endswith(
+        "addon_bluetooth_proxy.yaml"
+    )
+    assert ec.addons(new)["cover"] and not ec.addons(new)["climate_heat"]
+    assert ec.set_addons(YAML, {"climate_heat": True}) == YAML
+    plain = "packages:\n  remote_package:\n    url: x\n    files:\n      - nspanel_esphome.yaml\n    refresh: 1s\n"
+    assert "      - esphome/nspanel_esphome_addon_cover.yaml\n    refresh" in ec.set_addons(plain, {"cover": True})
+    with pytest.raises(ec.AddonError, match="no_files_list"):
+        ec.set_addons("packages:\n  local: !include x.yaml\n", {"cover": True})
+
+    subs = ec.set_substitutions(YAML, {"heater_relay": "2", "cooler_relay": "1"})
+    assert '  heater_relay: "2"' in subs and '  cooler_relay: "1"' in subs
+    assert ec.substitutions(subs)["language"] == "nl"
+    commented = ec.set_substitutions("substitutions:\n  heater_relay: 1  # relay\nesphome:\n", {"heater_relay": "2"})
+    assert commented == 'substitutions:\n  heater_relay: "2"  # relay\nesphome:\n'
+    assert ec.set_substitutions("esphome:\n", {}) == "esphome:\n"
+    assert ec.set_substitutions("esphome:\n", {"heater_relay": "1"}).startswith('substitutions:\n  heater_relay: "1"')
+
+
+def test_validate_addons() -> None:
+    ec.validate_addons({"climate_heat": True, "climate_backup": True}, {"heater_relay": "1"})
+    for wanted, subs, code in (
+        ({"nope": True}, {}, "unknown_addon"),
+        ({"climate_heat": True, "climate_cool": True}, {}, "climate_one"),
+        ({"climate_backup": True, "climate_pid_single": True}, {}, "backup_needs_climate"),
+        ({}, {"wifi_password": "1"}, "bad_substitution"),
+        ({}, {"heater_relay": "3"}, "bad_substitution"),
+    ):
+        with pytest.raises(ec.AddonError, match=code):
+            ec.validate_addons(wanted, subs)
+
+
+async def test_update_and_restore(
+    hass: HomeAssistant,
+    hass_ws_client: WebSocketGenerator,
+    config_entry: MockConfigEntry,
+    esphome_entry: MockConfigEntry,
+    hass_storage_profiles: Any,
+) -> None:
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    hass.config_entries.async_update_entry(esphome_entry, data={"device_name": "nspanel-test"})
+    files = {"nspanel-test.yaml": YAML}
+    api = FakeApi(Builder(files))
+    client = await hass_ws_client(hass)
+
+    async def send(**data: Any) -> dict[str, Any]:
+        await client.send_json_auto_id({"entry_id": config_entry.entry_id, **data})
+        return await client.receive_json()
+
+    with patch.object(ec, "dashboard_api", return_value=api):
+        msg = await send(type=f"{DOMAIN}/panel/esphome/restore")
+        assert msg["error"] == {"code": "invalid", "message": "no_backup"}
+        msg = await send(type=f"{DOMAIN}/panel/esphome/addons", addons={"climate_heat": True, "climate_cool": True})
+        assert msg["error"]["message"] == "climate_one"
+        msg = await send(
+            type=f"{DOMAIN}/panel/esphome/addons",
+            addons={"climate_heat": False, "climate_dual": True, "climate_backup": True},
+            substitutions={"cooler_relay": "2"},
+        )
+        assert msg["success"] and msg["result"]["changed"] and msg["result"]["backup"]
+        assert msg["result"]["addons"]["climate_dual"] and not msg["result"]["addons"]["climate_heat"]
+        assert '  cooler_relay: "2"' in files["nspanel-test.yaml"]
+        msg = await send(type=f"{DOMAIN}/panel/esphome/addons", addons={"climate_dual": True})
+        assert msg["result"]["changed"] is False
+
+        # Someone else changed the file in between: the dashboard refuses, nothing is lost.
+        real = BuilderWs.send_json
+
+        async def racing(self: BuilderWs, data: dict[str, Any]) -> None:
+            if data["command"] == "devices/update_config":
+                self.files["nspanel-test.yaml"] += "\n# edited"
+            await real(self, data)
+
+        with patch.object(BuilderWs, "send_json", racing):
+            msg = await send(type=f"{DOMAIN}/panel/esphome/addons", addons={"cover": True})
+        assert msg["error"]["code"] == "dashboard"
+        files["nspanel-test.yaml"] = files["nspanel-test.yaml"].removesuffix("\n# edited")
+
+        msg = await send(type=f"{DOMAIN}/panel/esphome/restore")
+        assert msg["success"]
+        assert files["nspanel-test.yaml"] != YAML  # the racing attempt kept a copy too: back to the dual version
+        msg = await send(type=f"{DOMAIN}/panel/esphome/restore")
+        assert files["nspanel-test.yaml"] == YAML and msg["result"]["backup"] is None
+
+    with patch.object(ec, "dashboard_api", return_value=None):
+        msg = await send(type=f"{DOMAIN}/panel/esphome/addons", addons={})
+    assert msg["error"]["message"] == "no_dashboard"
+    with patch.object(ec, "dashboard_api", return_value=FakeApi(Builder(files), devices={"configured": []})):
+        msg = await send(type=f"{DOMAIN}/panel/esphome/restore")
+    assert msg["error"]["message"] == "not_found"
+
+    unreadable = FakeApi(FakeSession([*_ws_ok("x")[:3], {"message_id": "1", "result": None}]))
+    with patch.object(ec, "dashboard_api", return_value=unreadable):
+        msg = await send(type=f"{DOMAIN}/panel/esphome/addons", addons={"cover": True})
+    assert msg["error"]["message"] == "unreadable"
+    await client.send_json_auto_id({"type": f"{DOMAIN}/panel/esphome/restore", "entry_id": "gone"})
+    assert (await client.receive_json())["error"]["code"] == "not_found"
+    await client.send_json_auto_id({"type": f"{DOMAIN}/panel/esphome/addons", "entry_id": "gone", "addons": {}})
     assert (await client.receive_json())["error"]["code"] == "not_found"
