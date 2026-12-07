@@ -27,7 +27,7 @@ firmware and changes nothing there.
 | Module | Responsibility |
 | --- | --- |
 | `__init__.py` | Setup, platforms, discovery of new panels, registering actions, websocket and page |
-| `config_flow.py` | Wizard (device, profile), reconfigure (switch profile), options pointing to the page |
+| `config_flow.py` | Wizard (device, profile), reconfigure (switch profile), options: rename the profile, link to the page |
 | `coordinator.py` | One panel: handle events, send settings, availability, version check, recent happenings (in memory) |
 | `settings.py` | Pure functions: merge settings and turn them into firmware payloads |
 | `profiles.py` | Store shared profiles and report changes |
@@ -41,14 +41,23 @@ firmware and changes nothing there.
 | `blueprint_import.py` | Take over settings from blueprint automations in automations.yaml (ADR 0013) |
 | `preview.py` | Live preview: what each component of a page shows, from `data/preview.json` (ADR 0012) |
 | `schema.py` | What the page may save: validation of settings and the setting keys per card |
+| `hardware.py` | Hardware buttons, relay chips and the home page's own buttons (ADR 0014) |
+| `entity_pages.py`, `details.py` | Entity pages, QR page and entity details pages (ADR 0015) |
+| `climate_page.py`, `page_values.py` | Climate chip and climate page; values of the climate and water heater pages |
+| `weather_pages.py`, `home_values.py`, `screen.py`, `utilities.py` | Weather pages; home values and graph page; screensaver and notifications; utilities page |
+| `actions.py` | Own actions of buttons, run as a script sequence |
+| `esphome_config.py`, `firmware.py` | The panel's ESPHome YAML and add-ons; build and install with progress (ADR 0016) |
+| `upstream.py` | The newest NSPanel Easy release on GitHub (ADR 0018) |
+| `health.py` | Repairs for a panel that stays offline or runs older firmware (ADR 0019) |
 | `frontend/nspanel-easy-panel.js` | The NSPanels sidebar page: one bundle without a build (ADR 0010) |
 
 ## Principles
 
 1. **The firmware leads.** The API contract of the NSPanel Easy firmware (`api_version`, actions, events)
    decides what the integration does. We don't deviate from it and pin the version in `const.py`.
-2. **No connection of our own.** ESPHome is the transport. There is no polling, no network code and no
-   external library.
+2. **No connection of our own to the panels.** ESPHome is the transport: no polling and no external library.
+   Two exceptions use Home Assistant's own sessions: the ESPHome dashboard (Device Builder) for reading the
+   YAML and building firmware (ADR 0016), and one anonymous GitHub lookup of the newest release (ADR 0018).
 3. **The panel asks, the integration answers.** Like the blueprint since v2026.11.18, the integration doesn't
    push settings; it sets `settings_stale` and the panel requests them itself, in its own time slot. That keeps
    12 or more panels that start at the same time calm.
@@ -65,7 +74,12 @@ firmware and changes nothing there.
 9. **The page shows, Python decides.** The sidebar page gets ready-made data through the websocket and computes
    nothing that is needed elsewhere. All rules and checks live in Python, where they are tested.
 10. **Everyone may look, administrators change.** Reading is open to every user unless an administrator limits
-    the page; every write command requires an administrator.
+    the page; every write command requires an administrator. Switching an entity from the live view is open to
+    readers, as they may switch it in HA anyway (ADR 0017).
+11. **One shared state per Home Assistant.** Profiles, the release and builds are kept once per HA instance
+    (`hass.data`), created under a lock, and every panel reads that one copy; panels never keep their own copy.
+12. **Problems surface where users look.** Lasting problems with a panel go to Repairs and clear themselves
+    when solved (ADR 0019); short ones only go to the log and the Diagnostics tab.
 
 ## Decisions
 

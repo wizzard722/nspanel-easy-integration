@@ -21,3 +21,9 @@ validate with `schema.py` and require an administrator.
 - One place to edit settings, with the profile/own-setting state visible per card.
 - The page must keep up with every new setting; the websocket schema is the single definition of what can be saved.
 - Users without access to the page (limited to administrators) can't change settings, which matches who may change them.
+
+## Addendum (v0.22.1, 2026-12-07)
+
+Paul asked to rename a profile later from the integration as well. **Configure** now has one field, the name of
+the panel's profile (shared by every panel with that profile), next to the link to the page. All other settings
+stay on the page. When adding a panel, *New profile* is selected and its name is the panel's name.
