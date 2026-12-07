@@ -92,3 +92,15 @@ FRONTEND_URL = f"/{DOMAIN}/frontend"
 CONF_RELAY1_ENTITY = "relay1_entity"
 CONF_RELAY2_ENTITY = "relay2_entity"
 CONF_THERMOSTAT_ENTITY = "thermostat_entity"
+
+# System options of the blueprint.
+CONF_AUTOMATION_ACTION = "automation_button_action"  # toggle (default) or trigger
+CONF_ICON_COLOR_ON = "icon_color_on"
+CONF_ICON_COLOR_OFF = "icon_color_off"
+CONF_SUN_ZONE = "sun_zone"
+CONF_INDOOR_ICON = "indoor_temp_icon"
+CONF_INDOOR_ICON_COLOR = "indoor_temp_icon_color"
+CONF_DETAILS_DEBOUNCE = "details_debounce_ms"
+CONF_DETAILS_INTERVAL = "details_interval_s"
+CONF_MEDIA_INTERVAL = "media_interval_ms"
+CONF_MEDIA_DELAY = "media_delay_ms"

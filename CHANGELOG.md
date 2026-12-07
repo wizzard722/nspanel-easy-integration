@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.17.0 – 2026-12-07
+
+**New**
+- **Climate and water heater page values**: up to four values on the climate page, the water heater page and,
+  for humidifiers, the same page (entity, icon, icon and text colour). Sent when the page opens and again when
+  a value changes; zero values hide and missing values show as unavailable, as with the blueprint.
+- **System** card: the zone for sunrise and sunset (day and night weather pictures), what a button with an
+  automation does (switch it or run it), the fallback icon colours for on and off, and the timings of the
+  details pages and the media player page.
+- Icon and icon colour of the indoor temperature on the home page.
+- Taking over from the blueprint now covers every blueprint input; inputs that only matter to the blueprint
+  itself (delays, version checks, device name override) are recognised and left out.
+
+
 ## v0.16.0 – 2026-12-07
 
 **New**

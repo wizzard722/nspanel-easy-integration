@@ -96,6 +96,8 @@ integration entry only points there. Settings belong to a profile; a panel can h
 | | Wake-up sensors | Binary sensors (motion, door, ...) that wake the panel; it stays on while one is on. |
 | Notification icon | Icon, colours | The icon on the home page for notifications sent with the panel's `notification_show` action. |
 | Home page: display | Chip icon size, outdoor temperature font, unavailable buttons, hide zero values, calendar chip lead time | As the blueprint's options. |
+| Climate and water heater page values | Climate, water heater and humidifier values | Up to 4 values per page (entity, icon, colours), kept up to date while the page is open. |
+| System | Sun zone, automation buttons, icon colours, timings | Zone for day and night pictures; a button with an automation switches it or runs it; fallback icon colours; details page and media player timings. |
 
 ### Coming from the blueprint
 
@@ -106,7 +108,9 @@ button pages (name, icon, colour, confirm, state entity, icon size), the home pa
 hardware buttons and relays (entity, label, colours, bar and label pages, local fallback, relay chip icons), the
 entity pages, the QR code, the climate settings, the weather page order, the screensaver and wake-up sensors, the notification icon, the
 home page display options, the climate page buttons, the calibration reference, the entity overrides, the
-utilities page, the home value colours and graphs and the tap behaviour. Automations with exactly the same settings share
+utilities page, the home value colours and graphs, the tap behaviour, the climate and water heater page values
+and the system options. Since v0.17.0 every input of the blueprint is taken over, except a few that only
+matter to the blueprint itself (delays, version checks, device name override). Automations with exactly the same settings share
 one profile. Optionally the panels get their new profile right away, and the blueprint automations are turned
 off so they don't act on the panels as well. Settings of pages the integration does not handle yet (entities,
 climate, alarm, media, screensaver, ...) stay in the automation; the list shows them per automation. All

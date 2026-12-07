@@ -35,6 +35,7 @@ from .const import (
     BUTTON_PAGES,
     BUTTONS_PER_PAGE,
     CHIP_COUNT,
+    CONF_AUTOMATION_ACTION,
     CONF_BACK_FONT,
     CONF_BUTTON_PAGES,
     CONF_CHIPS,
@@ -42,15 +43,24 @@ from .const import (
     CONF_DATE_COLOR,
     CONF_DATE_FORMAT,
     CONF_DECIMAL_SEPARATOR,
+    CONF_DETAILS_DEBOUNCE,
+    CONF_DETAILS_INTERVAL,
     CONF_DEVICE_ID,
     CONF_HOME_VALUES,
+    CONF_ICON_COLOR_OFF,
+    CONF_ICON_COLOR_ON,
     CONF_ICON_SIZE,
+    CONF_INDOOR_ICON,
+    CONF_INDOOR_ICON_COLOR,
     CONF_INDOOR_TEMP,
+    CONF_MEDIA_DELAY,
+    CONF_MEDIA_INTERVAL,
     CONF_OUTDOOR_TEMP,
     CONF_RELAY1_ENTITY,
     CONF_RELAY2_ENTITY,
     CONF_SHOW_INDOOR,
     CONF_SHOW_OUTDOOR,
+    CONF_SUN_ZONE,
     CONF_TEMPERATURE_UNIT,
     CONF_THERMOSTAT_ENTITY,
     CONF_TIME_COLOR,
@@ -72,6 +82,7 @@ from .entity_pages import (
 )
 from .hardware import CONF_HARDWARE, CONF_HOME_BUTTONS, CONF_HOME_BUTTONS_FONT, CONF_HOME_ICONS, HOME_BUTTON_COUNT
 from .home_values import CONF_INDOOR_COLOR, CONF_OUTDOOR_COLOR
+from .page_values import CONF_CLIMATE_VALUES, CONF_HUMIDIFIER_VALUES, CONF_WATER_HEATER_VALUES
 from .preview import panel_entities
 from .screen import (
     CONF_CALENDAR_LEAD,
@@ -129,7 +140,13 @@ TAKEN = re.compile(
     + r"|relay_[12]_entity|thermostat_embedded_entity"
     + r"|utilities_enabled|home_button08_icon(_color)?|utilities_page_cursor_width|utilities_page01_(label|icon)"
     + r"|utilities_page01_(grid|home|group0[1-6])_(label|icon|value1|value2|color)"
-    + r"|utilities_page01_(main|group0[1-6])_line_(reference|inverted))$"
+    + r"|utilities_page01_(main|group0[1-6])_line_(reference|inverted)"
+    + r"|(climate|water_heater|humidifier)_value0[1-4](_icon|_icon_color|_label_color)?"
+    + r"|home_indoor_temp_icon(_color)?|icon_color_fallback_(on|off)|sun_zone|domain_automation_button_action"
+    + r"|entity_details_pages_(debounce|update_interval)|media_player_update_(interval|delay)"
+    # Not needed by the integration: it finds the panel, paces its calls and checks versions itself.
+    + r"|delay|delay_boot|device|device_name_override|esphome_version_check_bypass|versioning_[a-z_]+"
+    + r"|entity_details_pages_(max_refreshes|sync_timeout)|home_page_background_update)$"
 )
 
 
@@ -256,6 +273,7 @@ def convert(inputs: Mapping[str, Any], own_temperature: str = "") -> dict[str, A
         settings[CONF_TAP_BEHAVIOR] = inputs["button_tap_behavior"]
     settings.update(_screen(inputs))
     settings.update(_panel_parts(inputs))
+    settings.update(_system(inputs))
     for key, name in (
         (CONF_OUTDOOR_COLOR, "home_outdoor_temp_label_color"),
         (CONF_INDOOR_COLOR, "home_indoor_temp_label_color"),
@@ -271,6 +289,44 @@ def convert(inputs: Mapping[str, Any], own_temperature: str = "") -> dict[str, A
         "entities": any(_entity(v) for k, v in inputs.items() if re.fullmatch(r"entities_entity\d+", k)),
     }
     return settings
+
+
+def _system(inputs: Mapping[str, Any]) -> dict[str, Any]:
+    """Values of the climate and water heater pages, and the system options."""
+    result: dict[str, Any] = {}
+    extras = {"icon": "icon", "icon_color": "icon_color", "label_color": "label_color"}
+    for key, prefix in (
+        (CONF_CLIMATE_VALUES, "climate_value"),
+        (CONF_WATER_HEATER_VALUES, "water_heater_value"),
+        (CONF_HUMIDIFIER_VALUES, "humidifier_value"),
+    ):
+        values = [_item(inputs, f"{prefix}{n:02d}", extras) or {} for n in range(1, 5)]
+        while values and not values[-1]:
+            values.pop()
+        if values:
+            result[key] = values
+    if isinstance(icon := inputs.get("home_indoor_temp_icon"), str) and icon:
+        result[CONF_INDOOR_ICON] = icon
+    for key, name in (
+        (CONF_INDOOR_ICON_COLOR, "home_indoor_temp_icon_color"),
+        (CONF_ICON_COLOR_ON, "icon_color_fallback_on"),
+        (CONF_ICON_COLOR_OFF, "icon_color_fallback_off"),
+    ):
+        if (color := _color(inputs.get(name))) is not None:
+            result[key] = color
+    if zone := _entity(inputs.get("sun_zone")):
+        result[CONF_SUN_ZONE] = zone
+    if inputs.get("domain_automation_button_action") in ("toggle", "trigger"):
+        result[CONF_AUTOMATION_ACTION] = inputs["domain_automation_button_action"]
+    for key, name in (
+        (CONF_DETAILS_DEBOUNCE, "entity_details_pages_debounce"),
+        (CONF_DETAILS_INTERVAL, "entity_details_pages_update_interval"),
+        (CONF_MEDIA_INTERVAL, "media_player_update_interval"),
+        (CONF_MEDIA_DELAY, "media_player_update_delay"),
+    ):
+        with contextlib.suppress(KeyError, TypeError, ValueError):
+            result[key] = int(inputs[name])
+    return result
 
 
 def _utilities(inputs: Mapping[str, Any]) -> dict[str, Any]:

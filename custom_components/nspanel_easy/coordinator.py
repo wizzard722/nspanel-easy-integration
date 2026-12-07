@@ -13,7 +13,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from homeassistant.const import STATE_UNAVAILABLE
-from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -26,6 +26,7 @@ from . import actions as act
 from . import climate_page as cl
 from . import details as d
 from . import home_values as hv
+from . import page_values as pv
 from . import screen
 from . import settings as s
 from . import utilities as ut
@@ -34,15 +35,23 @@ from .const import (
     BOOT_SETTINGS_STEPS,
     BUTTON_PAGES,
     COMPAT_BLUEPRINT_VERSION,
+    CONF_AUTOMATION_ACTION,
     CONF_BACK_FONT,
     CONF_COMPACT_UNITS,
     CONF_DATE_COLOR,
     CONF_DATE_FORMAT,
     CONF_DECIMAL_SEPARATOR,
+    CONF_DETAILS_DEBOUNCE,
+    CONF_DETAILS_INTERVAL,
     CONF_DEVICE_ID,
+    CONF_ICON_COLOR_OFF,
+    CONF_ICON_COLOR_ON,
     CONF_INDOOR_TEMP,
+    CONF_MEDIA_DELAY,
+    CONF_MEDIA_INTERVAL,
     CONF_OVERRIDES,
     CONF_PROFILE_ID,
+    CONF_SUN_ZONE,
     CONF_TEMPERATURE_UNIT,
     CONF_TIME_COLOR,
     CONF_TIME_FORMAT,
@@ -64,6 +73,11 @@ from .profiles import ProfileStore
 from .versions import check, parse_api_version, parse_firmware_version
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _rgb(value: Any) -> list[int] | None:
+    return [int(c) for c in value] if isinstance(value, (list, tuple)) and len(value) == 3 else None
+
 
 LOG_SIZE = 30
 # Entity details pages (blueprint defaults): wait for the entity to be quiet, fallback refresh, media polling.
@@ -498,6 +512,8 @@ class NSPanelCoordinator:
                 self.hass, self._send_snapshot(page, roles, constructor=False, settled=settled), "nspanel_easy_details"
             )
 
+        debounce = self._timing(CONF_DETAILS_DEBOUNCE, DETAILS_DEBOUNCE_S, 0.001)
+
         @callback
         def _settle(_now: datetime) -> None:
             self._debounce = None
@@ -507,13 +523,13 @@ class NSPanelCoordinator:
         def _debounced(_now: datetime) -> None:
             _refresh(False)
             # The fan page keeps a press pending until the entity is quiet again: one more pass, settled.
-            self._debounce = async_call_later(self.hass, DETAILS_DEBOUNCE_S, _settle) if page == "fan" else None
+            self._debounce = async_call_later(self.hass, debounce, _settle) if page == "fan" else None
 
         @callback
         def _changed(_event: Event[EventStateChangedData]) -> None:
             if self._debounce:
                 self._debounce()
-            self._debounce = async_call_later(self.hass, DETAILS_DEBOUNCE_S, _debounced)
+            self._debounce = async_call_later(self.hass, debounce, _debounced)
 
         @callback
         def _interval(_now: datetime) -> None:
@@ -522,8 +538,42 @@ class NSPanelCoordinator:
             )
 
         self._page_unsub = async_track_state_change_event(self.hass, list(roles.values()), _changed)
-        interval = DETAILS_MEDIA_INTERVAL if media else DETAILS_INTERVAL
+        interval = (
+            timedelta(seconds=self._timing(CONF_MEDIA_INTERVAL, DETAILS_MEDIA_INTERVAL.total_seconds(), 0.001))
+            if media
+            else timedelta(seconds=self._timing(CONF_DETAILS_INTERVAL, DETAILS_INTERVAL.total_seconds()))
+        )
         self._page_timers.append(async_track_time_interval(self.hass, _interval, interval))
+        await self._open_page_values(page, entity)
+
+    async def _open_page_values(self, page: str, entity: str) -> None:
+        """The values of the climate and water heater pages, kept up to date while the page is open."""
+        if not (items := pv.page_values(self.settings, page, entity)):
+            return
+        rules = (await async_get_preview_data(self.hass))["icon_rules"]
+
+        def icon(state: State | None, own: str) -> str:
+            return entity_icon(state, rules, own)
+
+        for item in items:
+            for action, data in pv.value_calls(self.hass, self.settings, item, icon, constructor=True):
+                await self._call(action, data)
+
+        async def _send(changed: str) -> None:
+            for item in items:
+                if item["entity"] == changed:
+                    for action, data in pv.value_calls(self.hass, self.settings, item, icon, constructor=False):
+                        await self._call(action, data)
+
+        @callback
+        def _changed(event: Event[EventStateChangedData]) -> None:
+            if self.current_page == page:
+                self.entry.async_create_background_task(
+                    self.hass, _send(event.data["entity_id"]), "nspanel_easy_page_values"
+                )
+
+        watched = list(dict.fromkeys(item["entity"] for item in items))
+        self._page_timers.append(async_track_state_change_event(self.hass, watched, _changed))
 
     async def _details_interval(self, page: str, roles: Mapping[str, str]) -> None:
         """Fallback refresh; a media player is polled and only sent when the poll brought something new."""
@@ -565,7 +615,7 @@ class NSPanelCoordinator:
                 return
         self._record("details", f"{calls[-1][0]}.{calls[-1][1]} {calls[-1][2].get('entity_id')}")
         if calls[0][0] == "media_player":
-            await asyncio.sleep(MEDIA_UPDATE_DELAY_S)
+            await asyncio.sleep(self._timing(CONF_MEDIA_DELAY, MEDIA_UPDATE_DELAY_S, 0.001))
             await self._update_entity(str(calls[0][2]["entity_id"]))
 
     async def _send_weather_page(self, page: str) -> None:
@@ -653,6 +703,22 @@ class NSPanelCoordinator:
             DELAY_BOOT_MS,
         )
 
+    def _sun_coordinates(self) -> list[str]:
+        """The coordinates of the sun zone (blueprint: sun_zone), else of the home."""
+        zone = self.hass.states.get(str(self.settings.get(CONF_SUN_ZONE) or ""))
+        if zone is not None:
+            latitude, longitude = zone.attributes.get("latitude"), zone.attributes.get("longitude")
+            if isinstance(latitude, (int, float)) and isinstance(longitude, (int, float)):
+                return [str(latitude), str(longitude)]
+        return [str(self.hass.config.latitude), str(self.hass.config.longitude)]
+
+    def _timing(self, key: str, default: float, scale: float = 1.0) -> float:
+        """A timing option of the settings (milliseconds or seconds), else the blueprint's default."""
+        value = self.settings.get(key)
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0:
+            return float(value) * scale
+        return default
+
     async def _send_settings(self) -> None:
         """Everything the blueprint's "Boot init" sends, for the supported pages."""
         cfg = self.settings
@@ -664,7 +730,7 @@ class NSPanelCoordinator:
             {
                 "page": "mem",
                 "id": "sun_coordinates",
-                "txt_list": [str(self.hass.config.latitude), str(self.hass.config.longitude)],
+                "txt_list": self._sun_coordinates(),
             },
         )
 
@@ -681,7 +747,10 @@ class NSPanelCoordinator:
         )
         push_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%f")
         for binding in bindings:
-            await self._call("api_subscribe", s.subscribe_payload(binding, push_id, self._get_attr))
+            payload = s.subscribe_payload(
+                binding, push_id, self._get_attr, _rgb(cfg.get(CONF_ICON_COLOR_ON)), _rgb(cfg.get(CONF_ICON_COLOR_OFF))
+            )
+            await self._call("api_subscribe", payload)
         await self._call("api_subscribe_end", {"push_id": push_id, "count": len(bindings)})
 
         for payload in s.buttons_setup_payloads(cfg, self._friendly_name):
@@ -832,7 +901,12 @@ class NSPanelCoordinator:
             return
         if not hardware:
             await self._run_actions(button.get("action"), f"{page} {component} click", data)
-        action = s.short_click_action(entity_id, state.state, int(state.attributes.get("supported_features", 0) or 0))
+        action = s.short_click_action(
+            entity_id,
+            state.state,
+            int(state.attributes.get("supported_features", 0) or 0),
+            str(cfg.get(CONF_AUTOMATION_ACTION) or "toggle"),
+        )
         domain, service = action.split(".")
         try:
             await self.hass.services.async_call(domain, service, {"entity_id": entity_id}, blocking=True)

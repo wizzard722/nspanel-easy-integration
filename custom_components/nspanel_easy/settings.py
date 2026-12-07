@@ -165,7 +165,13 @@ def build_bindings(settings: Mapping[str, Any], weather_entity: str, get_attr: A
     return [item for item in items if is_entity(item.get("entity"))]
 
 
-def subscribe_payload(binding: Mapping[str, Any], push_id: str, get_attr: AttrGetter) -> dict[str, Any]:
+def subscribe_payload(
+    binding: Mapping[str, Any],
+    push_id: str,
+    get_attr: AttrGetter,
+    color_on: list[int] | None = None,
+    color_off: list[int] | None = None,
+) -> dict[str, Any]:
     """Data for the firmware action api_subscribe, as the blueprint sends it."""
     entity = binding["entity"]
     color = binding.get("icon_color_rgb")
@@ -188,8 +194,8 @@ def subscribe_payload(binding: Mapping[str, Any], push_id: str, get_attr: AttrGe
         "attribute": binding.get("attribute") or "",
         "icon_on": "",
         "icon_off": "",
-        "color_on": rgb if rgb is not None else COLOR_ON,
-        "color_off": rgb if rgb is not None else COLOR_OFF,
+        "color_on": rgb if rgb is not None else (color_on or COLOR_ON),
+        "color_off": rgb if rgb is not None else (color_off or COLOR_OFF),
         "inverted": bool(binding.get("inverted", False)),
         "icon_name": override if is_known_icon(override) else attr_icon,
     }
@@ -231,9 +237,13 @@ def settings_end_value(own_device_id: str, panel_device_ids: list[str]) -> int:
     return min(count, 255) * 256 + min(index, 254)
 
 
-def short_click_action(entity_id: str, state: str | None, supported_features: int = 0) -> str:
+def short_click_action(
+    entity_id: str, state: str | None, supported_features: int = 0, automation_action: str = "toggle"
+) -> str:
     """Action for a short click on a button, as the blueprint chooses it."""
     domain = entity_id.split(".")[0]
+    if domain == "automation" and automation_action == "trigger":
+        return "automation.trigger"
     if domain == "cover" and state in ("opening", "closing") and not supported_features & 4:
         return "cover.stop_cover"
     if domain in ("cover", "fan", "humidifier", "input_boolean", "light", "remote", "switch", "automation"):

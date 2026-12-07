@@ -16,7 +16,7 @@ from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_HOME_VALUES, HOME_VALUE_COUNT
+from .const import CONF_HOME_VALUES, CONF_INDOOR_ICON, CONF_INDOOR_ICON_COLOR, HOME_VALUE_COUNT
 from .entity_pages import UNAVAILABLE, _rounded, format_value
 from .hardware import Call, icon_char
 from .settings import is_entity
@@ -26,6 +26,7 @@ CONF_INDOOR_COLOR = "indoor_temp_color"
 DEFAULT_TEMP_COLOR = [255, 255, 255]
 DEFAULT_VALUE_COLOR = [200, 204, 200]
 GRAPH_PAGE = "graph"
+INDOOR_ICON = "\ue50e"  # mdi:thermometer
 SLOT_SECONDS = 300
 SLOTS = 288  # 24 hours
 GRAPH_STATE_CLASSES = ("measurement", "measurement_angle")
@@ -96,6 +97,24 @@ def boot_calls(hass: HomeAssistant, settings: Mapping[str, Any]) -> list[Call]:
         (
             "component_color",
             {"page": "home", "id": "indr_temp", "color": _color(settings.get(CONF_INDOOR_COLOR)) or DEFAULT_TEMP_COLOR},
+        ),
+    ]
+    calls += [
+        (
+            "component_text_list",
+            {
+                "page": "home",
+                "id": "indr_temp_icon",
+                "txt_list": [icon_char(settings.get(CONF_INDOOR_ICON)) or INDOOR_ICON],
+            },
+        ),
+        (
+            "component_color",
+            {
+                "page": "home",
+                "id": "indr_temp_icon",
+                "color": _color(settings.get(CONF_INDOOR_ICON_COLOR)) or DEFAULT_TEMP_COLOR,
+            },
         ),
     ]
     calls += decimals_calls(hass, settings)
