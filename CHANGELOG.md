@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.22.2 – 2026-12-07
+
+**Changed**
+- Adding a panel: *New profile* is now selected by default, so the prefilled panel name is used unless an
+  existing profile is picked.
+
 ## v0.22.1 – 2026-12-07
 
 **Changed**

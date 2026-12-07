@@ -138,7 +138,7 @@ class NSPanelEasyConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="profile",
             data_schema=self.add_suggested_values_to_schema(
-                _profile_schema(store.profiles), {CONF_PROFILE_NAME: self._name}
+                _profile_schema(store.profiles, default=NEW_PROFILE), {CONF_PROFILE_NAME: self._name}
             ),
             errors=errors,
         )
@@ -167,10 +167,12 @@ class NSPanelEasyConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
 
-def _profile_schema(profiles: dict[str, dict[str, Any]], with_formats: bool = True) -> vol.Schema:
+def _profile_schema(
+    profiles: dict[str, dict[str, Any]], with_formats: bool = True, default: str | None = None
+) -> vol.Schema:
     options = [selector.SelectOptionDict(value=pid, label=p["name"]) for pid, p in profiles.items()]
     options.append(selector.SelectOptionDict(value=NEW_PROFILE, label="+"))
-    default = next(iter(profiles), NEW_PROFILE)
+    default = default or next(iter(profiles), NEW_PROFILE)
     schema: dict[Any, Any] = {
         vol.Required(CONF_PROFILE_ID, default=default): selector.SelectSelector(
             selector.SelectSelectorConfig(options=options, translation_key="profile_choice")
