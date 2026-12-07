@@ -106,7 +106,11 @@ async def test_render_pages(hass: HomeAssistant) -> None:
     assert page["button02pic"]["crop"].endswith("picture-0046.png")
     assert page["button01text"]["text"] == "Plafond" and page["button02text"]["text"] == "Uit"
     assert page["button01bri"]["text"] == "50%" and "button02bri" not in page
-    assert page["chip01"]["card"] == "chips"
+    # By default the firmware shows no chips on the button pages; with chips_page_buttons the title goes under them.
+    assert "chip01" not in page
+    chips = _items(render(hass, data, settings, "buttonpage01", now, panel={"chips_buttons": True}))
+    assert chips["chip01"]["card"] == "chips" and chips["label_chips"]["text"] == "Woonkamer"
+    assert "page_label" not in chips
     # The panel's own parts: its temperature without an indoor entity, relay chips, offline wifi.
     hass.states.async_set("sensor.panel_temperature", "19.84", {"unit_of_measurement": "°C"})
     hass.states.async_set("switch.panel_relay_1", "on")

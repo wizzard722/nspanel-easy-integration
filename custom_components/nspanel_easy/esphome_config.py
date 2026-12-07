@@ -41,6 +41,7 @@ SHOWN_SUBSTITUTIONS = (
     "nextion_update_url",
     "upload_tft_automatically",
     "boot_sound",
+    "chips_page_buttons",
     "heater_relay",
     "cooler_relay",
     "backup_heater_relay",

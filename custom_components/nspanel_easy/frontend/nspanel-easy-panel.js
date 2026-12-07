@@ -8,7 +8,7 @@
  * and the profile, panel, preview and diagnostics commands listed in the README.
  */
 
-const VERSION = "0.21.0";
+const VERSION = "0.21.1";
 const ESP_CLIMATE = ["climate_heat", "climate_cool", "climate_dual", "climate_pid_single", "climate_pid_dual"];
 const ESP_RELAYS = ["heater_relay", "cooler_relay", "backup_heater_relay", "backup_cooler_relay"];
 const PV_PAGES = ["home", "buttonpage01", "buttonpage02", "buttonpage03", "buttonpage04", "entitypage01", "entitypage02", "entitypage03", "entitypage04"];

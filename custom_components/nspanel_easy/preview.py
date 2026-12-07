@@ -315,15 +315,19 @@ def render(
     hardware = hardware_settings(settings)
     unit = str(settings.get(CONF_TEMPERATURE_UNIT) or "°C")
 
+    # Chips on the button pages only when the firmware is built with chips_page_buttons (default off); the
+    # page title then goes under the chips (label_chips) instead of at the top.
+    chips_here = page == "home" or (page in BUTTON_PAGES and bool(panel.get("chips_buttons")))
+
     # The panel's own chips: a relay chip shows while the relay is on (firmware, hw_relays).
-    for number in (1, 2):
+    for number in (1, 2) if chips_here else ():
         rst = state(panel.get(f"relay{number}", ""))
         if rst is not None and rst.state == STATE_ON:
             color = hex_color(hardware[f"relay{number}_icon_color"], COLOR_ON)
             put(f"chip_relay{number}", icon=hardware[f"relay{number}_icon"], entity=rst.entity_id, color=color)
 
-    # Chips: on both the home page and the button pages.
-    for index, chip in enumerate(settings.get(CONF_CHIPS, [])[:CHIP_COUNT], start=1):
+    # Chips: on the home page, and on the button pages when the firmware shows them there.
+    for index, chip in enumerate(settings.get(CONF_CHIPS, [])[:CHIP_COUNT] if chips_here else [], start=1):
         entity_id = chip.get("entity", "")
         st = state(entity_id)
         if st is None or (not _active(st) and st.domain in ("light", "switch", "binary_sensor", "input_boolean")):
@@ -420,7 +424,7 @@ def render(
         pages = settings.get(CONF_BUTTON_PAGES, [])
         config = pages[number - 1] if number <= len(pages) else {}
         button_pics: list[int] = data["button_pictures"]
-        put("page_label", card, text=str(config.get("label") or ""))
+        put("label_chips" if chips_here else "page_label", card, text=str(config.get("label") or ""))
         put("page_index", card, text=f"{number}/{len(BUTTON_PAGES)}")
         for index, button in enumerate(config.get("buttons", [])[:8], start=1):
             entity_id = button.get("entity", "")

@@ -124,3 +124,45 @@ async def test_live_other_page(
     )
     result = (await client.receive_json())["result"]
     assert result["page"] is None and result["render"]["page"] == "buttonpage01"
+
+
+def test_button_pages_mask() -> None:
+    from custom_components.nspanel_easy.settings import button_pages_mask_command
+
+    pages = [{"buttons": [{"entity": "light.a"}, {}, {"entity": "switch.b"}]}, {"buttons": []}]
+    assert button_pages_mask_command({"button_pages": pages}) == [
+        "is_buttonpage01=5",
+        "is_buttonpage02=0",
+        "is_buttonpage03=0",
+        "is_buttonpage04=0",
+    ]
+
+
+async def test_boot_sends_masks_and_chips_option(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    panel_device: dr.DeviceEntry,
+    esphome_calls: dict[str, list[ServiceCall]],
+    hass_storage_profiles: Any,
+) -> None:
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    hass.bus.async_fire(
+        "esphome.nspanel_easy",
+        {
+            "device_id": panel_device.id,
+            "device_name": "nspanel_test",
+            "api_version": "4.0",
+            "type": "boot",
+            "step": "setup",
+        },
+    )
+    await hass.async_block_till_done()
+    lists = [c.data["txt_list"] for c in esphome_calls["component_text_list"] if c.data["id"] == "command"]
+    assert ["is_buttonpage01=3", "is_buttonpage02=0", "is_buttonpage03=0", "is_buttonpage04=0"] in lists
+    coordinator = config_entry.runtime_data
+    assert coordinator.chips_on_button_pages is False
+    coordinator.esphome_seen({"status": "ok", "substitutions": {"chips_page_buttons": "true"}})
+    assert coordinator.chips_on_button_pages is True
+    coordinator.esphome_seen({"status": "no_dashboard"})
+    assert coordinator.chips_on_button_pages is True

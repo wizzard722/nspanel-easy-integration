@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.21.1 – 2026-12-07
+
+**Fixed**
+- **Swiping on the panel** to the button pages works again after taking over from the blueprint: the
+  integration now sends which buttons of each button page are in use (`is_buttonpage01`-`04`, blueprint
+  "Disable empty buttons pages"). Without it the panel treats all button pages as empty. Send the settings
+  again (or restart the panel) to apply.
+- The drawn button pages show the chips only when the panel's firmware is built with `chips_page_buttons`
+  (read from its ESPHome configuration); the page title then goes under the chips, as on the panel, instead
+  of over them.
+
+
 ## v0.21.0 – 2026-12-07
 
 **New**

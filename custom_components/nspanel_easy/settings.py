@@ -229,6 +229,23 @@ def buttons_setup_payloads(settings: Mapping[str, Any], friendly_name: Callable[
     return result
 
 
+def button_pages_mask_command(settings: Mapping[str, Any]) -> list[str]:
+    """Which buttons of each button page have an entity (blueprint "Disable empty buttons pages").
+
+    The panel only swipes to, and only shows, button pages whose mask is not 0 (is_buttonpageNN in the TFT).
+    """
+    pages = settings.get(CONF_BUTTON_PAGES, [])
+    items = []
+    for page_index, page_name in enumerate(BUTTON_PAGES):
+        page = pages[page_index] if page_index < len(pages) else {}
+        mask = 0
+        for btn_index, button in enumerate(page.get("buttons", [])[:8]):
+            if isinstance(button, Mapping) and is_entity(button.get("entity")):
+                mask += 2**btn_index
+        items.append(f"is_{page_name}={mask}")
+    return items
+
+
 def settings_end_value(own_device_id: str, panel_device_ids: list[str]) -> int:
     """Value of mem.settings_end: the panel count and this panel's position."""
     ids = sorted(panel_device_ids)

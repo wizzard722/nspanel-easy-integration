@@ -433,6 +433,8 @@ async def ws_preview_render(hass: HomeAssistant, connection: ActiveConnection, m
     if source is not None:
         panel = {**panel_entities(hass, source.data[CONF_DEVICE_ID], settings)}
         panel["online"] = source.state is ConfigEntryState.LOADED and source.runtime_data.available
+        if source.state is ConfigEntryState.LOADED:
+            panel["chips_buttons"] = source.runtime_data.chips_on_button_pages
     connection.send_result(msg["id"], render(hass, data, settings, msg["page"], panel=panel))
 
 
@@ -459,7 +461,11 @@ async def ws_panel_live(hass: HomeAssistant, connection: ActiveConnection, msg: 
         settings = merge_settings(
             store.get_settings(entry.data.get(CONF_PROFILE_ID)), entry.options.get(CONF_OVERRIDES, {})
         )
-        panel = {**panel_entities(hass, entry.data[CONF_DEVICE_ID], settings), "online": True}
+        panel = {
+            **panel_entities(hass, entry.data[CONF_DEVICE_ID], settings),
+            "online": True,
+            "chips_buttons": entry.runtime_data.chips_on_button_pages,
+        }
         data = await async_get_preview_data(hass)
         result["render"] = render(hass, data, settings, shown, panel=panel)
     connection.send_result(msg["id"], result)
@@ -495,7 +501,11 @@ async def ws_panel_esphome(hass: HomeAssistant, connection: ActiveConnection, ms
     """The panel's ESPHome configuration, read through the ESPHome dashboard (admins)."""
     if (entry := _loaded_entry(hass, connection, msg)) is None:
         return
-    connection.send_result(msg["id"], await esp.async_panel_config(hass, entry.data[CONF_DEVICE_ID], _prefix(entry)))
+    if entry.state is ConfigEntryState.LOADED:
+        result = await entry.runtime_data.async_read_esphome()
+    else:
+        result = await esp.async_panel_config(hass, entry.data[CONF_DEVICE_ID], None)
+    connection.send_result(msg["id"], result)
 
 
 def _prefix(entry: NSPanelConfigEntry) -> str | None:

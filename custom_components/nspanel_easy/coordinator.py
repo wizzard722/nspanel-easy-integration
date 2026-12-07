@@ -25,6 +25,7 @@ from homeassistant.util import dt as dt_util
 from . import actions as act
 from . import climate_page as cl
 from . import details as d
+from . import esphome_config as esp
 from . import home_values as hv
 from . import page_values as pv
 from . import screen
@@ -96,6 +97,7 @@ class NSPanelCoordinator:
         self.profiles = profiles
         self.device_id: str = entry.data[CONF_DEVICE_ID]
         self._prefix: str | None = None
+        self.chips_on_button_pages = False  # firmware option chips_page_buttons (read from ESPHome)
         self._lock = asyncio.Lock()
         self._unsubs: list[Callable[[], None]] = []
         self._listeners: list[Callable[[], None]] = []
@@ -141,6 +143,20 @@ class NSPanelCoordinator:
             self._unsubs.append(async_track_state_change_event(self.hass, panel_entities, self._panel_state_changed))
         self._available = self._panel_online()
         await self.async_mark_settings_stale()
+        self.entry.async_create_background_task(self.hass, self.async_read_esphome(), "nspanel_easy esphome options")
+
+    async def async_read_esphome(self) -> dict[str, Any]:
+        """Read the panel's ESPHome configuration; keep what the drawing needs (chips on the button pages)."""
+        result = await esp.async_panel_config(self.hass, self.device_id, self._prefix)
+        self.esphome_seen(result)
+        return result
+
+    @callback
+    def esphome_seen(self, result: Mapping[str, Any]) -> None:
+        """Remember the build options of the panel that change what it shows."""
+        if result.get("status") == "ok":
+            value = str((result.get("substitutions") or {}).get("chips_page_buttons", "false")).lower()
+            self.chips_on_button_pages = value in ("true", "1", "yes", "on")
 
     # ----- availability --------------------------------------------------
 
@@ -760,6 +776,10 @@ class NSPanelCoordinator:
 
         for payload in s.buttons_setup_payloads(cfg, self._friendly_name):
             await self._call("buttons_setup", payload)
+        # Which button pages are in use: without this the panel does not swipe to them.
+        await self._call(
+            "component_text_list", {"page": "mem", "id": "command", "txt_list": s.button_pages_mask_command(cfg)}
+        )
 
         # Home page buttons, relays and hardware buttons; the panel needs these to call itself ready.
         relays = panel_entities(self.hass, self.device_id, self.settings)
