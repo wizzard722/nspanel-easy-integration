@@ -145,6 +145,11 @@ class NSPanelCoordinator:
     # ----- availability --------------------------------------------------
 
     @property
+    def prefix(self) -> str | None:
+        """The ESPHome device name the panel's actions start with, once known."""
+        return self._prefix
+
+    @property
     def available(self) -> bool:
         return self._available
 

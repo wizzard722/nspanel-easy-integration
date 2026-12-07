@@ -20,3 +20,4 @@ set the status to *Proposed* until it is accepted.
 | [0013](0013-take-over-from-blueprint.md) | Taking over settings from blueprint automations | Accepted |
 | [0014](0014-boot-settings-the-firmware-waits-for.md) | Always send the boot settings the firmware waits for | Accepted |
 | [0015](0015-details-pages-from-snapshots.md) | Details pages from entity snapshots, and which panel actions are carried out | Accepted |
+| [0016](0016-esphome-dashboard.md) | The panel's ESPHome configuration through the ESPHome dashboard | Accepted |

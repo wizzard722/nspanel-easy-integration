@@ -8,7 +8,7 @@
  * and the profile, panel, preview and diagnostics commands listed in the README.
  */
 
-const VERSION = "0.17.3";
+const VERSION = "0.18.0";
 const PV_PAGES = ["home", "buttonpage01", "buttonpage02", "buttonpage03", "buttonpage04", "entitypage01", "entitypage02", "entitypage03", "entitypage04"];
 const SWIPE_MIN = 40; // px
 
@@ -984,6 +984,35 @@ class NSPanelEasyPanel extends HTMLElement {
 
 Object.assign(TEXTS.en, {
   tab_diagnostics: "Diagnostics",
+  tab_esphome: "ESPHome",
+  esp_loading: "Reading the ESPHome configuration...",
+  esp_no_dashboard: "Home Assistant is not connected to an ESPHome dashboard. Install the ESPHome Device Builder add-on (or link a dashboard in the ESPHome integration) to see the panel's configuration here.",
+  esp_unreachable: "The ESPHome dashboard does not answer right now.",
+  esp_not_found: "The ESPHome dashboard has no configuration for this panel (other device name?).",
+  esp_error: "Reading the ESPHome configuration failed.",
+  esp_file: "Configuration file",
+  esp_address: "Address",
+  esp_version: "ESPHome version on the panel",
+  esp_framework: "Framework",
+  esp_package: "NSPanel Easy package",
+  esp_local: "local files",
+  esp_update: "The dashboard has a newer ESPHome version than the panel runs.",
+  esp_addons: "Add-ons in the configuration",
+  esp_on: "on",
+  esp_off: "off",
+  esp_subs: "Substitutions",
+  esp_subs_hint: "Only harmless substitutions are shown; passwords, keys and Wi-Fi names stay in ESPHome.",
+  addon_upload_tft: "Upload TFT",
+  addon_climate_heat: "Climate: heating",
+  addon_climate_cool: "Climate: cooling",
+  addon_climate_dual: "Climate: heating and cooling",
+  addon_climate_pid_single: "Climate: PID, one relay",
+  addon_climate_pid_dual: "Climate: PID, two relays",
+  addon_climate_backup: "Climate: backup when HA is away",
+  addon_cover: "Cover",
+  addon_display_light: "Display as a light",
+  addon_bluetooth_proxy: "Bluetooth proxy",
+  addon_espectre: "ESPectre (Wi-Fi motion)",
   apply_profile: "Apply profile",
   apply_profile_n: "Apply profile ({n})",
   apply_to: "Profile for {n} panels",
@@ -1026,6 +1055,35 @@ Object.assign(TEXTS.en, {
 });
 Object.assign(TEXTS.nl, {
   tab_diagnostics: "Diagnose",
+  tab_esphome: "ESPHome",
+  esp_loading: "ESPHome-configuratie lezen...",
+  esp_no_dashboard: "Home Assistant is niet gekoppeld aan een ESPHome-dashboard. Installeer de add-on ESPHome Device Builder (of koppel een dashboard in de ESPHome-integratie) om de configuratie van het paneel hier te zien.",
+  esp_unreachable: "Het ESPHome-dashboard antwoordt nu niet.",
+  esp_not_found: "Het ESPHome-dashboard heeft geen configuratie voor dit paneel (andere apparaatnaam?).",
+  esp_error: "Het lezen van de ESPHome-configuratie is mislukt.",
+  esp_file: "Configuratiebestand",
+  esp_address: "Adres",
+  esp_version: "ESPHome-versie op het paneel",
+  esp_framework: "Framework",
+  esp_package: "NSPanel Easy-pakket",
+  esp_local: "lokale bestanden",
+  esp_update: "Het dashboard heeft een nieuwere ESPHome-versie dan op het paneel staat.",
+  esp_addons: "Add-ons in de configuratie",
+  esp_on: "aan",
+  esp_off: "uit",
+  esp_subs: "Substitutions",
+  esp_subs_hint: "Alleen onschuldige substitutions worden getoond; wachtwoorden, sleutels en wifi-namen blijven in ESPHome.",
+  addon_upload_tft: "TFT uploaden",
+  addon_climate_heat: "Klimaat: verwarmen",
+  addon_climate_cool: "Klimaat: koelen",
+  addon_climate_dual: "Klimaat: verwarmen en koelen",
+  addon_climate_pid_single: "Klimaat: PID, een relais",
+  addon_climate_pid_dual: "Klimaat: PID, twee relais",
+  addon_climate_backup: "Klimaat: noodbediening zonder HA",
+  addon_cover: "Zonwering/rolluik",
+  addon_display_light: "Scherm als lamp",
+  addon_bluetooth_proxy: "Bluetooth-proxy",
+  addon_espectre: "ESPectre (beweging via wifi)",
   apply_profile: "Profiel toepassen",
   apply_profile_n: "Profiel toepassen ({n})",
   apply_to: "Profiel voor {n} panelen",
@@ -2274,12 +2332,18 @@ class NSPanelEasyEditor extends HTMLElement {
     const tabs =
       this._mode === "profile"
         ? [["settings", "tab_settings"], ["panels", "tab_panels"]]
-        : [["overview", "tab_panel_overview"], ["settings", "tab_settings"], ["diagnostics", "tab_diagnostics"]];
+        : [
+            ["overview", "tab_panel_overview"],
+            ["settings", "tab_settings"],
+            ...(this.admin ? [["esphome", "tab_esphome"]] : []),
+            ["diagnostics", "tab_diagnostics"],
+          ];
     if (!tabs.some(([id]) => id === this._tab)) this._tab = "settings";
     let body = "";
     if (this._tab === "settings") body = this._renderSettings();
     else if (this._tab === "panels") body = this._renderProfilePanels();
     else if (this._tab === "diagnostics") body = this._renderDiagnostics();
+    else if (this._tab === "esphome") body = this._renderEsphome();
     else body = this._renderPanelOverview();
     this.innerHTML = `
       <div class="tabs">
@@ -2716,6 +2780,58 @@ class NSPanelEasyEditor extends HTMLElement {
       </div></div>`;
   }
 
+  // ----- ESPHome configuration of one panel -------------------------------
+
+  async _loadEsphome() {
+    this._esp = { loading: true };
+    try {
+      this._esp = await this._ws({ type: "nspanel_easy/panel/esphome", entry_id: this._id });
+    } catch (err) {
+      this._esp = { status: "error", error: err?.message || err?.code || String(err) };
+    }
+    if (this._tab === "esphome") this._render();
+  }
+
+  _renderEsphome() {
+    if (!this._esp) this._loadEsphome();
+    const e = this._esp || { loading: true };
+    if (e.loading) return `<p class="empty">${esc(this._t("esp_loading"))}</p>`;
+    if (e.status !== "ok") {
+      return `<div class="grp open"><div class="grp-body pinfo">
+        <p>${esc(this._t(`esp_${e.status}`))}</p>${e.error ? `<p class="note">${esc(e.error)}</p>` : ""}
+        <div class="actions"><button class="link" data-eact="esp-refresh"><ha-icon icon="mdi:refresh"></ha-icon>${esc(this._t("d_refresh"))}</button></div>
+      </div></div>`;
+    }
+    const pkg = e.package || {};
+    const versions = e.deployed_version
+      ? `${e.deployed_version}${e.update_available ? ` \u2192 ${e.dashboard_version}` : ""}`
+      : e.dashboard_version || "-";
+    const rows = [
+      ["esp_file", e.configuration],
+      ["esp_address", e.address || "-"],
+      ["esp_version", versions],
+      ["esp_framework", e.framework || "-"],
+      ["esp_package", pkg.source === "remote" ? `NSPanel-Easy @ ${pkg.ref || "main"}` : pkg.source === "local" ? this._t("esp_local") : "-"],
+    ];
+    const addons = Object.entries(e.addons || {})
+      .map(
+        ([key, on]) => `<div class="kv"><span>${esc(this._t(`addon_${key}`))}</span>
+          <span class="chip ${on ? "ok" : ""}">${esc(this._t(on ? "esp_on" : "esp_off"))}</span></div>`,
+      )
+      .join("");
+    const subs = Object.entries(e.substitutions || {})
+      .map(([k, v]) => `<div class="kv"><span><code>${esc(k)}</code></span><span>${esc(v)}</span></div>`)
+      .join("");
+    return `
+      <div class="grp open"><div class="grp-body pinfo">
+        ${rows.map(([k, v]) => `<div class="kv"><span>${esc(this._t(k))}</span><span>${esc(v)}</span></div>`).join("")}
+        ${e.update_available ? `<p class="note">${esc(this._t("esp_update"))}</p>` : ""}
+        <div class="actions"><button class="link" data-eact="esp-refresh"><ha-icon icon="mdi:refresh"></ha-icon>${esc(this._t("d_refresh"))}</button></div>
+      </div></div>
+      <div class="grp open"><div class="grp-body pinfo"><b>${esc(this._t("esp_addons"))}</b>${addons}</div></div>
+      ${subs ? `<div class="grp open"><div class="grp-body pinfo"><b>${esc(this._t("esp_subs"))}</b>${subs}<p class="note">${esc(this._t("esp_subs_hint"))}</p></div></div>` : ""}`;
+  }
+
   async _downloadDiagnostics() {
     try {
       const resp = await this._hass.fetchWithAuth(`/api/diagnostics/config_entry/${this._id}`);
@@ -2783,6 +2899,7 @@ class NSPanelEasyEditor extends HTMLElement {
     if (el.dataset.etab) {
       this._tab = el.dataset.etab;
       if (this._tab === "diagnostics") this._diag = null;
+      if (this._tab === "esphome") this._esp = null;
       this._render();
       this._schedulePreview(0);
     } else if (el.dataset.pvPage) {
@@ -2826,6 +2943,9 @@ class NSPanelEasyEditor extends HTMLElement {
       this._delete();
     } else if (el.dataset.eact === "diag-refresh") {
       this._loadDiagnostics();
+    } else if (el.dataset.eact === "esp-refresh") {
+      this._esp = null;
+      this._render();
     } else if (el.dataset.eact === "diag-download") {
       this._downloadDiagnostics();
     }

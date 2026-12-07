@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.18.0 – 2026-12-07
+
+**New**
+- **ESPHome** tab per panel (admins): the panel's ESPHome configuration, read through the ESPHome dashboard
+  that Home Assistant already knows. It shows the YAML file, address, ESPHome version on the panel and in
+  the dashboard (with a note when the dashboard is newer), framework, the NSPanel Easy package and its ref,
+  which NSPanel Easy add-ons are in the configuration, and the harmless substitutions. Passwords, keys and
+  Wi-Fi names stay in ESPHome. Switching add-ons and building with a progress bar follow.
+
+
 ## v0.17.3 – 2026-12-07
 
 **Changed**

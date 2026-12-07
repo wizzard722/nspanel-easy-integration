@@ -166,6 +166,10 @@ Open a panel by its name or the cog.
 - **Settings** tab: the same cards as the profile. Each card shows *From profile* or *Own setting*. Turn on
   **Own setting for this panel** to change that card for this panel only; turn it off to go back to the
   profile. The four button pages are one setting: an own setting covers all four.
+- **ESPHome** tab (admins): the panel's ESPHome configuration, read through the ESPHome dashboard that Home
+  Assistant already knows (ESPHome Device Builder add-on): the YAML file, address, ESPHome version on the panel
+  and in the dashboard, framework, where the NSPanel Easy package comes from, which add-ons are in the
+  configuration, and the harmless substitutions (no passwords, keys or Wi-Fi names). See ADR 0016.
 - **Diagnostics** tab: model, firmware, the minimum firmware and API version the integration needs, the API
   version the panel reports, its ESPHome name, last message, last settings sent, the error count and the last
   30 happenings (messages from the panel, settings sent, button presses, failed actions, online/offline,
@@ -216,6 +220,7 @@ profile uses the profile's settings; a panel's preview includes its own settings
 | `nspanel_easy/import/blueprints` | The NSPanel Easy blueprint automations with panel and what can be taken over | admins |
 | `nspanel_easy/import/blueprints/apply` | Make profiles of `automation_ids`; `assign` gives the panels their profile, `disable` turns the automations off | admins |
 | `nspanel_easy/panel/diagnostics` | Versions, status and the recent happenings of an `entry_id` | everyone (admins only when limited) |
+| `nspanel_easy/panel/esphome` | The ESPHome configuration of an `entry_id` (file, versions, add-ons, substitutions) | admins |
 | `nspanel_easy/preview/render` | The screen of a `page` for an `entry_id` or `profile_id`, optionally with unsaved `settings` | everyone (admins only when limited) |
 
 Settings are validated by the integration (entity ids, at most 4 values, 7 chips, 4 button pages of 8 buttons).

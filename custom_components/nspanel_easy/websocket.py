@@ -29,6 +29,7 @@ from .const import (
     SIGNAL_PANELS_UPDATED,
 )
 from .coordinator import NSPanelCoordinator
+from .esphome_config import async_panel_config
 from .models import NSPanelConfigEntry
 from .page import CONF_ADMIN_ONLY, PAGE_SETTINGS
 from .preview import PAGES, async_get_preview_data, panel_entities, render
@@ -66,6 +67,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     async_register_command(hass, ws_panel_set_profile)
     async_register_command(hass, ws_preview_render)
     async_register_command(hass, ws_panel_live)
+    async_register_command(hass, ws_panel_esphome)
 
 
 def _panel(hass: HomeAssistant, entry: NSPanelConfigEntry) -> dict[str, Any]:
@@ -448,6 +450,17 @@ async def ws_panel_live(hass: HomeAssistant, connection: ActiveConnection, msg: 
         data = await async_get_preview_data(hass)
         result["render"] = render(hass, data, settings, page or "home", panel=panel)
     connection.send_result(msg["id"], result)
+
+
+@websocket_command({vol.Required("type"): f"{DOMAIN}/panel/esphome", vol.Required("entry_id"): str})
+@require_admin
+@async_response
+async def ws_panel_esphome(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """The panel's ESPHome configuration, read through the ESPHome dashboard (admins)."""
+    if (entry := _loaded_entry(hass, connection, msg)) is None:
+        return
+    prefix = entry.runtime_data.prefix if entry.state is ConfigEntryState.LOADED else None
+    connection.send_result(msg["id"], await async_panel_config(hass, entry.data[CONF_DEVICE_ID], prefix))
 
 
 @websocket_command({vol.Required("type"): f"{DOMAIN}/panel/diagnostics", vol.Required("entry_id"): str})
