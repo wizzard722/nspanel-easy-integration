@@ -58,6 +58,7 @@ from .const import (
     HOME_VALUE_COUNT,
     HOUSING_COLORS,
 )
+from .custom_firmware import THEME_COLORS, THEMES
 from .details import CONF_TAP_BEHAVIOR, TAP_DETAILS, TAP_TOGGLE
 from .entity_pages import (
     CONF_ENTITIES_ICON,
@@ -362,6 +363,21 @@ SETTINGS_SCHEMA = vol.Schema(
             },
             extra=vol.ALLOW_EXTRA,
         ),
+        # NSPanel custom firmware (ADR 0023)
+        vol.Optional("custom_theme"): vol.Any(
+            vol.In(list(THEMES)),
+            vol.Schema(
+                {
+                    vol.Optional("base"): vol.In(list(THEMES)),
+                    vol.Optional("name"): vol.All(str, vol.Length(max=30)),
+                    **{vol.Optional(role): _COLOR for role in THEME_COLORS},
+                }
+            ),
+        ),
+        vol.Optional("custom_language"): vol.In(["en", "nl"]),
+        vol.Optional("custom_sleep_s"): vol.All(vol.Coerce(int), vol.Range(min=0, max=86400)),
+        vol.Optional("custom_brightness"): vol.All(vol.Coerce(int), vol.Range(min=1, max=100)),
+        vol.Optional("custom_home_after_s"): vol.All(vol.Coerce(int), vol.Range(min=0, max=86400)),
     }
 )
 

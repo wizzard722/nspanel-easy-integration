@@ -63,6 +63,41 @@ def test_theme_and_theme_call() -> None:
     assert set(data) == {"name", *cf.THEME_COLORS}
 
 
+def test_named_and_light_themes() -> None:
+    light = cf.theme({cf.CONF_THEME: "light"})
+    assert light["name"] == "light"
+    assert light["background"] == cf.THEMES["light"]["background"]
+    on_light = cf.theme({cf.CONF_THEME: {"base": "sand", "accent": [1, 2, 3]}})
+    assert on_light["name"] == "custom"
+    assert on_light["tile"] == cf.THEMES["sand"]["tile"]
+    assert on_light["accent"] == [1, 2, 3]
+    assert cf.theme({cf.CONF_THEME: "unknown"})["name"] == "default-dark"
+    assert all(name in cf.THEMES for name in cf.LIGHT_THEMES)
+    for colours in cf.THEMES.values():
+        assert set(colours) == set(cf.THEME_COLORS)
+
+
+def test_custom_settings_schema() -> None:
+    import voluptuous as vol
+
+    from custom_components.nspanel_easy.schema import SETTINGS_SCHEMA
+
+    ok = SETTINGS_SCHEMA(
+        {
+            "custom_theme": {"base": "light-blue", "accent": [10, 20, 30]},
+            "custom_language": "nl",
+            "custom_sleep_s": 0,
+            "custom_brightness": 80,
+            "custom_home_after_s": 30,
+        }
+    )
+    assert ok["custom_theme"]["base"] == "light-blue"
+    assert SETTINGS_SCHEMA({"custom_theme": "sand"})["custom_theme"] == "sand"
+    for bad in ({"custom_theme": "pink"}, {"custom_brightness": 0}, {"custom_language": "de"}):
+        with pytest.raises(vol.Invalid):
+            SETTINGS_SCHEMA(bad)
+
+
 def test_settings_call() -> None:
     action, data = cf.settings_call({})
     assert action == "settings"

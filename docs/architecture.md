@@ -86,6 +86,7 @@ firmware and changes nothing there.
     the translation into a firmware's actions and events differs per driver. The device model picks the driver
     (ADR 0023).
 14. **Draw the panel as it hangs.** Every drawing of a panel uses its housing colour, black or white (ADR 0024).
+15. **A theme is data.** A new theme is one named entry of colours; light themes go with the white panel (ADR 0025).
 
 ## Decisions
 

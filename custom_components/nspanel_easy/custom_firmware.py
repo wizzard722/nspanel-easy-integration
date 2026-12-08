@@ -29,17 +29,57 @@ CONF_SLEEP_S = "custom_sleep_s"
 CONF_BRIGHTNESS = "custom_brightness"
 CONF_HOME_AFTER_S = "custom_home_after_s"
 
-# The firmware's own default theme (dark blue, amber accent), as RGB.
-DEFAULT_THEME: dict[str, Any] = {
-    "name": "default-dark",
-    "background": [11, 26, 46],
-    "tile": [28, 58, 94],
-    "nav": [19, 38, 63],
-    "text_color": [255, 255, 255],
-    "muted": [159, 179, 200],
-    "accent": [240, 160, 32],
-    "tile_pressed": [42, 85, 133],
+# Ready-made themes for the custom firmware (its theme action): one colour per role, as RGB. "default-dark" is
+# what the compiled screen shows. The light themes suit the white housing (ADR 0025).
+THEMES: dict[str, dict[str, Any]] = {
+    "default-dark": {
+        "background": [11, 26, 46],
+        "tile": [28, 58, 94],
+        "nav": [19, 38, 63],
+        "text_color": [255, 255, 255],
+        "muted": [159, 179, 200],
+        "accent": [240, 160, 32],
+        "tile_pressed": [42, 85, 133],
+    },
+    "graphite": {
+        "background": [13, 16, 21],
+        "tile": [26, 31, 39],
+        "nav": [21, 26, 33],
+        "text_color": [232, 236, 242],
+        "muted": [142, 152, 168],
+        "accent": [245, 165, 36],
+        "tile_pressed": [44, 52, 64],
+    },
+    "light": {
+        "background": [244, 245, 242],
+        "tile": [255, 255, 255],
+        "nav": [230, 232, 227],
+        "text_color": [29, 33, 39],
+        "muted": [95, 104, 115],
+        "accent": [214, 122, 0],
+        "tile_pressed": [217, 221, 227],
+    },
+    "light-blue": {
+        "background": [238, 243, 248],
+        "tile": [255, 255, 255],
+        "nav": [223, 231, 240],
+        "text_color": [22, 36, 54],
+        "muted": [88, 105, 128],
+        "accent": [33, 115, 214],
+        "tile_pressed": [208, 222, 240],
+    },
+    "sand": {
+        "background": [245, 241, 234],
+        "tile": [255, 252, 247],
+        "nav": [234, 227, 215],
+        "text_color": [43, 38, 32],
+        "muted": [117, 106, 92],
+        "accent": [196, 98, 45],
+        "tile_pressed": [228, 218, 202],
+    },
 }
+LIGHT_THEMES = ("light", "light-blue", "sand")
+DEFAULT_THEME: dict[str, Any] = {"name": "default-dark", **THEMES["default-dark"]}
 THEME_COLORS = ("background", "tile", "nav", "text_color", "muted", "accent", "tile_pressed")
 
 UNAVAILABLE = ("unavailable", "unknown")
@@ -112,8 +152,16 @@ def _slot(
 
 
 def theme(settings: Mapping[str, Any]) -> dict[str, Any]:
+    """The theme: a ready-made one by name, or own colours on top of one (key "base", default "default-dark")."""
     own = settings.get(CONF_THEME) or {}
-    return {**DEFAULT_THEME, **{k: v for k, v in own.items() if v is not None}}
+    if isinstance(own, str):
+        own = {"base": own}
+    base = str(own.get("base") or "default-dark")
+    if base not in THEMES:
+        base = "default-dark"
+    colours = {k: v for k, v in own.items() if k in THEME_COLORS and v is not None}
+    name = str(own.get("name") or (base if not colours else "custom"))
+    return {**THEMES[base], **colours, "name": name}
 
 
 def theme_call(settings: Mapping[str, Any]) -> Call:
