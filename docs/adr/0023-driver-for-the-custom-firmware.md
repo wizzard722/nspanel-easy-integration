@@ -39,6 +39,14 @@ integration speaks only the NSPanel Easy contract.
 - Details (firmware ADR 0028): a long press (or a tap, per tap behaviour) opens the generic details page;
   `custom_details.py` decides per domain the state, info line and up to 6 buttons (light, cover, fan, climate, media
   player, lock, toggles) and carries out a `detail` tap. The page follows the entity while it is open.
+- QR code (firmware ADR 0029): the `qrcode` settings map to `qrcode`, the entity's value before the fixed value;
+  a value over 200 characters takes the page out of the ring.
+- Utilities and graph (firmware ADR 0030): the utilities settings map to `utilities` and 8 `utility` calls (grid,
+  6 groups, home; groups without entities hidden; the flow arrow from the sign of the line reference, inverted when
+  set), sent again per group when one of its entities changes. A short tap on a home value with a graph sends
+  `graph`: the recorder's 5-minute means of 24 hours scaled to 0-255 between the value's own bounds (else the lowest
+  and highest value), gaps filled, with highest, lowest and mean formatted as the value; `graph_now` follows the
+  value while the page is open. Any other tap on a home value opens its details page.
 - Later features of the custom firmware (alarm, timers, ...) need driver work here, with tests.
 - Pages of the sidebar that draw the NSPanel Easy screen show the Easy layout for a custom panel until the custom
   firmware has its own preview.

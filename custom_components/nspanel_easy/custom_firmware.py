@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from typing import Any
 
+from . import utilities as ut
 from .const import (
     BUTTON_PAGES,
     BUTTONS_PER_PAGE,
@@ -574,6 +575,141 @@ def qrcode_call(settings: Mapping[str, Any], entity_value: str) -> Call:
 def qrcode_entity(settings: Mapping[str, Any]) -> str:
     entity = (settings.get("qrcode") or {}).get("entity")
     return str(entity) if is_entity(entity) else ""
+
+
+# ---- utilities page and graph page (firmware ADR 0030) ----
+
+UTILITY_GROUPS = 8
+GRAPH_POINTS = 288
+TAP_PAGE_VALUES = 40  # tap event page of a home value
+UTILITIES_PAGE = "32"
+GRAPH_PAGE = "33"
+
+
+def _utility_used(group: Mapping[str, Any]) -> bool:
+    return any(is_entity(group.get(key)) for key in ("value1", "value2"))
+
+
+def utility_call(
+    index: int,
+    group: Mapping[str, Any],
+    settings: Mapping[str, Any],
+    get_state: StateGetter,
+    get_attr: AttrGetter,
+    get_decimals: DecimalsGetter,
+) -> Call:
+    """One group of the utilities page: icon, colour, label, two values and the flow arrow; unused ones hidden."""
+    if not _utility_used(group):
+        return ("utility", {"index": index, "icon": "", "color": 0, "label": "", "value1": "", "value2": "", "flow": 0})
+
+    def _text(key: str) -> str:
+        entity = str(group.get(key) or "")
+        if not is_entity(entity):
+            return ""
+        return value_text(get_state(entity), get_attr(entity, "unit_of_measurement"), get_decimals(entity), settings)
+
+    flow = 0
+    reference = str(group.get("line_ref") or "")
+    if is_entity(reference) and (number := _float(get_state(reference))) is not None:
+        flow = (number > 0) - (number < 0)
+        if group.get("line_inverted"):
+            flow = -flow
+    return (
+        "utility",
+        {
+            "index": index,
+            "icon": icon_char(group.get("icon")) or icon_char("mdi:flash"),
+            "color": rgb565(group.get("color")),
+            "label": str(group.get("label") or ""),
+            "value1": _text("value1"),
+            "value2": _text("value2"),
+            "flow": flow,
+        },
+    )
+
+
+def utilities_calls(
+    settings: Mapping[str, Any], get_state: StateGetter, get_attr: AttrGetter, get_decimals: DecimalsGetter
+) -> list[Call]:
+    """The utilities page: on or off, its title and the 8 groups (grid, 6 groups, home)."""
+    config = ut.utilities(settings)
+    calls: list[Call] = [("utilities", {"enabled": bool(config["enabled"]), "title": str(config["title"] or "")})]
+    for index, name in enumerate(ut.GROUPS, start=1):
+        calls.append(utility_call(index, config["groups"][name], settings, get_state, get_attr, get_decimals))
+    return calls
+
+
+def utility_entities(settings: Mapping[str, Any]) -> dict[str, list[int]]:
+    """Entity -> the groups (1-8) whose values or flow it changes."""
+    config = ut.utilities(settings)
+    found: dict[str, list[int]] = {}
+    if not config["enabled"]:
+        return found
+    for index, name in enumerate(ut.GROUPS, start=1):
+        group = config["groups"][name]
+        for key in ("value1", "value2", "line_ref"):
+            entity = group.get(key)
+            if is_entity(entity) and index not in found.setdefault(str(entity), []):
+                found[str(entity)].append(index)
+    return found
+
+
+def home_value(settings: Mapping[str, Any], index: int) -> Mapping[str, Any]:
+    """Home value 1-4 as configured, {} when unused."""
+    values = settings.get(CONF_HOME_VALUES) or []
+    value = values[index - 1] if 1 <= index <= len(values) else None
+    return value if isinstance(value, Mapping) and is_entity(value.get("entity")) else {}
+
+
+def graph_points(history: list[str], low: Any = None, high: Any = None) -> tuple[str, list[float]]:
+    """The points of the graph page from ``[start, v0, v1, ...]`` (home_values.history).
+
+    Scaled to 0-255 between the bounds (the value's own, else the lowest and highest value), gaps filled with the
+    value before (leading gaps with the first value). Returns the comma separated points and the numbers found.
+    """
+    numbers = [_float(v) if v != "" else None for v in history[1:]][-GRAPH_POINTS:]
+    found = [n for n in numbers if n is not None]
+    if not found:
+        return "", []
+    bottom = _float(low)
+    top = _float(high)
+    bottom = min(found) if bottom is None else bottom
+    top = max(found) if top is None else top
+    if top <= bottom:
+        top, bottom = bottom + 1, bottom - 1
+    points: list[str] = []
+    last = found[0]
+    for number in numbers:
+        last = last if number is None else number
+        points.append(str(round(max(0.0, min(1.0, (last - bottom) / (top - bottom))) * 255)))
+    return ",".join(points), found
+
+
+def graph_call(
+    title: str,
+    icon: str,
+    color: int,
+    now: str,
+    history: list[str],
+    value: Mapping[str, Any],
+    fmt: Callable[[float], str],
+) -> Call:
+    """The graph page of a home value; the texts formatted by ``fmt`` (unit and decimals of the entity)."""
+    points, found = graph_points(history, value.get("graph_min"), value.get("graph_max"))
+    stats = ("", "", "") if not found else (fmt(max(found)), fmt(min(found)), fmt(sum(found) / len(found)))
+    return (
+        "graph",
+        {
+            "title": title,
+            "icon": icon,
+            "color": color,
+            "now": now,
+            "high": stats[0],
+            "low": stats[1],
+            "mean": stats[2],
+            "points": points,
+        },
+    )
 
 
 def screensaver_call(settings: Mapping[str, Any]) -> Call:

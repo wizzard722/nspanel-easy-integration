@@ -41,6 +41,12 @@ CUSTOM_ACTIONS = (
     "weather_day",
     "screensaver",
     "qrcode",
+    "utilities",
+    "utility",
+    "graph",
+    "graph_now",
+    "details_show",
+    "details_button",
     "config_done",
 )
 
@@ -342,6 +348,101 @@ def test_qrcode() -> None:
     assert cf.qrcode_entity({}) == ""
 
 
+UTILITIES = {
+    "utilities": {
+        "enabled": True,
+        "title": "Energy",
+        "groups": {
+            "grid": {"value1": "sensor.grid", "line_ref": "sensor.grid"},
+            "group01": {
+                "label": "Solar",
+                "icon": "mdi:solar-power",
+                "color": [255, 200, 0],
+                "value1": "sensor.solar",
+                "value2": "sensor.solar_today",
+                "line_ref": "sensor.solar",
+                "line_inverted": True,
+            },
+            "group02": {"label": "Unused"},
+        },
+    }
+}
+
+
+def test_utilities_calls() -> None:
+    get_state = _states({"sensor.grid": "-250", "sensor.solar": "300", "sensor.solar_today": "4.25"})
+    get_attr = _attrs(
+        {("sensor.grid", "unit_of_measurement"): "W", ("sensor.solar_today", "unit_of_measurement"): "kWh"}
+    )
+    calls = cf.utilities_calls(UTILITIES, get_state, get_attr, lambda e: 1 if e == "sensor.solar_today" else None)
+    assert calls[0] == ("utilities", {"enabled": True, "title": "Energy"})
+    assert len(calls) == 1 + cf.UTILITY_GROUPS
+    grid = calls[1][1]
+    assert grid["label"] == "Grid"
+    assert grid["icon"] == icon_char("mdi:transmission-tower")
+    assert grid["value1"] == "-250 W"
+    assert grid["flow"] == -1
+    solar = calls[2][1]
+    assert solar["color"] == rgb565([255, 200, 0])
+    assert solar["value2"] == "4.2 kWh"  # one decimal, rounded half to even by format
+    assert solar["flow"] == -1  # inverted
+    assert calls[3][1] == {"index": 3, "icon": "", "color": 0, "label": "", "value1": "", "value2": "", "flow": 0}
+    assert calls[8][1]["label"] == ""  # home without entities is hidden
+    off = cf.utilities_calls({}, get_state, get_attr, lambda e: None)
+    assert off[0] == ("utilities", {"enabled": False, "title": "Utilities Dashboard"})
+    no_flow = cf.utility_call(1, {"value1": "sensor.grid"}, {}, get_state, get_attr, lambda e: None)
+    assert no_flow[1]["flow"] == 0
+    assert no_flow[1]["icon"] == icon_char("mdi:flash")
+
+
+def test_utility_entities() -> None:
+    assert cf.utility_entities(UTILITIES) == {
+        "sensor.grid": [1],
+        "sensor.solar": [2],
+        "sensor.solar_today": [2],
+    }
+    assert cf.utility_entities({}) == {}
+
+
+def test_home_value() -> None:
+    settings = {"home_values": [{"entity": "sensor.a", "graph": True}, {"entity": ""}]}
+    assert cf.home_value(settings, 1)["entity"] == "sensor.a"
+    assert cf.home_value(settings, 2) == {}
+    assert cf.home_value(settings, 5) == {}
+    assert cf.home_value({}, 1) == {}
+
+
+def test_graph_points() -> None:
+    assert cf.graph_points(["0", "", "10", "", "20"]) == ("0,0,0,255", [10.0, 20.0])
+    points, found = cf.graph_points(["0", "5", "x", "15"], 0, 20)
+    assert points == "64,64,191"
+    assert found == [5.0, 15.0]
+    assert cf.graph_points(["0", "7", "7"])[0] == "128,128"  # a flat line in the middle
+    assert cf.graph_points(["0", "50"], 0, 20)[0] == "255"  # clipped
+    assert cf.graph_points(["0", "", ""]) == ("", [])
+    assert cf.graph_points([]) == ("", [])
+    assert len(cf.graph_points(["0", *["1"] * 400])[0].split(",")) == cf.GRAPH_POINTS
+
+
+def test_graph_call() -> None:
+    call = cf.graph_call("Power", "i", 5, "12 W", ["0", "10", "20"], {"graph_max": "40"}, lambda n: f"{n:g} W")
+    assert call == (
+        "graph",
+        {
+            "title": "Power",
+            "icon": "i",
+            "color": 5,
+            "now": "12 W",
+            "high": "20 W",
+            "low": "10 W",
+            "mean": "15 W",
+            "points": "0,85",
+        },
+    )
+    empty = cf.graph_call("Power", "i", 5, "-", [], {}, str)[1]
+    assert (empty["high"], empty["points"]) == ("", "")
+
+
 def test_config_calls_end_with_config_done() -> None:
     calls = cf.config_calls({}, "", _states({}), _attrs({}), str, "7")
     assert calls[0][0] == "settings"
@@ -604,3 +705,73 @@ async def test_no_entities_to_follow(
     await _setup(hass, config_entry)
     assert config_entry.runtime_data._state_unsub is None
     assert custom_calls["grid_pages"][0].data == {"count": 0}
+
+
+async def test_utilities_follow_their_entities(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    custom_device: dr.DeviceEntry,
+    custom_calls: dict[str, list[ServiceCall]],
+    hass_storage_profiles: Any,
+) -> None:
+    hass.states.async_set("sensor.grid", "100", {"unit_of_measurement": "W"})
+    store = await async_get_profile_store(hass)
+    await store.async_update_settings("p1", UTILITIES)
+    await _setup(hass, config_entry)
+    assert custom_calls["utilities"][-1].data == {"enabled": True, "title": "Energy"}
+    assert custom_calls["utility"][0].data["flow"] == 1
+    sent = len(custom_calls["utility"])
+    hass.states.async_set("sensor.grid", "-5", {"unit_of_measurement": "W"})
+    await hass.async_block_till_done()
+    assert len(custom_calls["utility"]) == sent + 1
+    assert custom_calls["utility"][-1].data["value1"] == "-5 W"
+    assert custom_calls["utility"][-1].data["flow"] == -1
+
+
+async def test_value_taps_open_graph_or_details(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    custom_device: dr.DeviceEntry,
+    custom_calls: dict[str, list[ServiceCall]],
+    hass_storage_profiles: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def history(_hass: HomeAssistant, entity: str, start: int, end: int) -> list[str]:
+        return [str(start), "10", "", "20.5"]
+
+    monkeypatch.setattr("custom_components.nspanel_easy.home_values.async_history", history)
+    hass.states.async_set("sensor.power", "12", {"unit_of_measurement": "W", "friendly_name": "Power"})
+    hass.states.async_set("sensor.count", "3", {"friendly_name": "Count"})
+    store = await async_get_profile_store(hass)
+    await store.async_update_settings(
+        "p1", {"home_values": [{"entity": "sensor.power", "graph": True}, {"entity": "sensor.count"}]}
+    )
+    await _setup(hass, config_entry)
+    tap = {"type": "tap", "page": str(cf.TAP_PAGE_VALUES)}
+    _event(hass, custom_device.id, **tap, slot="1", action="short")
+    await hass.async_block_till_done()
+    graph = custom_calls["graph"][-1].data
+    assert graph["title"] == "Power"
+    assert graph["now"] == "12 W"
+    assert graph["points"] == "0,0,255"
+    assert (graph["high"], graph["low"], graph["mean"]) == ("20 W", "10 W", "15 W")  # decimals of the state now
+    _event(hass, custom_device.id, type="page", page=cf.GRAPH_PAGE)
+    await hass.async_block_till_done()
+    hass.states.async_set("sensor.power", "13", {"unit_of_measurement": "W", "friendly_name": "Power"})
+    await hass.async_block_till_done()
+    assert custom_calls["graph_now"][-1].data == {"now": "13 W"}
+    # Leaving the graph page stops following the value
+    _event(hass, custom_device.id, type="page", page="0")
+    await hass.async_block_till_done()
+    hass.states.async_set("sensor.power", "14", {"unit_of_measurement": "W", "friendly_name": "Power"})
+    await hass.async_block_till_done()
+    assert custom_calls["graph_now"][-1].data == {"now": "13 W"}
+    # A long press, or a value without a graph, opens the details page
+    _event(hass, custom_device.id, **tap, slot="1", action="long")
+    _event(hass, custom_device.id, **tap, slot="2", action="short")
+    _event(hass, custom_device.id, **tap, slot="3", action="short")
+    _event(hass, custom_device.id, **tap, slot="x", action="short")
+    await hass.async_block_till_done()
+    assert [c.data["key"] for c in custom_calls["details_show"]] == ["sensor.power", "sensor.count"]
+    assert len(custom_calls["graph"]) == 1
+    await hass.config_entries.async_unload(config_entry.entry_id)

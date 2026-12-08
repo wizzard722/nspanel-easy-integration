@@ -22,6 +22,7 @@ from . import custom_details as cd
 from . import custom_firmware as cf
 from . import home_values as hv
 from . import settings as s
+from . import utilities as ut
 from . import weather_pages as wp
 from .const import DOMAIN
 from .coordinator import NSPanelCoordinator
@@ -48,6 +49,8 @@ class CustomPanelCoordinator(NSPanelCoordinator):
         self._rows: dict[str, list[tuple[int, int, Mapping[str, Any]]]] = {}
         self._details: tuple[str, str] | None = None  # entity and own icon of the details page shown
         self._details_unsub: Callable[[], None] | None = None
+        self._utilities: dict[str, list[int]] = {}
+        self._graph_unsub: Callable[[], None] | None = None
 
     async def async_start(self) -> None:
         self._unsubs.append(self.hass.bus.async_listen(cf.CUSTOM_EVENT, self._handle_event, self._event_filter))
@@ -59,6 +62,7 @@ class CustomPanelCoordinator(NSPanelCoordinator):
     async def async_stop(self) -> None:
         self._stop_tracking()
         self._stop_details()
+        self._stop_graph()
         await super().async_stop()
 
     @callback
@@ -113,6 +117,8 @@ class CustomPanelCoordinator(NSPanelCoordinator):
         if event_type in ("boot", "config_request"):
             async with self._lock:
                 await self._send_config()
+        elif event_type == "tap" and str(data.get("page")) == str(cf.TAP_PAGE_VALUES):
+            await self._value_tap(data)
         elif event_type in ("tap", "hw_button"):
             if (click := cf.click_data(data)) is not None:
                 await self._handle_button_click(click)
@@ -120,6 +126,8 @@ class CustomPanelCoordinator(NSPanelCoordinator):
             self.current_page = str(data.get("page") or "")
             if self.current_page != DETAILS_PAGE:
                 self._stop_details()
+            if self.current_page != cf.GRAPH_PAGE:
+                self._stop_graph()
         elif event_type == "detail":
             await self._detail_tap(data)
         elif event_type == "notify_closed":
@@ -148,6 +156,8 @@ class CustomPanelCoordinator(NSPanelCoordinator):
             await self._call(action, data, 0)
         await self._send_weather(cfg, weather)
         await self._call(*cf.qrcode_call(cfg, self._qr_value(cfg)), 0)
+        for action, data in cf.utilities_calls(cfg, self._state, self._get_attr, self._decimals):
+            await self._call(action, data, 0)
         await self._call(*calls[-1], 0)
         self._track_states(cfg, weather)
         self.last_settings_sent = datetime.now(UTC)
@@ -230,6 +240,61 @@ class CustomPanelCoordinator(NSPanelCoordinator):
         self._stop_details_tracking()
         self._details = None
 
+    # ----- home values: graph or details (firmware ADR 0030) -----
+
+    async def _value_tap(self, data: Mapping[str, Any]) -> None:
+        """A tap on a home value: its graph when it has one (short tap), else its details page."""
+        try:
+            index = int(data.get("slot", 0))
+        except (TypeError, ValueError):
+            return
+        value = cf.home_value(self.settings, index)
+        if not value:
+            return
+        entity = str(value["entity"])
+        if value.get("graph") and data.get("action") == "short":
+            await self._open_custom_graph(entity, value)
+        else:
+            await self._show_details(entity, "home", "", str(value.get("icon") or ""))
+
+    def _graph_text(self, entity: str, number: float) -> str:
+        unit = self._get_attr(entity, "unit_of_measurement")
+        decimals = self._decimals(entity)
+        return cf.value_text(number, unit, 1 if decimals is None else decimals, self.settings)
+
+    async def _open_custom_graph(self, entity: str, value: Mapping[str, Any]) -> None:
+        if not self._icon_rules:
+            self._icon_rules = (await async_get_preview_data(self.hass))["icon_rules"]
+        start, end = hv.period(dt_util.now())
+        history = await hv.async_history(self.hass, entity, start, end) or []
+        t = cf.theme(self.settings)
+        call = cf.graph_call(
+            self._friendly_name(entity) or entity,
+            icon_char(self._icon(entity, str(value.get("icon") or ""))),
+            rgb565(value.get("icon_color") or t["text_color"]),
+            self._format(entity),
+            history,
+            value,
+            lambda number: self._graph_text(entity, number),
+        )
+        await self._call(*call, 0)
+        self._stop_graph()
+
+        @callback
+        def _changed(_event: Event[EventStateChangedData]) -> None:
+            self.entry.async_create_background_task(
+                self.hass, self._call("graph_now", {"now": self._format(entity)}, 0), "nspanel_custom_graph"
+            )
+
+        self._graph_unsub = async_track_state_change_event(self.hass, [entity], _changed)
+        self._record("graph", f"open {entity}")
+
+    @callback
+    def _stop_graph(self) -> None:
+        if self._graph_unsub:
+            self._graph_unsub()
+            self._graph_unsub = None
+
     def _icon(self, entity: str, own: str) -> str:
         return entity_icon(self.hass.states.get(entity), self._icon_rules, own)
 
@@ -281,8 +346,9 @@ class CustomPanelCoordinator(NSPanelCoordinator):
         texts = set(cf.home_text_entities(cfg, weather))
         home = set(cf.home_entities(cfg))
         self._rows = cf.entity_rows(cfg)
+        self._utilities = cf.utility_entities(cfg)
         extra = {e for e in (weather, cf.qrcode_entity(cfg)) if e}
-        entities = sorted(set(self._slots) | texts | home | set(self._rows) | extra)
+        entities = sorted(set(self._slots) | texts | home | set(self._rows) | set(self._utilities) | extra)
         if not entities:
             return
 
@@ -313,6 +379,11 @@ class CustomPanelCoordinator(NSPanelCoordinator):
             await self._send_weather(cfg, weather)
         if entity == cf.qrcode_entity(cfg):
             await self._call(*cf.qrcode_call(cfg, self._qr_value(cfg)), 0)
+        if indexes := self._utilities.get(entity):
+            groups = ut.utilities(cfg)["groups"]
+            for index in indexes:
+                group = groups[ut.GROUPS[index - 1]]
+                await self._call(*cf.utility_call(index, group, cfg, self._state, self._get_attr, self._decimals), 0)
         if home:
             relays = panel_entities(self.hass, self.device_id, self.settings)
             calls = cf.home_calls(self.settings, self._state, self._get_attr, self._decimals, relays)
