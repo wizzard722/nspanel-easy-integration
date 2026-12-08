@@ -147,6 +147,7 @@ class CustomPanelCoordinator(NSPanelCoordinator):
         for action, data in cf.entity_page_calls(cfg, self._icon, self._format, self._friendly_name):
             await self._call(action, data, 0)
         await self._send_weather(cfg, weather)
+        await self._call(*cf.qrcode_call(cfg, self._qr_value(cfg)), 0)
         await self._call(*calls[-1], 0)
         self._track_states(cfg, weather)
         self.last_settings_sent = datetime.now(UTC)
@@ -248,6 +249,13 @@ class CustomPanelCoordinator(NSPanelCoordinator):
         for action, data in cf.weather_day_calls(cfg, days, now.weekday(), unit):
             await self._call(action, data, 0)
 
+    def _qr_value(self, cfg: Mapping[str, Any]) -> str:
+        entity = cf.qrcode_entity(cfg)
+        state = self.hass.states.get(entity) if entity else None
+        if state is None or state.state in ("unavailable", "unknown", ""):
+            return ""
+        return state.state
+
     def _decimals(self, entity: str) -> int | None:
         value = hv.decimals(self.hass, entity)
         return None if value == 255 else value
@@ -273,7 +281,8 @@ class CustomPanelCoordinator(NSPanelCoordinator):
         texts = set(cf.home_text_entities(cfg, weather))
         home = set(cf.home_entities(cfg))
         self._rows = cf.entity_rows(cfg)
-        entities = sorted(set(self._slots) | texts | home | set(self._rows) | ({weather} if weather else set()))
+        extra = {e for e in (weather, cf.qrcode_entity(cfg)) if e}
+        entities = sorted(set(self._slots) | texts | home | set(self._rows) | extra)
         if not entities:
             return
 
@@ -302,6 +311,8 @@ class CustomPanelCoordinator(NSPanelCoordinator):
             )
         if entity == weather:
             await self._send_weather(cfg, weather)
+        if entity == cf.qrcode_entity(cfg):
+            await self._call(*cf.qrcode_call(cfg, self._qr_value(cfg)), 0)
         if home:
             relays = panel_entities(self.hass, self.device_id, self.settings)
             calls = cf.home_calls(self.settings, self._state, self._get_attr, self._decimals, relays)

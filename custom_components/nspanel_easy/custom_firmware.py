@@ -558,6 +558,24 @@ def _float(value: Any) -> float | None:
         return None
 
 
+CUSTOM_QR_MAX = 200  # characters the firmware's QR code takes
+
+
+def qrcode_call(settings: Mapping[str, Any], entity_value: str) -> Call:
+    """The QR code page: the entity's value, else the fixed value; empty (no page) when too long or unset."""
+    qrcode = settings.get("qrcode") or {}
+    value = entity_value or str(qrcode.get("value") or "")
+    if len(value) > CUSTOM_QR_MAX:
+        value = ""
+    text = str(qrcode.get("text") or "") if value else ""
+    return ("qrcode", {"title": str(qrcode.get("title") or ""), "value": value, "message": text})
+
+
+def qrcode_entity(settings: Mapping[str, Any]) -> str:
+    entity = (settings.get("qrcode") or {}).get("entity")
+    return str(entity) if is_entity(entity) else ""
+
+
 def screensaver_call(settings: Mapping[str, Any]) -> Call:
     return ("screensaver", {"idle_s": int(settings.get(CONF_IDLE_S, 0) or 0)})
 

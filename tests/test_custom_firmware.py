@@ -40,6 +40,7 @@ CUSTOM_ACTIONS = (
     "entity_row",
     "weather_day",
     "screensaver",
+    "qrcode",
     "config_done",
 )
 
@@ -326,6 +327,21 @@ def test_weather_days() -> None:
     assert cf.screensaver_call({"custom_idle_s": 30}) == ("screensaver", {"idle_s": 30})
 
 
+def test_qrcode() -> None:
+    settings = {
+        "qrcode": {"title": "Guests", "value": "WIFI:S:guest;;", "text": "Guest Wi-Fi", "entity": "input_text.qr"}
+    }
+    assert cf.qrcode_call(settings, "") == (
+        "qrcode",
+        {"title": "Guests", "value": "WIFI:S:guest;;", "message": "Guest Wi-Fi"},
+    )
+    assert cf.qrcode_call(settings, "from entity")[1]["value"] == "from entity"
+    assert cf.qrcode_call(settings, "x" * 201)[1] == {"title": "Guests", "value": "", "message": ""}
+    assert cf.qrcode_call({}, "")[1]["value"] == ""
+    assert cf.qrcode_entity(settings) == "input_text.qr"
+    assert cf.qrcode_entity({}) == ""
+
+
 def test_config_calls_end_with_config_done() -> None:
     calls = cf.config_calls({}, "", _states({}), _attrs({}), str, "7")
     assert calls[0][0] == "settings"
@@ -469,14 +485,24 @@ async def test_entity_pages_and_weather_follow_their_entities(
 
     hass.services.async_register("weather", "get_forecasts", forecasts, supports_response=SupportsResponse.ONLY)
     store = await async_get_profile_store(hass)
+    hass.states.async_set("input_text.qr", "unknown")
     await store.async_update_settings(
-        "p1", {"entity_pages": [{"label": "Energy", "entities": [{"entity": "sensor.power"}]}], "custom_idle_s": 20}
+        "p1",
+        {
+            "entity_pages": [{"label": "Energy", "entities": [{"entity": "sensor.power"}]}],
+            "custom_idle_s": 20,
+            "qrcode": {"entity": "input_text.qr", "value": "fixed"},
+        },
     )
     await _setup(hass, config_entry)
     assert custom_calls["entity_pages"][-1].data == {"count": 1}
     assert custom_calls["entity_row"][0].data["value"] == "10 W"
     assert custom_calls["weather_day"][0].data["icon"] == icon_char("mdi:weather-cloudy")
     assert custom_calls["screensaver"][-1].data == {"idle_s": 20}
+    assert custom_calls["qrcode"][-1].data["value"] == "fixed"
+    hass.states.async_set("input_text.qr", "WIFI:S:home;;")
+    await hass.async_block_till_done()
+    assert custom_calls["qrcode"][-1].data["value"] == "WIFI:S:home;;"
     hass.states.async_set("sensor.power", "unavailable")
     await hass.async_block_till_done()
     assert custom_calls["entity_row"][-1].data["value"] == "-"
