@@ -35,6 +35,7 @@ from .const import (
     CONF_DETAILS_DEBOUNCE,
     CONF_DETAILS_INTERVAL,
     CONF_HOME_VALUES,
+    CONF_HOUSING_COLOR,
     CONF_ICON_COLOR_OFF,
     CONF_ICON_COLOR_ON,
     CONF_ICON_SIZE,
@@ -55,7 +56,9 @@ from .const import (
     CONF_TIME_FORMAT,
     CONF_WEATHER,
     HOME_VALUE_COUNT,
+    HOUSING_COLORS,
 )
+from .custom_firmware import THEME_COLORS, THEMES
 from .details import CONF_TAP_BEHAVIOR, TAP_DETAILS, TAP_TOGGLE
 from .entity_pages import (
     CONF_ENTITIES_ICON,
@@ -90,6 +93,23 @@ from .weather_pages import CONF_WEATHER_MAX_FIRST
 
 # The setting keys per group card on the page, in the order the page shows them.
 GROUPS: dict[str, list[str]] = {
+    "custom": [
+        "custom_theme",
+        "custom_language",
+        "custom_sleep_s",
+        "custom_brightness",
+        "custom_home_after_s",
+        "custom_idle_s",
+        "custom_night_brightness",
+        "custom_night_from",
+        "custom_night_to",
+        "custom_timer",
+        "custom_thermostat_relay",
+        "custom_temp_offset",
+        "custom_alarm_entity",
+        "custom_alarm_exit_s",
+        "custom_alarm_entry_s",
+    ],
     "datetime": [CONF_DATE_FORMAT, CONF_TIME_FORMAT, CONF_COMPACT_UNITS],
     "home": [
         CONF_WEATHER,
@@ -123,6 +143,7 @@ GROUPS: dict[str, list[str]] = {
         CONF_TIME_COLOR,
         CONF_TEMPERATURE_UNIT,
         CONF_DECIMAL_SEPARATOR,
+        CONF_HOUSING_COLOR,
         CONF_ICON_SIZE,
         CONF_BACK_FONT,
         CONF_CLIMATE_BUTTON_FONT,
@@ -294,6 +315,7 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional(CONF_TIME_COLOR): _COLOR,
         vol.Optional(CONF_TEMPERATURE_UNIT): vol.In(["°C", "°F"]),
         vol.Optional(CONF_DECIMAL_SEPARATOR): vol.All(str, vol.Length(min=1, max=1)),
+        vol.Optional(CONF_HOUSING_COLOR): vol.In(HOUSING_COLORS),
         vol.Optional(CONF_ICON_SIZE): _FONT,
         vol.Optional(CONF_BACK_FONT): _FONT,
         vol.Optional(CONF_CLIMATE_BUTTON_FONT): _FONT,
@@ -358,6 +380,31 @@ SETTINGS_SCHEMA = vol.Schema(
             },
             extra=vol.ALLOW_EXTRA,
         ),
+        # NSPanel custom firmware (ADR 0023)
+        vol.Optional("custom_theme"): vol.Any(
+            vol.In(list(THEMES)),
+            vol.Schema(
+                {
+                    vol.Optional("base"): vol.In(list(THEMES)),
+                    vol.Optional("name"): vol.All(str, vol.Length(max=30)),
+                    **{vol.Optional(role): _COLOR for role in THEME_COLORS},
+                }
+            ),
+        ),
+        vol.Optional("custom_language"): vol.In(["en", "nl"]),
+        vol.Optional("custom_sleep_s"): vol.All(vol.Coerce(int), vol.Range(min=0, max=86400)),
+        vol.Optional("custom_brightness"): vol.All(vol.Coerce(int), vol.Range(min=1, max=100)),
+        vol.Optional("custom_home_after_s"): vol.All(vol.Coerce(int), vol.Range(min=0, max=86400)),
+        vol.Optional("custom_idle_s"): vol.All(vol.Coerce(int), vol.Range(min=0, max=86400)),
+        vol.Optional("custom_night_brightness"): vol.All(vol.Coerce(int), vol.Range(min=1, max=100)),
+        vol.Optional("custom_night_from"): vol.Match(r"^\d{1,2}:\d{2}(:\d{2})?$"),
+        vol.Optional("custom_night_to"): vol.Match(r"^\d{1,2}:\d{2}(:\d{2})?$"),
+        vol.Optional("custom_timer"): bool,
+        vol.Optional("custom_thermostat_relay"): vol.In([0, 1, 2]),
+        vol.Optional("custom_temp_offset"): vol.All(vol.Coerce(float), vol.Range(min=-10, max=10)),
+        vol.Optional("custom_alarm_entity"): vol.Any("", vol.Match(r"^alarm_control_panel\.\w+$")),
+        vol.Optional("custom_alarm_exit_s"): vol.All(vol.Coerce(int), vol.Range(min=1, max=3600)),
+        vol.Optional("custom_alarm_entry_s"): vol.All(vol.Coerce(int), vol.Range(min=1, max=3600)),
     }
 )
 

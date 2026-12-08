@@ -32,6 +32,7 @@ firmware. It replaces the NSPanel Easy blueprint: no more automation per panel, 
 | --- | --- |
 | Sonoff NSPanel (EU/US, landscape) with NSPanel Easy firmware ≥ 2026.11.18 | Yes |
 | NSPanel with older NSPanel Easy firmware | No: update the firmware first |
+| Sonoff NSPanel EU with the [NSPanel custom firmware](https://github.com/wizzard722/nspanel-custom-firmware) (API 1) | Yes, first version: home slots, grid pages, temperatures and weather, taps and hardware buttons, live profile changes (ADR 0023) |
 | NSPanel Pro, or an NSPanel with other firmware | No |
 
 The integration follows NSPanel Easy **v2026.12.0**, API version **4.0** (see `upstream.json`).
@@ -81,7 +82,7 @@ integration entry only points there. Settings belong to a profile; a panel can h
 | | Buttons | Up to 8 buttons: entity, name, icon, colour, confirm, state from another entity and own actions on a tap (run in addition). A short press toggles (light, switch, cover, scene, script, ...). |
 | Home page buttons | Buttons, Icon size | The 7 buttons of the home page (entity, name, icon, confirm). |
 | Hardware buttons and relays | Left/right button, bars, labels, relays | Entity, label, colour, bar; own actions on a click (in addition), a double click and a hold (*custom*). Relay local fallback and chip icons. |
-| Colours, units and fonts | Date/time colour, temperature unit, decimal separator, sizes | The panel-wide display options. |
+| Colours, units and fonts | Date/time colour, temperature unit, decimal separator, sizes, housing colour (black or white, for the drawings) | The panel-wide display options. |
 | Entity page 1–4 | Page title, Entities | Up to 8 entities with their value (rounded as in Home Assistant, states translated). |
 | Entity pages: display | Value alignment, Show icons | As the blueprint's entity page options. |
 | Climate | Main climate entity, Climate chip | Chip on the home page and the climate page. The panel's own thermostat is left to the panel. |
@@ -257,6 +258,9 @@ profile uses the profile's settings; a panel's preview includes its own settings
 | `nspanel_easy/panels` | All panels with status, profile, area, floor and versions | everyone (admins only when limited) |
 | `nspanel_easy/subscribe` | The same list now and after every change | everyone (admins only when limited) |
 | `nspanel_easy/panel/resync` | Send the settings again to `entry_ids`; result per panel | admins |
+| `nspanel_easy/panel/display/upload` | Custom firmware: put the display file (served by Home Assistant) on `entry_ids`; result per panel | admins |
+| `nspanel_easy/custom/layout` | Custom firmware: the layout of the pinned release, the editor's changes and their problems | admins |
+| `nspanel_easy/custom/layout/save` | Custom firmware: keep the editor's `overrides` when they build; answers the `overrides.json` | admins |
 | `nspanel_easy/page/settings` | General settings of the page | everyone (admins only when limited) |
 | `nspanel_easy/page/settings/update` | Change `admin_only` | admins |
 | `nspanel_easy/profiles` | All profiles with their settings and panels, plus the card groups | everyone (admins only when limited) |
@@ -306,6 +310,39 @@ Makes a panel fetch all its settings again.
 action: nspanel_easy.resync
 data:
   config_entry_id: 01JXYZ...
+```
+
+### `nspanel_easy.notify`
+
+Shows a message on one, several or all panels. On the custom firmware, messages wait in a queue by priority and can
+have an action button; NSPanel Easy shows the title and message only.
+
+| Field | Required | Description |
+| --- | --- | --- |
+| `config_entry_id` | No | The panels; empty sends to all panels. |
+| `title` | Yes | The title. |
+| `message` | No | The text. |
+| `level` | No | `info` (default), `warning`, `doorbell` or `alarm`: colour and sound. |
+| `priority` | No | 0-100, higher is shown first. Default by level: 10, 50, 70, 90. |
+| `timeout` | No | Seconds after it is shown before it closes; 0 (default) waits for a button. |
+| `beep` | No | Play the level's sound; default on for `doorbell` and `alarm`. |
+| `action` | No | Label of a second button, e.g. *Open door*. |
+| `id` | No | Replaces an earlier message with the same id; comes back in the event below. |
+
+When a message closes, the integration fires `nspanel_easy_message_closed` with `device_id`, `panel`, `id` and
+`reason` (`ok`, `action`, `timeout` or `cleared`):
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: nspanel_easy_message_closed
+    event_data:
+      id: doorbell
+      reason: action
+actions:
+  - action: lock.open
+    target:
+      entity_id: lock.front_door
 ```
 
 ## Examples

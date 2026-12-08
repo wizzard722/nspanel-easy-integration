@@ -32,6 +32,7 @@ from .const import (
     CONF_COMPACT_UNITS,
     CONF_DATE_FORMAT,
     CONF_HOME_VALUES,
+    CONF_HOUSING_COLOR,
     CONF_INDOOR_TEMP,
     CONF_OUTDOOR_TEMP,
     CONF_RELAY1_ENTITY,
@@ -44,6 +45,7 @@ from .const import (
     DOMAIN,
     FRONTEND_URL,
     HOME_VALUE_COUNT,
+    HOUSING_COLORS,
 )
 from .entity_pages import (
     CONF_ENTITY_PAGES_ICONS,
@@ -279,6 +281,12 @@ def _active(state: State | None) -> bool:
     return state is not None and state.state in ACTIVE_STATES
 
 
+def housing_color(settings: Mapping[str, Any]) -> str:
+    """The colour of the panel's housing: black (default) or white."""
+    value = settings.get(CONF_HOUSING_COLOR)
+    return value if value in HOUSING_COLORS else HOUSING_COLORS[0]
+
+
 def render(
     hass: HomeAssistant,
     data: Mapping[str, Any],
@@ -492,6 +500,7 @@ def render(
         "width": data["width"],
         "height": data["height"],
         "release": data["release"],
+        "housing": housing_color(settings),
         "items": items,
         "entities": sorted(entities),
     }

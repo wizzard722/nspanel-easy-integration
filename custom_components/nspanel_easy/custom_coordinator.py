@@ -1,0 +1,499 @@
+"""The coordinator for a panel with the NSPanel custom firmware (github.com/wizzard722/nspanel-custom-firmware).
+
+It reuses the NSPanel Easy coordinator for everything that does not depend on the firmware (profiles, availability,
+health, the button logic) and speaks the custom firmware's own small API for the rest (ADR 0023).
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable, Mapping
+from datetime import UTC, datetime
+from typing import Any
+
+from homeassistant.core import Event, EventStateChangedData, callback
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.util import dt as dt_util
+
+from . import custom_alarm as ca
+from . import custom_details as cd
+from . import custom_firmware as cf
+from . import custom_release, screen
+from . import custom_roomcontrol as rc
+from . import home_values as hv
+from . import settings as s
+from . import utilities as ut
+from . import weather_pages as wp
+from .const import DOMAIN
+from .coordinator import NSPanelCoordinator
+from .entity_pages import UNAVAILABLE, format_value
+from .hardware import ON_STATES, icon_char
+from .preview import async_get_preview_data, entity_icon, panel_entities
+from .services import EVENT_MESSAGE_CLOSED
+from .utilities import rgb565
+
+_LOGGER = logging.getLogger(__name__)
+DETAILS_PAGE = "30"  # page number of the details page in the page event
+
+
+class CustomPanelCoordinator(NSPanelCoordinator):
+    """One panel with the custom firmware."""
+
+    event_type = cf.CUSTOM_EVENT
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._state_unsub: Callable[[], None] | None = None
+        self._slots: dict[str, list[tuple[int, int]]] = {}
+        self._config_version = 0
+        self._icon_rules: Any = {}
+        self._rows: dict[str, list[tuple[int, int, Mapping[str, Any]]]] = {}
+        self._details: tuple[str, str] | None = None  # entity and own icon of the details page shown
+        self._details_unsub: Callable[[], None] | None = None
+        self._utilities: dict[str, list[int]] = {}
+        self._wake: set[str] = set()
+        self._clocks: set[str] = set()
+        self._ringing: set[str] = set()
+        self._graph_unsub: Callable[[], None] | None = None
+
+    async def async_start(self) -> None:
+        self._unsubs.append(self.hass.bus.async_listen(cf.CUSTOM_EVENT, self._handle_event, self._event_filter))
+        self._unsubs.append(self.profiles.async_add_listener(self._profile_changed))
+        self._available = self._panel_online()
+        self.health.online_changed(self._available)
+        await self.async_mark_settings_stale()
+
+    async def async_stop(self) -> None:
+        self._stop_tracking()
+        self._stop_details()
+        self._stop_graph()
+        await super().async_stop()
+
+    @callback
+    def _check_firmware(self) -> None:
+        """The NSPanel Easy release check does not apply to this firmware."""
+
+    @callback
+    def _track_hardware_buttons(self) -> None:
+        """The custom firmware has no bars for the hardware buttons."""
+
+    def _compatible(self, data: Mapping[str, Any]) -> bool:
+        api = str(data.get("api_version") or "")
+        ok = api in cf.CUSTOM_API_VERSIONS
+        new_state = "compatible" if ok else "api_unsupported"
+        if new_state != self.compatibility:
+            self.compatibility = new_state
+            self._record("compatibility", f"{new_state} (API {api or '?'})", error=not ok)
+            self._notify()
+        issue_id = f"version_{self.device_id}"
+        if ok:
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+        else:
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                issue_id,
+                is_fixable=False,
+                severity=ir.IssueSeverity.ERROR,
+                translation_key="custom_api_unsupported",
+                translation_placeholders={"panel": self.name, "api": api or "?"},
+            )
+        return ok
+
+    async def async_mark_settings_stale(self) -> None:
+        """A profile changed: send the configuration again, live (no restart of the panel)."""
+        if self._resolve_prefix(None) is None:
+            return
+        async with self._lock:
+            await self._send_config()
+
+    async def _handle_event(self, event: Event[dict[str, Any]]) -> None:
+        data = event.data
+        if self._resolve_prefix(data) is None:
+            return
+        event_type = data.get("type")
+        self.last_event = datetime.now(UTC)
+        if data.get("api_version") is not None:
+            self.api_version = str(data["api_version"])
+        self._record("event", " ".join(str(v) for v in (event_type, data.get("page"), data.get("slot")) if v))
+        if not self._compatible(data):
+            return
+        if event_type in ("boot", "config_request"):
+            async with self._lock:
+                await self._send_config()
+        elif event_type == "tap" and str(data.get("page")) == str(cf.TAP_PAGE_VALUES):
+            await self._value_tap(data)
+        elif event_type in ("tap", "hw_button"):
+            if (click := cf.click_data(data)) is not None:
+                await self._handle_button_click(click)
+        elif event_type == "page":
+            self.current_page = str(data.get("page") or "")
+            if self.current_page != DETAILS_PAGE:
+                self._stop_details()
+            if self.current_page != cf.GRAPH_PAGE:
+                self._stop_graph()
+        elif event_type == "detail":
+            await self._detail_tap(data)
+        elif event_type == "alarm":
+            await self._alarm_mode(data)
+        elif event_type == "timer":
+            self._record("timer", f"{data.get('state') or ''} {data.get('seconds') or ''}".strip())
+        elif event_type == "notify_closed":
+            await self._message_closed(data)
+            self._record("notification", f"{data.get('notify_id') or ''} {data.get('reason') or ''}".strip())
+            self.hass.bus.async_fire(
+                EVENT_MESSAGE_CLOSED,
+                {
+                    "device_id": self.device_id,
+                    "panel": self.name,
+                    "id": str(data.get("notify_id") or ""),
+                    "reason": str(data.get("reason") or ""),
+                },
+            )
+
+    async def _send_config(self) -> None:
+        cfg = self.settings
+        weather = s.resolve_weather(cfg, sorted(self.hass.states.async_entity_ids("weather")))
+        self._config_version += 1
+        relays = panel_entities(self.hass, self.device_id, cfg)
+        calls = cf.config_calls(
+            cfg,
+            weather,
+            self._state,
+            self._get_attr,
+            self._friendly_name,
+            str(self._config_version),
+            relays,
+            self._decimals,
+            self._room(),
+        )
+        for action, data in calls[:-1]:  # config_done last, after the pages
+            await self._call(action, data, 0)
+        self._icon_rules = (await async_get_preview_data(self.hass))["icon_rules"]
+        for action, data in cf.entity_page_calls(cfg, self._icon, self._format, self._friendly_name):
+            await self._call(action, data, 0)
+        await self._send_weather(cfg, weather)
+        await self._call(*cf.qrcode_call(cfg, self._qr_value(cfg)), 0)
+        for action, data in cf.utilities_calls(cfg, self._state, self._get_attr, self._decimals):
+            await self._call(action, data, 0)
+        if alarm := ca.alarm_entity(cfg):
+            await self._call(*self._alarm_call(alarm), 0)
+        await self._call(*calls[-1], 0)
+        self._track_states(cfg, weather)
+        self.last_settings_sent = datetime.now(UTC)
+        self._record("settings_sent", f"{len(calls)} actions")
+        self._notify()
+
+    # ----- details page (firmware ADR 0028) -----
+
+    def _language(self) -> str:
+        return str(self.settings.get(cf.CONF_LANGUAGE) or "en")
+
+    def _details_view(self, entity: str, own_icon: str) -> tuple[str, int, str, str, list[cd.Button]]:
+        state = self.hass.states.get(entity)
+        value = state.state if state else "unavailable"
+        attributes = state.attributes if state else {}
+        t = cf.theme(self.settings)
+        on = value in ON_STATES
+        color = rgb565(t["accent"] if on else t["text_color"])
+        unit = str(self.settings.get("temperature_unit") or "°C")
+        return (
+            icon_char(self._icon(entity, own_icon)),
+            color,
+            self._format(entity),
+            cd.info(entity.split(".")[0], attributes, self._language(), unit),
+            cd.buttons(entity.split(".")[0], value, attributes),
+        )
+
+    async def _show_details(self, entity_id: str, back: str, name: str, icon: str) -> None:
+        if not self._icon_rules:
+            self._icon_rules = (await async_get_preview_data(self.hass))["icon_rules"]
+        glyph, color, text, line, items = self._details_view(entity_id, icon)
+        title = name or self._friendly_name(entity_id) or entity_id
+        for action, data in cd.show_calls(entity_id, title, glyph, color, text, line, items, self._language()):
+            await self._call(action, data, 0)
+        self._details = (entity_id, icon)
+        self._stop_details_tracking()
+
+        @callback
+        def _changed(_event: Event[EventStateChangedData]) -> None:
+            self.entry.async_create_background_task(self.hass, self._update_details(), "nspanel_custom_details")
+
+        self._details_unsub = async_track_state_change_event(self.hass, [entity_id], _changed)
+        self._record("details", f"open {entity_id}")
+
+    async def _update_details(self) -> None:
+        if self._details is None:
+            return
+        entity, own = self._details
+        glyph, color, text, line, items = self._details_view(entity, own)
+        for action, data in cd.update_calls(entity, glyph, color, text, line, items, self._language()):
+            await self._call(action, data, 0)
+
+    async def _detail_tap(self, data: Mapping[str, Any]) -> None:
+        entity = str(data.get("key") or "")
+        state = self.hass.states.get(entity)
+        try:
+            index = int(data.get("index", 0))
+        except (TypeError, ValueError):
+            return
+        items = cd.buttons(entity.split(".")[0], state.state, state.attributes) if state else []
+        if not 1 <= index <= len(items):
+            return
+        item = items[index - 1]
+        domain, service = item.service.split(".")
+        try:
+            await self.hass.services.async_call(domain, service, {"entity_id": entity, **item.data}, blocking=True)
+        except HomeAssistantError as err:
+            self._record("action_failed", f"{item.service} {entity}: {err}", error=True)
+            return
+        self._record("button", f"{item.service} {entity} (details)")
+
+    @callback
+    def _stop_details_tracking(self) -> None:
+        if self._details_unsub:
+            self._details_unsub()
+            self._details_unsub = None
+
+    @callback
+    def _stop_details(self) -> None:
+        self._stop_details_tracking()
+        self._details = None
+
+    async def async_upload_display(self) -> str:
+        """Upload the pinned release's display file from Home Assistant (firmware ADR 0019, 0037)."""
+        if self._resolve_prefix(None) is None:
+            return "offline"
+        if (url := custom_release.tft_url(self.hass)) is None:
+            return "no_url"
+        if await custom_release.async_fetch(self.hass, custom_release.CUSTOM_REF) is None:
+            return "download_failed"
+        await self._call("upload_tft", {"url": url}, 0)
+        self._record("display", f"upload {custom_release.CUSTOM_REF}")
+        return "started"
+
+    async def async_notify(self, message: Mapping[str, Any]) -> None:
+        """A message in the panel's queue (firmware ADR 0036)."""
+        await self._call("notify", dict(message), 0)
+
+    # ----- alarm (firmware ADR 0034) -----
+
+    def _alarm_call(self, entity: str) -> tuple[str, dict[str, Any]]:
+        state = self.hass.states.get(entity)
+        title = self._friendly_name(entity) or entity
+        return ca.alarm_call(title, state.state if state else None, state.attributes if state else {}, self._language())
+
+    async def _alarm_mode(self, data: Mapping[str, Any]) -> None:
+        """A mode chosen on the alarm page: the alarm's service, with the code typed (checked by the alarm)."""
+        entity = ca.alarm_entity(self.settings)
+        service = ca.service(str(data.get("mode") or ""))
+        if not entity or service is None:
+            return
+        payload: dict[str, Any] = {"entity_id": entity}
+        if code := str(data.get("code") or ""):
+            payload["code"] = code
+        try:
+            await self.hass.services.async_call("alarm_control_panel", service, payload, blocking=True)
+        except HomeAssistantError as err:
+            self._record("action_failed", f"{service} {entity}: {err}", error=True)
+            await self._call(*self._alarm_call(entity), 0)  # show the state again, e.g. after a wrong code
+            return
+        self._record("button", f"{service} {entity} (alarm page)")  # the code is never logged
+
+    # ----- home values: graph or details (firmware ADR 0030) -----
+
+    async def _value_tap(self, data: Mapping[str, Any]) -> None:
+        """A tap on a home value: its graph when it has one (short tap), else its details page."""
+        try:
+            index = int(data.get("slot", 0))
+        except (TypeError, ValueError):
+            return
+        value = cf.home_value(self.settings, index)
+        if not value:
+            return
+        entity = str(value["entity"])
+        if value.get("graph") and data.get("action") == "short":
+            await self._open_custom_graph(entity, value)
+        else:
+            await self._show_details(entity, "home", "", str(value.get("icon") or ""))
+
+    def _graph_text(self, entity: str, number: float) -> str:
+        unit = self._get_attr(entity, "unit_of_measurement")
+        decimals = self._decimals(entity)
+        return cf.value_text(number, unit, 1 if decimals is None else decimals, self.settings)
+
+    async def _open_custom_graph(self, entity: str, value: Mapping[str, Any]) -> None:
+        if not self._icon_rules:
+            self._icon_rules = (await async_get_preview_data(self.hass))["icon_rules"]
+        start, end = hv.period(dt_util.now())
+        history = await hv.async_history(self.hass, entity, start, end) or []
+        t = cf.theme(self.settings)
+        call = cf.graph_call(
+            self._friendly_name(entity) or entity,
+            icon_char(self._icon(entity, str(value.get("icon") or ""))),
+            rgb565(value.get("icon_color") or t["text_color"]),
+            self._format(entity),
+            history,
+            value,
+            lambda number: self._graph_text(entity, number),
+        )
+        await self._call(*call, 0)
+        self._stop_graph()
+
+        @callback
+        def _changed(_event: Event[EventStateChangedData]) -> None:
+            self.entry.async_create_background_task(
+                self.hass, self._call("graph_now", {"now": self._format(entity)}, 0), "nspanel_custom_graph"
+            )
+
+        self._graph_unsub = async_track_state_change_event(self.hass, [entity], _changed)
+        self._record("graph", f"open {entity}")
+
+    @callback
+    def _stop_graph(self) -> None:
+        if self._graph_unsub:
+            self._graph_unsub()
+            self._graph_unsub = None
+
+    def _icon(self, entity: str, own: str) -> str:
+        return entity_icon(self.hass.states.get(entity), self._icon_rules, own)
+
+    def _format(self, entity: str) -> str:
+        text = format_value(self.hass, self.hass.states.get(entity), bool(self.settings.get("compact_unit_display")))
+        return "-" if text == UNAVAILABLE else text
+
+    async def _send_weather(self, cfg: Mapping[str, Any], weather: str) -> None:
+        """The 5 days of the weather page, from the weather entity's forecast."""
+        _kind, forecast = await wp.async_forecast(self.hass, weather) if weather else (None, [])
+        now = dt_util.now()
+        days = [wp.day_slots(forecast, index, now) for index in range(cf.CUSTOM_WEATHER_DAYS)]
+        state = self.hass.states.get(weather) if weather else None
+        if not days[0] and state is not None:
+            days[0] = [{"condition": state.state, "temperature": state.attributes.get("temperature")}]
+        unit = str((state.attributes.get("temperature_unit") if state else None) or cfg.get("temperature_unit") or "°C")
+        for action, data in cf.weather_day_calls(cfg, days, now.weekday(), unit):
+            await self._call(action, data, 0)
+
+    def _qr_value(self, cfg: Mapping[str, Any]) -> str:
+        entity = cf.qrcode_entity(cfg)
+        state = self.hass.states.get(entity) if entity else None
+        if state is None or state.state in ("unavailable", "unknown", ""):
+            return ""
+        return state.state
+
+    def _decimals(self, entity: str) -> int | None:
+        value = hv.decimals(self.hass, entity)
+        return None if value == 255 else value
+
+    def _area_id(self) -> str | None:
+        device = self._device()
+        return device.area_id if device is not None else None
+
+    async def _message_closed(self, data: Mapping[str, Any]) -> None:
+        """The Stop button of a ringing alarm clock message stops the clock (RoomControl)."""
+        notify_id = str(data.get("notify_id") or "")
+        if data.get("reason") == "action" and notify_id.startswith(rc.MESSAGE_PREFIX):
+            await self._stop_clock(notify_id[len(rc.MESSAGE_PREFIX) :])
+
+    async def _stop_clock(self, clock: str) -> bool:
+        if (button := rc.stop_button(self.hass, clock)) is None:
+            return False
+        await self.hass.services.async_call("button", "press", {"entity_id": button}, blocking=True)
+        self._record("button", f"stop {clock}")
+        return True
+
+    async def _handle_button_click(self, data: Mapping[str, Any], *, remote: bool = False) -> dict[str, Any] | None:
+        """A long press on the slot of a ringing RoomControl alarm clock stops it; the rest as usual."""
+        if data.get("command") == "long_click":
+            page, component = str(data.get("page", "")), str(data.get("component", ""))
+            button = s.find_button(self.settings, page, component) or s.find_home_button(self.settings, page, component)
+            entity = str((button or {}).get("entity") or "")
+            if entity and rc.is_ringing(self.hass, entity) and await self._stop_clock(entity):
+                return {"kind": "actions"}
+        return await super()._handle_button_click(data, remote=remote)
+
+    def _room(self) -> str:
+        """The panel's area, else its name, for the top bar of home."""
+        device = self._device()
+        if device is not None and device.area_id and (area := ar.async_get(self.hass).async_get_area(device.area_id)):
+            return area.name
+        return self.name
+
+    @callback
+    def _stop_tracking(self) -> None:
+        if self._state_unsub:
+            self._state_unsub()
+            self._state_unsub = None
+
+    @callback
+    def _track_states(self, cfg: Mapping[str, Any], weather: str) -> None:
+        """Keep the slots and the home texts in step with their entities: only what changed is sent."""
+        self._stop_tracking()
+        self._slots = cf.slot_entities(cfg)
+        texts = set(cf.home_text_entities(cfg, weather))
+        home = set(cf.home_entities(cfg))
+        self._rows = cf.entity_rows(cfg)
+        self._utilities = cf.utility_entities(cfg)
+        self._wake = set(screen.wake_up_sensors(cfg))
+        self._clocks = set(rc.room_clocks(self.hass, self._area_id()))
+        extra = {e for e in (weather, cf.qrcode_entity(cfg), ca.alarm_entity(cfg)) if e} | self._clocks
+        entities = sorted(set(self._slots) | texts | home | set(self._rows) | set(self._utilities) | self._wake | extra)
+        if not entities:
+            return
+
+        @callback
+        def _changed(event: Event[EventStateChangedData]) -> None:
+            entity = event.data["entity_id"]
+            self.entry.async_create_background_task(
+                self.hass,
+                self._send_changed(entity, entity in texts, entity in home, weather),
+                "nspanel_custom_state",
+            )
+
+        self._state_unsub = async_track_state_change_event(self.hass, entities, _changed)
+
+    async def _send_changed(self, entity: str, home_text: bool, home: bool, weather: str) -> None:
+        if entity in self._clocks:
+            ringing = rc.is_ringing(self.hass, entity)
+            if ringing and entity not in self._ringing:
+                name = self._friendly_name(entity) or entity
+                await self.async_notify(rc.message(name, entity, self._language()))
+            self._ringing.discard(entity)
+            if ringing:
+                self._ringing.add(entity)
+        if entity in self._wake and self._state(entity) in ON_STATES:
+            await self._call("wake", {}, 0)  # wake on motion (firmware ADR 0031)
+        state = cf.slot_state(entity, self._state)
+        for page, slot in self._slots.get(entity, []):
+            await self._call("slot_state", {"page": page, "slot": slot, "state": state}, 0)
+        if home_text:
+            for action, data in cf.home_text_calls(self.settings, weather, self._state, self._get_attr):
+                await self._call(action, data, 0)
+        cfg = self.settings
+        for page, row, item in self._rows.get(entity, []):
+            await self._call(
+                *cf.entity_row_call(page, row, item, cfg, self._icon, self._format, self._friendly_name), 0
+            )
+        if entity == weather:
+            await self._send_weather(cfg, weather)
+        if entity == cf.qrcode_entity(cfg):
+            await self._call(*cf.qrcode_call(cfg, self._qr_value(cfg)), 0)
+        if entity == ca.alarm_entity(cfg):
+            await self._call(*self._alarm_call(entity), 0)
+            if (countdown := ca.countdown_call(self._state(entity), cfg, self._language())) is not None:
+                await self._call(*countdown, 0)
+            if self._state(entity) == "triggered":
+                await self._call("alarm_open", {}, 0)
+        if indexes := self._utilities.get(entity):
+            groups = ut.utilities(cfg)["groups"]
+            for index in indexes:
+                group = groups[ut.GROUPS[index - 1]]
+                await self._call(*cf.utility_call(index, group, cfg, self._state, self._get_attr, self._decimals), 0)
+        if home:
+            relays = panel_entities(self.hass, self.device_id, self.settings)
+            calls = cf.home_calls(self.settings, self._state, self._get_attr, self._decimals, relays)
+            for action, data in calls:
+                await self._call(action, data, 0)

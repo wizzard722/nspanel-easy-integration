@@ -20,6 +20,7 @@ COMPATIBILITY_OPTIONS = [
     "firmware_unknown",
     "firmware_outdated",
     "integration_outdated",
+    "api_unsupported",
 ]
 
 

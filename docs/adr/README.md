@@ -27,3 +27,10 @@ set the status to *Proposed* until it is accepted.
 | [0020](0020-profile-templates.md) | Ready-made profiles from a room type and an area | Accepted |
 | [0021](0021-backup-and-back-to-blueprint.md) | Backups, and always a way back to the blueprint | Accepted |
 | [0022](0022-write-a-missing-esphome-configuration.md) | Write a missing ESPHome configuration | Accepted |
+| [0023](0023-driver-for-the-custom-firmware.md) | A second driver for the NSPanel custom firmware | Accepted |
+| [0024](0024-housing-colour.md) | The panel's housing colour is a setting | Accepted |
+| [0025](0025-themes-for-the-custom-firmware.md) | Ready-made themes for the custom firmware, also for the white panel | Accepted |
+| [0026](0026-one-notify-action.md) | One notify action for all panels | Accepted |
+| [0027](0027-roomcontrol-alarm-clocks.md) | RoomControl alarm clocks on custom firmware panels | Accepted |
+| [0028](0028-custom-display-file-from-home-assistant.md) | The custom firmware's display file comes from Home Assistant | Accepted |
+| [0029](0029-hmi-editor-for-the-custom-firmware.md) | An HMI editor for the custom firmware, with the firmware's own rules | Accepted |

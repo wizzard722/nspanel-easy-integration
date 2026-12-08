@@ -77,6 +77,14 @@
       "options": {
         "new_profile": "Nieuw profiel"
       }
+    },
+    "level": {
+      "options": {
+        "info": "Info",
+        "warning": "Waarschuwing",
+        "doorbell": "Deurbel",
+        "alarm": "Alarm"
+      }
     }
   },
   "entity": {
@@ -91,7 +99,8 @@
           "compatible": "Compatibel",
           "firmware_unknown": "Firmwareversie onbekend",
           "firmware_outdated": "Firmware verouderd",
-          "integration_outdated": "Integratie verouderd"
+          "integration_outdated": "Integratie verouderd",
+          "api_unsupported": "API niet ondersteund"
         }
       },
       "last_settings_sent": {
@@ -138,6 +147,10 @@
     "firmware_update": {
       "title": "Nieuwe NSPanel Easy-firmware voor {panel}",
       "description": "{panel} draait firmware {current}; de nieuwste NSPanel Easy-release is {latest}. Bouw en installeer die met het oranje update-icoon op de [NSPanels-pagina]({url}). Deze melding verdwijnt als het paneel de nieuwste release draait."
+    },
+    "custom_api_unsupported": {
+      "title": "API van de NSPanel custom firmware niet ondersteund: {panel}",
+      "description": "{panel} draait de NSPanel custom firmware met API-versie {api}, die deze integratie niet spreekt. Werk de integratie of de firmware bij zodat beide dezelfde API-versie gebruiken."
     }
   },
   "services": {
@@ -148,6 +161,48 @@
         "config_entry_id": {
           "name": "Paneel",
           "description": "Het NSPanel Easy-item van het paneel."
+        }
+      }
+    },
+    "notify": {
+      "name": "Bericht tonen",
+      "description": "Toont een bericht op panelen. Op de eigen firmware staan berichten in een wachtrij op prioriteit en kunnen ze een actieknop hebben; het paneel meldt hoe een bericht gesloten is in het event nspanel_easy_message_closed.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Panelen",
+          "description": "De panelen; leeg = alle panelen."
+        },
+        "title": {
+          "name": "Titel",
+          "description": "De titel van het bericht."
+        },
+        "message": {
+          "name": "Bericht",
+          "description": "De tekst van het bericht."
+        },
+        "level": {
+          "name": "Niveau",
+          "description": "Info, waarschuwing, deurbel of alarm: kleur en geluid."
+        },
+        "priority": {
+          "name": "Prioriteit",
+          "description": "0-100; hoger gaat voor. Standaard per niveau: info 10, waarschuwing 50, deurbel 70, alarm 90."
+        },
+        "timeout": {
+          "name": "Sluiten na",
+          "description": "Seconden nadat het getoond is; 0 = tot bevestigd."
+        },
+        "beep": {
+          "name": "Geluid",
+          "description": "Speel het geluid van het niveau. Standaard aan bij deurbel en alarm."
+        },
+        "action": {
+          "name": "Actieknop",
+          "description": "Tekst van een tweede knop, bijv. Deur openen; leeg = geen."
+        },
+        "id": {
+          "name": "ID",
+          "description": "Vervangt een eerder bericht met hetzelfde ID, en komt terug in het closed-event."
         }
       }
     }

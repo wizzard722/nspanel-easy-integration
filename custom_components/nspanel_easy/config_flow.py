@@ -20,6 +20,7 @@ from .const import (
     CONF_OVERRIDES,
     CONF_PROFILE_ID,
     CONF_TIME_FORMAT,
+    CUSTOM_MODEL,
     DEFAULT_SETTINGS,
     DEVICE_MODELS,
     DOMAIN,
@@ -49,6 +50,8 @@ def _check_device(device: dr.DeviceEntry | None) -> str | None:
     """Test before configure: the device must be an NSPanel Easy with a recent firmware."""
     if device is None or device.model not in DEVICE_MODELS:
         return "not_nspanel"
+    if device.model == CUSTOM_MODEL:
+        return None  # the custom firmware is checked by its API version once it talks (ADR 0023)
     firmware = parse_firmware_version(device.sw_version)
     if firmware is None:
         return "firmware_unknown"

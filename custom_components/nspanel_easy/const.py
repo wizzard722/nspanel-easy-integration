@@ -13,7 +13,9 @@ MIN_ESPHOME_VERSION = (2026, 11, 18)
 API_VERSION = (4, 0)
 
 ESPHOME_EVENT = "esphome.nspanel_easy"
-DEVICE_MODELS = ("NSPanel-Easy",)
+# NSPanel Easy, and the NSPanel custom firmware (github.com/wizzard722/nspanel-custom-firmware, ADR 0023).
+CUSTOM_MODEL = "nspanel-custom-firmware"
+DEVICE_MODELS = ("NSPanel-Easy", CUSTOM_MODEL)
 
 # Delays between action calls, as the blueprint defaults (ms).
 DELAY_DEFAULT_MS = 10
@@ -58,6 +60,9 @@ CONF_BUTTON_PAGES = "button_pages"
 CONF_ICON_SIZE = "button_icon_size"
 CONF_TEMPERATURE_UNIT = "temperature_unit"
 CONF_DECIMAL_SEPARATOR = "decimal_separator"
+# Colour of the panel's housing (the NSPanel comes in black and in white), for the drawings of the panel.
+CONF_HOUSING_COLOR = "housing_color"
+HOUSING_COLORS = ("black", "white")
 CONF_BACK_FONT = "button_back_font"
 
 DEFAULT_SETTINGS: dict[str, Any] = {

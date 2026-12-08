@@ -82,6 +82,17 @@ firmware and changes nothing there.
     (`hass.data`), created under a lock, and every panel reads that one copy; panels never keep their own copy.
 12. **Problems surface where users look.** Lasting problems with a panel go to Repairs and clear themselves
     when solved (ADR 0019); short ones only go to the log and the Diagnostics tab.
+13. **One integration, a driver per firmware.** Profiles, the page, health and the button logic are shared; only
+    the translation into a firmware's actions and events differs per driver. The device model picks the driver
+    (ADR 0023).
+14. **Draw the panel as it hangs.** Every drawing of a panel uses its housing colour, black or white (ADR 0024).
+15. **A theme is data.** A new theme is one named entry of colours; light themes go with the white panel (ADR 0025).
+16. **One action per intent.** An automation says what it wants (show a message) once; the drivers translate it for
+    each firmware (ADR 0026).
+17. **Updates over the local network.** Files a panel needs come from Home Assistant, not from the internet at update
+    time (ADR 0028).
+18. **One set of rules, checked twice.** The editor checks a layout as the firmware's generator does, for quick
+    feedback, and Python checks it again before saving, so a saved layout always builds (ADR 0029).
 
 ## Decisions
 

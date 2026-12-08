@@ -254,6 +254,14 @@ class NSPanelCoordinator:
         device = self._device()
         return (device.name_by_user or device.name or self.device_id) if device else self.device_id
 
+    async def async_upload_display(self) -> str:
+        """Put the display file on the panel. NSPanel Easy does that itself (its Update TFT button)."""
+        return "not_supported"
+
+    async def async_notify(self, message: Mapping[str, Any]) -> None:
+        """Show a message (the `notify` action). NSPanel Easy has one message at a time, with title and text."""
+        await self._call("notification_show", {"label": message["title"], "message": message["message"]}, 0)
+
     async def async_resync(self) -> None:
         """Ask the panel to request its settings again."""
         if self._resolve_prefix(None) is None:
@@ -900,6 +908,12 @@ class NSPanelCoordinator:
         total, names = block
         await self._call("api_subscribe_icon_names", {"start": start, "total": total, "names": names}, 0)
 
+    async def _show_details(self, entity_id: str, back: str, name: str, icon: str) -> None:
+        """Open the details page of an entity on the panel."""
+        for action_name, call_data in d.show_calls(entity_id, back, name, icon):
+            await self._call(action_name, call_data)
+        self._record("details", f"open {entity_id}")
+
     async def async_remote_tap(self, page: str, name: str, hold: bool) -> dict[str, Any]:
         """A tap on the drawn screen of the NSPanels page, carried out as the same tap on the panel would be.
 
@@ -960,10 +974,7 @@ class NSPanelCoordinator:
             if remote:  # the real panel stays where it is; the browser shows the entity instead
                 return {"kind": "more_info", "entity": entity_id}
             back = page if page in BUTTON_PAGES else PAGE_HOME
-            name = str(button.get("name") or "")
-            for action_name, call_data in d.show_calls(entity_id, back, name, str(button.get("icon") or "")):
-                await self._call(action_name, call_data)
-            self._record("details", f"open {entity_id}")
+            await self._show_details(entity_id, back, str(button.get("name") or ""), str(button.get("icon") or ""))
             return None
         if command != "short_click":
             return {"kind": "more_info", "entity": entity_id} if remote else None

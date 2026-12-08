@@ -14,8 +14,10 @@ from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType
 
 from . import upstream
-from .const import CONF_DEVICE_ID, DEVICE_MODELS, DOMAIN
+from .const import CONF_DEVICE_ID, CUSTOM_MODEL, DEVICE_MODELS, DOMAIN
 from .coordinator import NSPanelCoordinator
+from .custom_coordinator import CustomPanelCoordinator
+from .custom_release import async_setup_release
 from .models import NSPanelConfigEntry
 from .page import async_setup_page
 from .profiles import async_get_profile_store
@@ -30,6 +32,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Set up the actions and the discovery of new panels."""
     async_setup_services(hass)
     async_setup_websocket(hass)
+    if "http" in hass.config.components and getattr(hass, "http", None) is not None:
+        async_setup_release(hass)
     await async_setup_page(hass)
 
     @callback
@@ -77,7 +81,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: NSPanelConfigEntry) -> b
     if device is None:
         raise ConfigEntryNotReady(translation_domain=DOMAIN, translation_key="device_not_found")
     profiles = await async_get_profile_store(hass)
-    coordinator = NSPanelCoordinator(hass, entry, profiles)
+    # The firmware decides the driver: NSPanel Easy or the custom firmware (ADR 0023).
+    driver = CustomPanelCoordinator if device.model == CUSTOM_MODEL else NSPanelCoordinator
+    coordinator = driver(hass, entry, profiles)
     entry.runtime_data = coordinator
     await coordinator.async_start()
     entry.async_on_unload(coordinator.async_stop)
