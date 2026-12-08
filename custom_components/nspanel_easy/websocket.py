@@ -18,7 +18,7 @@ from homeassistant.helpers import floor_registry as fr
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.loader import async_get_integration
 
-from . import backup, templates, upstream
+from . import backup, custom_layout, templates, upstream
 from . import esphome_config as esp
 from .blueprint_import import async_find
 from .const import (
@@ -57,6 +57,8 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     async_register_command(hass, ws_subscribe)
     async_register_command(hass, ws_resync)
     async_register_command(hass, ws_display_upload)
+    async_register_command(hass, ws_custom_layout)
+    async_register_command(hass, ws_custom_layout_save)
     async_register_command(hass, ws_page_settings)
     async_register_command(hass, ws_page_settings_update)
     async_register_command(hass, ws_profiles)
@@ -669,6 +671,46 @@ async def ws_display_upload(hass: HomeAssistant, connection: ActiveConnection, m
             continue
         results[entry_id] = await entry.runtime_data.async_upload_display()
     connection.send_result(msg["id"], {"results": results})
+
+
+@websocket_command({vol.Required("type"): f"{DOMAIN}/custom/layout"})
+@require_admin
+@async_response
+async def ws_custom_layout(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """The custom firmware's layout with the changes made in the HMI editor."""
+    try:
+        layout = await custom_layout.async_layout(hass)
+    except custom_layout.LayoutError as err:
+        connection.send_error(msg["id"], "unavailable", str(err))
+        return
+    overrides = await custom_layout.async_overrides(hass)
+    connection.send_result(
+        msg["id"],
+        {"layout": layout, "overrides": overrides, "problems": custom_layout.check(layout, overrides)},
+    )
+
+
+@websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/custom/layout/save",
+        vol.Required("overrides"): {str: {vol.In(custom_layout.EDITABLE): vol.Any(int, str)}},
+    }
+)
+@require_admin
+@async_response
+async def ws_custom_layout_save(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Keep the editor's changes when they would build; answer the overrides.json for the firmware."""
+    try:
+        layout = await custom_layout.async_layout(hass)
+    except custom_layout.LayoutError as err:
+        connection.send_error(msg["id"], "unavailable", str(err))
+        return
+    overrides = custom_layout.clean(layout, msg["overrides"])
+    if problems := custom_layout.check(layout, overrides):
+        connection.send_error(msg["id"], "invalid", "; ".join(problems))
+        return
+    await custom_layout.async_save(hass, overrides)
+    connection.send_result(msg["id"], {"overrides": overrides, "file": custom_layout.overrides_file(overrides)})
 
 
 @websocket_command({vol.Required("type"): f"{DOMAIN}/panel/build/cancel", vol.Required("entry_id"): str})

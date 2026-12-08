@@ -33,3 +33,4 @@ set the status to *Proposed* until it is accepted.
 | [0026](0026-one-notify-action.md) | One notify action for all panels | Accepted |
 | [0027](0027-roomcontrol-alarm-clocks.md) | RoomControl alarm clocks on custom firmware panels | Accepted |
 | [0028](0028-custom-display-file-from-home-assistant.md) | The custom firmware's display file comes from Home Assistant | Accepted |
+| [0029](0029-hmi-editor-for-the-custom-firmware.md) | An HMI editor for the custom firmware, with the firmware's own rules | Accepted |

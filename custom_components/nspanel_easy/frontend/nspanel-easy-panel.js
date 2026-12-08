@@ -85,6 +85,24 @@ const TEXTS = {
     release_check: "Check now",
     release_checked: "Newest release: {tag}; {n} panel(s) can be updated.",
     release_notes: "release notes",
+    hmi_title: "HMI editor (custom firmware)",
+    hmi_summary: "Move and resize components of the custom firmware's screens, pick fonts, and export overrides.json",
+    hmi_failed: "The layout could not be loaded: {error}",
+    hmi_pick: "Tap a component to select it. Drag it to move it, drag its corner to resize it.",
+    hmi_touch: "touch area",
+    hmi_font: "Font",
+    hmi_reset: "Back to the firmware's",
+    hmi_changed: "{n} component(s) changed",
+    hmi_bezel: "Behind the bezel of the EU panel",
+    hmi_hint: "Saving keeps the changes in Home Assistant. Put the downloaded overrides.json in layout/ of the firmware repository; CI then builds the display file, which you install with Upload display.",
+    hmi_save: "Save",
+    hmi_download: "Download overrides.json",
+    hmi_saved: "Layout changes saved.",
+    hmi_p_unknown: "{c}: no such component",
+    hmi_p_x: "{c}: must stay between x 0 and {max}",
+    hmi_p_y: "{c}: must stay between y 0 and {max}",
+    hmi_p_small: "{c}: smaller than 4 x 4",
+    hmi_p_overlap: "{c}: overlaps the touch area {o}",
     bk_title: "Backup and back to the blueprint",
     bk_summary: "Save or restore profiles and panel settings, or write blueprint automations",
     bk_download: "Download backup",
@@ -205,6 +223,24 @@ const TEXTS = {
     release_check: "Nu controleren",
     release_checked: "Nieuwste release: {tag}; {n} paneel/panelen kunnen bijgewerkt worden.",
     release_notes: "releasenotes",
+    hmi_title: "HMI-editor (eigen firmware)",
+    hmi_summary: "Onderdelen van de schermen van de eigen firmware verplaatsen en vergroten, lettertypes kiezen en overrides.json exporteren",
+    hmi_failed: "De lay-out kon niet geladen worden: {error}",
+    hmi_pick: "Tik op een onderdeel om het te kiezen. Sleep het om het te verplaatsen, sleep de hoek om het groter of kleiner te maken.",
+    hmi_touch: "aanraakvlak",
+    hmi_font: "Lettertype",
+    hmi_reset: "Terug naar de firmware",
+    hmi_changed: "{n} onderdeel/onderdelen gewijzigd",
+    hmi_bezel: "Achter de rand van het EU-paneel",
+    hmi_hint: "Opslaan bewaart de wijzigingen in Home Assistant. Zet het gedownloade overrides.json in layout/ van de firmware-repository; CI bouwt dan het displaybestand, dat je installeert met Scherm uploaden.",
+    hmi_save: "Opslaan",
+    hmi_download: "overrides.json downloaden",
+    hmi_saved: "Lay-outwijzigingen opgeslagen.",
+    hmi_p_unknown: "{c}: dit onderdeel bestaat niet",
+    hmi_p_x: "{c}: moet tussen x 0 en {max} blijven",
+    hmi_p_y: "{c}: moet tussen y 0 en {max} blijven",
+    hmi_p_small: "{c}: kleiner dan 4 x 4",
+    hmi_p_overlap: "{c}: overlapt het aanraakvlak {o}",
     bk_title: "Back-up en terug naar de blueprint",
     bk_summary: "Profielen en paneelinstellingen bewaren of terugzetten, of blueprint-automatiseringen maken",
     bk_download: "Back-up downloaden",
@@ -798,6 +834,9 @@ class NSPanelEasyPanel extends HTMLElement {
     this.shadowRoot.addEventListener("click", (ev) => this._onClick(ev));
     this.shadowRoot.addEventListener("change", (ev) => this._onChange(ev));
     // The drawn screen in "Now on the panel": tap, hold and swipe as on the panel.
+    this.shadowRoot.addEventListener("pointerdown", (ev) => this._hmiPointerDown(ev));
+    this.shadowRoot.addEventListener("pointermove", (ev) => this._hmiPointerMove(ev));
+    this.shadowRoot.addEventListener("pointerup", () => this._hmiPointerUp());
     this.shadowRoot.addEventListener("pointerdown", (ev) => {
       const screen = ev.target.closest?.(".live-screen");
       this._livePress = screen ? { x: ev.clientX, y: ev.clientY, t: Date.now(), hit: ev.target.closest("[data-live]") } : null;
@@ -1066,6 +1105,7 @@ class NSPanelEasyPanel extends HTMLElement {
       </div>
       ${this._renderRelease()}
       ${this._renderImport()}
+      ${this._renderHmiEditor()}
       ${this._renderBackup()}
       <p class="empty">${esc(this._t("version", { v: VERSION }))}</p>`;
   }
@@ -1221,6 +1261,187 @@ class NSPanelEasyPanel extends HTMLElement {
         </button>
         ${open && body ? `<div class="grp-body pinfo">${body}</div>` : ""}
       </div>`;
+  }
+
+  // The HMI editor for the custom firmware (ADR 0029): move, resize and pick fonts on a 480 x 320 canvas.
+  _renderHmiEditor() {
+    const hmi = this._hmi;
+    let body = "";
+    if (hmi?.loading) body = `<p class="note">${esc(this._t("loading"))}</p>`;
+    else if (hmi?.error) body = `<p class="note">${esc(this._t("hmi_failed", { error: hmi.error }))}</p>`;
+    else if (hmi?.layout) {
+      const layout = hmi.layout;
+      const page = layout.pages.find((p) => p.name === hmi.page) || layout.pages[0];
+      const usable = layout.screen.usable_w;
+      const boxes = page.components
+        .filter((c) => c.w && c.h)
+        .map((c) => {
+          const b = this._hmiBox(page.name, c);
+          const key = `${page.name}.${c.name}`;
+          const cls = ["hmi-box", c.touch ? "touch" : "", key === hmi.sel ? "sel" : "", hmi.overrides[key] ? "changed" : ""].join(" ");
+          return `<div class="${cls}" data-hmi="${esc(key)}" title="${esc(c.name)}" style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px">
+            <span>${esc(c.name)}</span>${key === hmi.sel ? `<i class="hmi-grip" data-grip="1"></i>` : ""}</div>`;
+        })
+        .join("");
+      const problems = this._hmiCheck();
+      const sel = hmi.sel && hmi.sel.startsWith(`${page.name}.`) ? hmi.sel : null;
+      let inspector = `<p class="note">${esc(this._t("hmi_pick"))}</p>`;
+      if (sel) {
+        const comp = page.components.find((c) => `${page.name}.${c.name}` === sel);
+        const b = this._hmiBox(page.name, comp);
+        const num = (k) => `<label>${k}<input type="number" class="hmi-num" data-hmi-key="${k}" value="${b[k]}" step="1" /></label>`;
+        inspector = `
+          <div class="hmi-insp">
+            <b>${esc(sel)}</b> <span class="note">${esc(comp.type)}${comp.touch ? ` · ${esc(this._t("hmi_touch"))}` : ""}</span>
+            <div class="hmi-fields">${["x", "y", "w", "h"].map(num).join("")}
+              ${b.font ? `<label>${esc(this._t("hmi_font"))}<select class="hmi-font">${layout.fonts.map((f) => `<option ${f === b.font ? "selected" : ""}>${esc(f)}</option>`).join("")}</select></label>` : ""}
+              <button class="primary ghost" data-act="hmi-reset" ${hmi.overrides[sel] ? "" : "disabled"}>${esc(this._t("hmi_reset"))}</button>
+            </div>
+          </div>`;
+      }
+      const changed = Object.keys(hmi.overrides).length;
+      body = `
+        <div class="actions">
+          <select id="hmi-page">${layout.pages.map((p) => `<option value="${esc(p.name)}" ${p.name === page.name ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>
+          <span class="note">${esc(this._t("hmi_changed", { n: changed }))}</span>
+        </div>
+        <div class="hmi-canvas" style="width:${layout.screen.w}px;height:${layout.screen.h}px">
+          ${boxes}
+          <div class="hmi-bezel" style="left:${usable}px;width:${layout.screen.w - usable}px" title="${esc(this._t("hmi_bezel"))}"></div>
+        </div>
+        ${inspector}
+        ${problems.length ? `<ul class="hmi-problems">${problems.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}
+        <p class="note">${esc(this._t("hmi_hint"))}</p>
+        <div class="actions">
+          <button class="primary" data-act="hmi-save" ${problems.length || this._busy ? "disabled" : ""}><ha-icon icon="mdi:content-save"></ha-icon>${esc(this._t("hmi_save"))}</button>
+          <button class="primary ghost" data-act="hmi-download" ${problems.length ? "disabled" : ""}><ha-icon icon="mdi:download"></ha-icon>${esc(this._t("hmi_download"))}</button>
+        </div>`;
+    }
+    const open = Boolean(hmi);
+    return `
+      <div class="grp ${open ? "open" : ""}">
+        <button class="grp-head" data-act="hmi-toggle">
+          <span class="tile plain"><ha-icon icon="mdi:view-dashboard-edit-outline"></ha-icon></span>
+          <span class="grp-text"><span class="grp-title">${esc(this._t("hmi_title"))}</span>
+            <span class="grp-sum">${esc(this._t("hmi_summary"))}</span></span>
+          <ha-icon class="chev" icon="mdi:chevron-down"></ha-icon>
+        </button>
+        ${open && body ? `<div class="grp-body pinfo">${body}</div>` : ""}
+      </div>`;
+  }
+
+  async _loadHmi() {
+    this._hmi = { loading: true };
+    this._renderBody();
+    try {
+      const r = await this._hass.connection.sendMessagePromise({ type: "nspanel_easy/custom/layout" });
+      this._hmi = { layout: r.layout, overrides: r.overrides || {}, page: r.layout.pages[0]?.name, sel: null };
+    } catch (err) {
+      this._hmi = { error: err?.message || err?.code || String(err) };
+    }
+    this._renderBody();
+  }
+
+  _hmiComponent(key) {
+    const [page, name] = key.split(".");
+    return this._hmi.layout.pages.find((p) => p.name === page)?.components.find((c) => c.name === name);
+  }
+
+  _hmiBox(page, comp) {
+    return { ...comp, ...(this._hmi.overrides[`${page}.${comp.name}`] || {}) };
+  }
+
+  // Sets one value of a component; a value equal to the firmware's is no change.
+  _hmiSet(key, field, value) {
+    const base = this._hmiComponent(key);
+    const change = { ...(this._hmi.overrides[key] || {}) };
+    if (base[field] === value) delete change[field];
+    else change[field] = value;
+    if (Object.keys(change).length) this._hmi.overrides[key] = change;
+    else delete this._hmi.overrides[key];
+  }
+
+  // The same rules as the firmware's generator and the integration (ADR 0038 of the firmware).
+  _hmiCheck() {
+    const { layout, overrides } = this._hmi;
+    const width = layout.screen.usable_w;
+    const height = layout.screen.h;
+    const problems = [];
+    for (const key of Object.keys(overrides)) {
+      const comp = this._hmiComponent(key);
+      if (!comp) {
+        problems.push(this._t("hmi_p_unknown", { c: key }));
+        continue;
+      }
+      const page = key.split(".")[0];
+      const b = this._hmiBox(page, comp);
+      if (b.x < 0 || b.x + b.w > width) problems.push(this._t("hmi_p_x", { c: key, max: width }));
+      if (b.y < 0 || b.y + b.h > height) problems.push(this._t("hmi_p_y", { c: key, max: height }));
+      if (b.w < 4 || b.h < 4) problems.push(this._t("hmi_p_small", { c: key }));
+      if (!comp.touch) continue;
+      for (const other of layout.pages.find((p) => p.name === page).components) {
+        if (other === comp || !other.touch) continue;
+        const o = this._hmiBox(page, other);
+        if (!(b.x + b.w <= o.x || o.x + o.w <= b.x || b.y + b.h <= o.y || o.y + o.h <= b.y)) {
+          problems.push(this._t("hmi_p_overlap", { c: key, o: other.name }));
+        }
+      }
+    }
+    return problems;
+  }
+
+  async _hmiSave() {
+    this._busy = true;
+    try {
+      const r = await this._hass.connection.sendMessagePromise({ type: "nspanel_easy/custom/layout/save", overrides: this._hmi.overrides });
+      this._hmi.overrides = r.overrides;
+      this._toast(this._t("hmi_saved"));
+    } catch (err) {
+      this._toast(this._t("save_failed", { error: err?.message || err?.code || err }));
+    }
+    this._busy = false;
+    this._renderBody();
+  }
+
+  _hmiDownload() {
+    const components = {};
+    for (const key of Object.keys(this._hmi.overrides).sort()) components[key] = this._hmi.overrides[key];
+    this._saveFile("overrides.json", `${JSON.stringify({ version: 1, components }, null, 1)}\n`, "application/json");
+  }
+
+  // Dragging a box moves it; dragging its corner resizes it. Steps of 2 pixels keep alignment easy.
+  _hmiPointerDown(ev) {
+    const box = ev.target.closest?.(".hmi-box");
+    if (!box || !this._hmi?.layout) return false;
+    ev.preventDefault();
+    const key = box.dataset.hmi;
+    if (this._hmi.sel !== key) {
+      this._hmi.sel = key;
+      this._renderBody();
+      return true;
+    }
+    const comp = this._hmiComponent(key);
+    const b = this._hmiBox(key.split(".")[0], comp);
+    this._hmiDrag = { key, resize: Boolean(ev.target.dataset.grip), x: ev.clientX, y: ev.clientY, b, el: box };
+    return true;
+  }
+
+  _hmiPointerMove(ev) {
+    const d = this._hmiDrag;
+    if (!d) return;
+    const step = (v) => Math.round(v / 2) * 2;
+    const dx = step(ev.clientX - d.x);
+    const dy = step(ev.clientY - d.y);
+    d.now = d.resize ? { x: d.b.x, y: d.b.y, w: Math.max(4, d.b.w + dx), h: Math.max(4, d.b.h + dy) } : { x: d.b.x + dx, y: d.b.y + dy, w: d.b.w, h: d.b.h };
+    Object.assign(d.el.style, { left: `${d.now.x}px`, top: `${d.now.y}px`, width: `${d.now.w}px`, height: `${d.now.h}px` });
+  }
+
+  _hmiPointerUp() {
+    const d = this._hmiDrag;
+    this._hmiDrag = null;
+    if (!d?.now) return;
+    for (const k of ["x", "y", "w", "h"]) this._hmiSet(d.key, k, d.now[k]);
+    this._renderBody();
   }
 
   async _loadImport() {
@@ -1392,6 +1613,18 @@ class NSPanelEasyPanel extends HTMLElement {
         this._import = null;
         this._renderBody();
       } else this._loadImport();
+    } else if (el.dataset.act === "hmi-toggle") {
+      if (this._hmi) {
+        this._hmi = null;
+        this._renderBody();
+      } else this._loadHmi();
+    } else if (el.dataset.act === "hmi-save") {
+      this._hmiSave();
+    } else if (el.dataset.act === "hmi-download") {
+      this._hmiDownload();
+    } else if (el.dataset.act === "hmi-reset") {
+      delete this._hmi.overrides[this._hmi.sel];
+      this._renderBody();
     } else if (el.dataset.act === "imp-apply") {
       this._applyImport();
     } else if (el.dataset.act === "apply-open") {
@@ -1452,6 +1685,19 @@ class NSPanelEasyPanel extends HTMLElement {
   }
 
   _onChange(ev) {
+    if (ev.target.id === "hmi-page") {
+      this._hmi.page = ev.target.value;
+      this._hmi.sel = null;
+      this._renderBody();
+      return;
+    }
+    if (ev.target.classList?.contains("hmi-num") || ev.target.classList?.contains("hmi-font")) {
+      const field = ev.target.dataset.hmiKey || "font";
+      const value = field === "font" ? ev.target.value : Number.parseInt(ev.target.value, 10);
+      if (field === "font" || Number.isFinite(value)) this._hmiSet(this._hmi.sel, field, value);
+      this._renderBody();
+      return;
+    }
     if (ev.target.id === "bk-replace") {
       this._bkReplace = ev.target.checked;
       return;
@@ -4070,6 +4316,19 @@ const STYLE = `
   @media (max-width: 600px) { .log li { grid-template-columns: 70px 1fr; } .log .detail { grid-column: 1 / -1; } }
   .err:empty { display: none; }
   .pinfo { padding: 8px 16px; }
+  .hmi-canvas { position: relative; background: #0b1a2e; border: 1px solid var(--divider-color); overflow: hidden; touch-action: none; user-select: none; max-width: 100%; }
+  .hmi-box { position: absolute; box-sizing: border-box; border: 1px dashed rgba(255,255,255,.35); color: rgba(255,255,255,.7); font-size: 10px; overflow: hidden; cursor: move; }
+  .hmi-box.touch { border-color: rgba(3,169,244,.7); background: rgba(3,169,244,.08); }
+  .hmi-box.changed { border-style: solid; }
+  .hmi-box.sel { border: 2px solid var(--accent-color, #ff9800); z-index: 2; }
+  .hmi-box span { padding: 1px 2px; white-space: nowrap; pointer-events: none; }
+  .hmi-grip { position: absolute; right: 0; bottom: 0; width: 10px; height: 10px; background: var(--accent-color, #ff9800); cursor: nwse-resize; }
+  .hmi-bezel { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(45deg, rgba(255,255,255,.12) 0 6px, transparent 6px 12px); pointer-events: none; z-index: 3; }
+  .hmi-insp { padding: 8px 0; }
+  .hmi-fields { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; padding-top: 6px; }
+  .hmi-fields label { display: flex; flex-direction: column; font-size: 12px; }
+  .hmi-fields input { width: 64px; }
+  .hmi-problems { color: var(--error-color, #db4437); margin: 4px 0; }
   .kv { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--divider-color); }
   .kv > span:first-child { color: var(--secondary-text-color); }
   .actions { display: flex; gap: 12px; align-items: center; padding: 12px 0 4px; }

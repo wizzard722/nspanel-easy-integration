@@ -91,6 +91,8 @@ firmware and changes nothing there.
     each firmware (ADR 0026).
 17. **Updates over the local network.** Files a panel needs come from Home Assistant, not from the internet at update
     time (ADR 0028).
+18. **One set of rules, checked twice.** The editor checks a layout as the firmware's generator does, for quick
+    feedback, and Python checks it again before saving, so a saved layout always builds (ADR 0029).
 
 ## Decisions
 

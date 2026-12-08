@@ -62,6 +62,8 @@ integration speaks only the NSPanel Easy contract.
   message in the panel's room.
 - Updates (ADR 0028): the display file of the pinned release is served by Home Assistant and uploaded per panel or
   for many; firmware builds go through the Device Builder as for NSPanel Easy.
+- Layout (ADR 0029): the HMI editor on the General tab changes the position, size and font of the custom firmware's
+  components and exports the firmware's `layout/overrides.json`.
 - Later features of the custom firmware (alarm, timers, ...) need driver work here, with tests.
 - Pages of the sidebar that draw the NSPanel Easy screen show the Easy layout for a custom panel until the custom
   firmware has its own preview.
