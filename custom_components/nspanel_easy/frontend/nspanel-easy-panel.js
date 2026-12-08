@@ -2098,6 +2098,11 @@ Object.assign(TEXTS.en, {
   tab_panels: "Panels",
   tab_panel_overview: "Overview",
   profile_name: "Name",
+  rooms: "Rooms",
+  rooms_none: "No room",
+  rooms_add: "Add a room",
+  rooms_hint: "A panel in one of these rooms gets this profile: when it is set up, and when it moves here from a room with another room profile. A room belongs to one profile.",
+  remove: "Remove",
   search_settings: "Search a setting, e.g. chips or weather",
   card_datetime: "Date and time",
   card_home: "Home page",
@@ -2397,6 +2402,11 @@ Object.assign(TEXTS.nl, {
   tab_panels: "Panelen",
   tab_panel_overview: "Overzicht",
   profile_name: "Naam",
+  rooms: "Ruimtes",
+  rooms_none: "Geen ruimte",
+  rooms_add: "Ruimte toevoegen",
+  rooms_hint: "Een paneel in een van deze ruimtes krijgt dit profiel: bij het instellen, en als het hierheen verhuist uit een ruimte met een ander ruimteprofiel. Een ruimte hoort bij \u00e9\u00e9n profiel.",
+  remove: "Verwijderen",
   search_settings: "Zoek een instelling, bijv. chips of weer",
   card_datetime: "Datum en tijd",
   card_home: "Home-pagina",
@@ -3348,7 +3358,9 @@ class NSPanelEasyEditor extends HTMLElement {
 
   get dirty() {
     if (!this._data) return false;
-    if (this._mode === "profile") return this._name_ !== this._data.name || !same(this._draft, this._base);
+    if (this._mode === "profile") {
+      return this._name_ !== this._data.name || !same(this._draft, this._base) || !same(this._areas_, this._data.areas || []);
+    }
     return !same(this._draft, this._base) || !same([...this._own].sort(), [...this._baseOwn].sort());
   }
 
@@ -3366,6 +3378,7 @@ class NSPanelEasyEditor extends HTMLElement {
         this._data = profile;
         this._base = clone(profile.settings);
         this._name_ = profile.name;
+        this._areas_ = [...(profile.areas || [])];
       } else {
         const data = await this._ws({ type: "nspanel_easy/panel/get", entry_id: this._id });
         this._data = data;
@@ -3525,6 +3538,31 @@ class NSPanelEasyEditor extends HTMLElement {
     return card.n ? this._t(card.title || "card_buttons", { n: card.n }) : this._t(`card_${card.id}`);
   }
 
+  // The rooms this profile is for: a panel in such a room gets this profile (ADR 0031).
+  _renderRooms() {
+    const areas = this._hass?.areas || {};
+    const linked = this._areas_ || [];
+    const owner = (id) => (this._profiles || []).find((p) => p.profile_id !== this._id && (p.areas || []).includes(id));
+    const chips = linked
+      .map((id) => `<span class="room-chip">${esc(areas[id]?.name || id)}${
+        this.admin ? `<button class="icon" data-eact="room-remove" data-area="${esc(id)}" title="${esc(this._t("remove"))}"><ha-icon icon="mdi:close"></ha-icon></button>` : ""
+      }</span>`)
+      .join("");
+    const free = Object.values(areas)
+      .filter((a) => !linked.includes(a.area_id))
+      .sort((x, y) => String(x.name).localeCompare(String(y.name)));
+    const add = this.admin
+      ? `<select id="eroom"><option value="">${esc(this._t("rooms_add"))}</option>${free
+          .map((a) => {
+            const other = owner(a.area_id);
+            return `<option value="${esc(a.area_id)}">${esc(a.name)}${other ? ` (${esc(other.name)})` : ""}</option>`;
+          })
+          .join("")}</select>`
+      : "";
+    return `<div class="rooms"><span class="rooms-label">${esc(this._t("rooms"))}</span>${chips || `<span class="note">${esc(this._t("rooms_none"))}</span>`}${add}
+      <p class="note">${esc(this._t("rooms_hint"))}</p></div>`;
+  }
+
   _renderSettings() {
     const query = this._search.trim().toLowerCase();
     const cards = CARDS.filter((card) => {
@@ -3541,7 +3579,7 @@ class NSPanelEasyEditor extends HTMLElement {
                  ? `<button class="icon" data-eact="duplicate" title="${esc(this._t("duplicate"))}"><ha-icon icon="mdi:content-copy"></ha-icon></button>
                     <button class="icon" data-eact="delete" title="${esc(this._t("delete"))}"><ha-icon icon="mdi:delete-outline"></ha-icon></button>`
                  : ""
-             }</div>${this._deleting ? this._renderDelete() : ""}`
+             }</div>${this._renderRooms()}${this._deleting ? this._renderDelete() : ""}`
         : "";
     return `
       <div class="split">
@@ -4140,10 +4178,15 @@ class NSPanelEasyEditor extends HTMLElement {
         }
       }
       this._render();
+    } else if (el.dataset.eact === "room-remove") {
+      this._areas_ = (this._areas_ || []).filter((a) => a !== el.dataset.area);
+      this._render();
     } else if (el.dataset.eact === "cancel") {
       this._draft = clone(this._base);
-      if (this._mode === "profile") this._name_ = this._data.name;
-      else this._own = new Set(this._baseOwn);
+      if (this._mode === "profile") {
+        this._name_ = this._data.name;
+        this._areas_ = [...(this._data.areas || [])];
+      } else this._own = new Set(this._baseOwn);
       this._render();
       this._schedulePreview(0);
     } else if (el.dataset.eact === "save") {
@@ -4188,6 +4231,11 @@ class NSPanelEasyEditor extends HTMLElement {
   }
 
   async _onChange(ev) {
+    if (ev.target.id === "eroom") {
+      if (ev.target.value) this._areas_ = [...(this._areas_ || []), ev.target.value];
+      this._render();
+      return;
+    }
     if (ev.target.dataset?.espLang !== undefined && this._espDraft) {
       this._espDraft.language = ev.target.value;
       return;
@@ -4248,8 +4296,9 @@ class NSPanelEasyEditor extends HTMLElement {
         const msg = { type: "nspanel_easy/profiles/save", profile_id: this._id };
         if (Object.keys(settings).length) msg.settings = settings;
         if (this._name_.trim() !== this._data.name) msg.name = this._name_.trim();
+        if (!same(this._areas_, this._data.areas || [])) msg.areas = this._areas_;
         const result = await this._ws(msg);
-        this._data = { ...this._data, name: msg.name ?? this._data.name, settings: result.settings };
+        this._data = { ...this._data, name: msg.name ?? this._data.name, settings: result.settings, areas: msg.areas ?? this._data.areas };
         this._name_ = this._data.name;
         this._base = clone(result.settings);
         this._draft = clone(result.settings);
@@ -4358,6 +4407,11 @@ const STYLE = `
   .applybar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 16px; margin-bottom: 12px;
     background: var(--card-background-color); border: 1px solid var(--primary-color); border-radius: 12px; }
   .namerow { display: flex; align-items: flex-end; gap: 4px; }
+  .rooms { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; }
+  .rooms .note { flex-basis: 100%; margin: 0; }
+  .rooms-label { font-weight: 500; margin-right: 4px; }
+  .room-chip { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px 2px 10px; border-radius: 14px; background: var(--secondary-background-color); }
+  .room-chip .icon { --mdc-icon-size: 16px; padding: 2px; }
   .namerow .namefield { flex: 1; }
   .confirm { padding: 12px 16px; margin-bottom: 12px; border: 1px solid var(--tone-alarm); border-radius: 12px; background: var(--card-background-color); }
   .confirm p { margin: 8px 0; color: var(--secondary-text-color); }

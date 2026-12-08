@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+**New**
+- **Rooms**: a profile can belong to rooms (Home Assistant areas), set under its name in the editor. Setting up a
+  panel suggests its room's profile, or builds a new one for the room; a panel with a room profile that moves to
+  another room takes that room's profile (ADR 0031).
+- Custom firmware panels get the display file of the first firmware release, v0.9.0, instead of `main`.
+- README: a section on panels with the custom firmware.
+
 ## v0.29.1 – 2026-12-08
 
 **New**

@@ -35,3 +35,4 @@ set the status to *Proposed* until it is accepted.
 | [0028](0028-custom-display-file-from-home-assistant.md) | The custom firmware's display file comes from Home Assistant | Accepted |
 | [0029](0029-hmi-editor-for-the-custom-firmware.md) | An HMI editor for the custom firmware, with the firmware's own rules | Accepted |
 | [0030](0030-preview-replays-firmware-actions.md) | The preview draws action pages by replaying the firmware actions | Accepted |
+| [0031](0031-room-aware-panels.md) | Room-aware panels: a profile can belong to rooms | Accepted |
