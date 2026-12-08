@@ -47,6 +47,9 @@ integration speaks only the NSPanel Easy contract.
   `graph`: the recorder's 5-minute means of 24 hours scaled to 0-255 between the value's own bounds (else the lowest
   and highest value), gaps filled, with highest, lowest and mean formatted as the value; `graph_now` follows the
   value while the page is open. Any other tap on a home value opens its details page.
+- Screen (firmware ADR 0031): `custom_night_brightness`, `custom_night_from` and `custom_night_to` map to `night`
+  (the panel switches by itself); the existing wake-up sensors call `wake` when one turns on. Child lock and
+  cleaning mode are entities of the panel itself (a switch and a button), so they need no driver.
 - Later features of the custom firmware (alarm, timers, ...) need driver work here, with tests.
 - Pages of the sidebar that draw the NSPanel Easy screen show the Easy layout for a custom panel until the custom
   firmware has its own preview.

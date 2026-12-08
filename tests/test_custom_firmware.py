@@ -47,6 +47,8 @@ CUSTOM_ACTIONS = (
     "graph_now",
     "details_show",
     "details_button",
+    "night",
+    "wake",
     "config_done",
 )
 
@@ -443,6 +445,14 @@ def test_graph_call() -> None:
     assert (empty["high"], empty["points"]) == ("", "")
 
 
+def test_night_call() -> None:
+    settings = {"custom_night_brightness": 5, "custom_night_from": "22:30", "custom_night_to": "07:00:00"}
+    assert cf.night_call(settings) == ("night", {"brightness": 5, "from_min": 1350, "to_min": 420})
+    assert cf.night_call({}) == ("night", {"brightness": 20, "from_min": 0, "to_min": 0})
+    assert cf.night_call({"custom_night_from": "late", "custom_night_to": "99:00"})[1]["from_min"] == 0
+    assert cf.night_call({"custom_night_to": "99:00"})[1]["to_min"] == 1439
+
+
 def test_config_calls_end_with_config_done() -> None:
     calls = cf.config_calls({}, "", _states({}), _attrs({}), str, "7")
     assert calls[0][0] == "settings"
@@ -775,3 +785,24 @@ async def test_value_taps_open_graph_or_details(
     assert [c.data["key"] for c in custom_calls["details_show"]] == ["sensor.power", "sensor.count"]
     assert len(custom_calls["graph"]) == 1
     await hass.config_entries.async_unload(config_entry.entry_id)
+
+
+async def test_wake_on_motion_and_night(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    custom_device: dr.DeviceEntry,
+    custom_calls: dict[str, list[ServiceCall]],
+    hass_storage_profiles: Any,
+) -> None:
+    hass.states.async_set("binary_sensor.motion", "off")
+    store = await async_get_profile_store(hass)
+    await store.async_update_settings(
+        "p1", {"wake_up_sensors": ["binary_sensor.motion"], "custom_night_from": "23:00", "custom_night_to": "6:00"}
+    )
+    await _setup(hass, config_entry)
+    assert custom_calls["night"][-1].data == {"brightness": 20, "from_min": 1380, "to_min": 360}
+    hass.states.async_set("binary_sensor.motion", "on")
+    await hass.async_block_till_done()
+    hass.states.async_set("binary_sensor.motion", "off")
+    await hass.async_block_till_done()
+    assert len(custom_calls["wake"]) == 1

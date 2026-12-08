@@ -100,6 +100,9 @@ GROUPS: dict[str, list[str]] = {
         "custom_brightness",
         "custom_home_after_s",
         "custom_idle_s",
+        "custom_night_brightness",
+        "custom_night_from",
+        "custom_night_to",
     ],
     "datetime": [CONF_DATE_FORMAT, CONF_TIME_FORMAT, CONF_COMPACT_UNITS],
     "home": [
@@ -387,6 +390,9 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("custom_brightness"): vol.All(vol.Coerce(int), vol.Range(min=1, max=100)),
         vol.Optional("custom_home_after_s"): vol.All(vol.Coerce(int), vol.Range(min=0, max=86400)),
         vol.Optional("custom_idle_s"): vol.All(vol.Coerce(int), vol.Range(min=0, max=86400)),
+        vol.Optional("custom_night_brightness"): vol.All(vol.Coerce(int), vol.Range(min=1, max=100)),
+        vol.Optional("custom_night_from"): vol.Match(r"^\d{1,2}:\d{2}(:\d{2})?$"),
+        vol.Optional("custom_night_to"): vol.Match(r"^\d{1,2}:\d{2}(:\d{2})?$"),
     }
 )
 

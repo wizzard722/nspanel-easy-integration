@@ -39,6 +39,9 @@ CONF_LANGUAGE = "custom_language"
 CONF_SLEEP_S = "custom_sleep_s"
 CONF_BRIGHTNESS = "custom_brightness"
 CONF_HOME_AFTER_S = "custom_home_after_s"
+CONF_NIGHT_BRIGHTNESS = "custom_night_brightness"
+CONF_NIGHT_FROM = "custom_night_from"  # "HH:MM"; equal to custom_night_to (or unset) = no night brightness
+CONF_NIGHT_TO = "custom_night_to"
 CONF_IDLE_S = "custom_idle_s"  # clock screensaver after this many seconds without a touch (0 = off)
 
 CUSTOM_ENTITY_PAGES = 4
@@ -712,6 +715,27 @@ def graph_call(
     )
 
 
+def _minutes(value: Any) -> int:
+    """ "HH:MM" (or "HH:MM:SS") as minutes after midnight; 0 when not a time."""
+    try:
+        hours, minutes = (int(part) for part in str(value).split(":")[:2])
+    except (TypeError, ValueError):
+        return 0
+    return max(0, min(hours * 60 + minutes, 1439))
+
+
+def night_call(settings: Mapping[str, Any]) -> Call:
+    """The night brightness and its window (firmware ADR 0031); the panel switches by itself."""
+    return (
+        "night",
+        {
+            "brightness": int(settings.get(CONF_NIGHT_BRIGHTNESS, 20) or 20),
+            "from_min": _minutes(settings.get(CONF_NIGHT_FROM)),
+            "to_min": _minutes(settings.get(CONF_NIGHT_TO)),
+        },
+    )
+
+
 def screensaver_call(settings: Mapping[str, Any]) -> Call:
     return ("screensaver", {"idle_s": int(settings.get(CONF_IDLE_S, 0) or 0)})
 
@@ -737,6 +761,7 @@ def config_calls(
         ("home_text", {"field": "room", "value": room}),
         *home_calls(settings, get_state, get_attr, get_decimals or (lambda _e: None), relays),
         screensaver_call(settings),
+        night_call(settings),
         ("config_done", {"version": version}),
     ]
 

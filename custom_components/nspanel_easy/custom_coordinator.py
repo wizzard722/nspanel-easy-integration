@@ -21,6 +21,7 @@ from homeassistant.util import dt as dt_util
 from . import custom_details as cd
 from . import custom_firmware as cf
 from . import home_values as hv
+from . import screen
 from . import settings as s
 from . import utilities as ut
 from . import weather_pages as wp
@@ -50,6 +51,7 @@ class CustomPanelCoordinator(NSPanelCoordinator):
         self._details: tuple[str, str] | None = None  # entity and own icon of the details page shown
         self._details_unsub: Callable[[], None] | None = None
         self._utilities: dict[str, list[int]] = {}
+        self._wake: set[str] = set()
         self._graph_unsub: Callable[[], None] | None = None
 
     async def async_start(self) -> None:
@@ -347,8 +349,9 @@ class CustomPanelCoordinator(NSPanelCoordinator):
         home = set(cf.home_entities(cfg))
         self._rows = cf.entity_rows(cfg)
         self._utilities = cf.utility_entities(cfg)
+        self._wake = set(screen.wake_up_sensors(cfg))
         extra = {e for e in (weather, cf.qrcode_entity(cfg)) if e}
-        entities = sorted(set(self._slots) | texts | home | set(self._rows) | set(self._utilities) | extra)
+        entities = sorted(set(self._slots) | texts | home | set(self._rows) | set(self._utilities) | self._wake | extra)
         if not entities:
             return
 
@@ -364,6 +367,8 @@ class CustomPanelCoordinator(NSPanelCoordinator):
         self._state_unsub = async_track_state_change_event(self.hass, entities, _changed)
 
     async def _send_changed(self, entity: str, home_text: bool, home: bool, weather: str) -> None:
+        if entity in self._wake and self._state(entity) in ON_STATES:
+            await self._call("wake", {}, 0)  # wake on motion (firmware ADR 0031)
         state = cf.slot_state(entity, self._state)
         for page, slot in self._slots.get(entity, []):
             await self._call("slot_state", {"page": page, "slot": slot, "state": state}, 0)
