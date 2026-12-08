@@ -8,7 +8,7 @@
  * and the profile, panel, preview and diagnostics commands listed in the README.
  */
 
-const VERSION = "0.28.0";
+const VERSION = "0.29.0";
 // NSPanel Easy documentation of each add-on (upstream docs site).
 const UPSTREAM_DOCS = "https://edwardtfn.github.io/NSPanel-Easy/";
 const ADDON_DOCS = {
@@ -32,7 +32,7 @@ const ESP_RELAYS = ["heater_relay", "cooler_relay", "backup_heater_relay", "back
 const PV_PAGES = ["home", "buttonpage01", "buttonpage02", "buttonpage03", "buttonpage04", "entitypage01", "entitypage02", "entitypage03", "entitypage04"];
 const WEATHER_PAGES = ["weather01", "weather02", "weather03", "weather04", "weather05"];
 // The preview's page buttons: the swipe pages, then the pages opened from the home page.
-const PV_TABS = [...PV_PAGES, "weather01", "utilities", "qrcode", "screensaver"];
+const PV_TABS = [...PV_PAGES, "weather01", "climate", "utilities", "qrcode", "screensaver"];
 /** The page a swipe goes to: weather pages swipe among themselves, the others like the panel's main pages. */
 const swipeTarget = (current, step) => {
   const ring = WEATHER_PAGES.includes(current) ? WEATHER_PAGES : PV_PAGES;
@@ -161,6 +161,13 @@ const TEXTS = {
     live_p_utilities: "Utilities",
     live_p_qrcode: "QR code",
     live_p_screensaver: "Screensaver",
+    live_p_climate: "Climate",
+    live_p_light: "Light details",
+    live_p_cover: "Cover details",
+    live_p_fan: "Fan details",
+    live_p_switch: "Switch details",
+    live_p_media_player: "Media player",
+    live_p_alarm: "Alarm",
     settings: "Settings",
     online_state: "Online",
     offline_state: "Offline",
@@ -303,6 +310,13 @@ const TEXTS = {
     live_p_utilities: "Hulpprogramma's",
     live_p_qrcode: "QR-code",
     live_p_screensaver: "Screensaver",
+    live_p_climate: "Klimaat",
+    live_p_light: "Lichtdetails",
+    live_p_cover: "Zonweringdetails",
+    live_p_fan: "Ventilatordetails",
+    live_p_switch: "Schakelaardetails",
+    live_p_media_player: "Mediaspeler",
+    live_p_alarm: "Alarm",
     settings: "Instellingen",
     online_state: "Online",
     offline_state: "Offline",
@@ -361,6 +375,13 @@ const screenSvg = (r, live = false) => {
         <foreignObject x="${it.x + (it.w - size) / 2}" y="${it.y + (it.h - size) / 2}" width="${size}" height="${size}">
           <ha-icon xmlns="http://www.w3.org/1999/xhtml" icon="mdi:qrcode" style="--mdc-icon-size:${size}px;color:#000000"></ha-icon>
         </foreignObject>`;
+    } else if (it.level !== undefined) {
+      // A slider: the track, and the part up to the value (from the bottom, or from the left)
+      const v = Math.max(0, Math.min(100, Number(it.level) || 0)) / 100;
+      const part = it.vertical
+        ? `<rect x="${it.x}" y="${it.y + it.h * (1 - v)}" width="${it.w}" height="${it.h * v}" rx="6" fill="${esc(it.color)}" />`
+        : `<rect x="${it.x}" y="${it.y}" width="${it.w * v}" height="${it.h}" rx="4" fill="${esc(it.color)}" />`;
+      content = `<rect x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" rx="${it.vertical ? 6 : 4}" fill="#3a3a3a" />${part}`;
     } else if (it.fill) {
       content = `<rect x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" rx="1" fill="${esc(it.fill)}" />`;
     } else if (it.picture) {
@@ -757,7 +778,9 @@ class NSPanelEasyPanel extends HTMLElement {
     if (page.startsWith("buttonpage")) return this._t("live_p_buttons", { n });
     if (page.startsWith("entitypage")) return this._t("live_p_entities", { n });
     if (page.startsWith("weather")) return this._t("live_p_weather", { n });
-    if (["utilities", "qrcode", "screensaver"].includes(page)) return this._t(`live_p_${page}`);
+    if (["utilities", "qrcode", "screensaver", "climate", "light", "cover", "fan", "switch", "media_player", "alarm"].includes(page)) {
+      return this._t(`live_p_${page}`);
+    }
     return page;
   }
 
@@ -2285,6 +2308,7 @@ Object.assign(TEXTS.en, {
   pv_page_utilities: "Utilities",
   pv_page_qrcode: "QR code",
   pv_page_screensaver: "Screensaver",
+  pv_page_climate: "Climate",
   f_date_format: "Date format",
   f_time_format: "Time format",
   f_compact_unit_display: "Compact units (21\u00b0C)",
@@ -2583,6 +2607,7 @@ Object.assign(TEXTS.nl, {
   pv_page_utilities: "Hulpprogramma's",
   pv_page_qrcode: "QR-code",
   pv_page_screensaver: "Screensaver",
+  pv_page_climate: "Klimaat",
   f_date_format: "Datumnotatie",
   f_time_format: "Tijdnotatie",
   f_compact_unit_display: "Compacte eenheden (21\u00b0C)",

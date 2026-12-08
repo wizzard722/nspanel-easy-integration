@@ -22,6 +22,10 @@ apart.
 - The layout of every page the preview may draw is read from the TFT sources by `scripts/build_preview_data.py`,
   including pages that are not drawn yet, so a later phase needs no new data build.
 - Secret-looking content stays on the server: the QR code page draws a sign, never the code's text.
+- The details pages are drawn by the firmware from the entity snapshot; there is no action list to replay. The
+  preview draws their main parts from the entity's state (`preview_details.py`): name, icon, value and slider,
+  the supported buttons and the active one. Values the integration does send there (the climate page values)
+  are replayed as above. *Now on the panel* uses the entity the panel reported with the page change.
 
 ## Consequences
 

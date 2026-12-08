@@ -358,3 +358,86 @@ def test_play_commands() -> None:
     assert "e" not in shown
     assert pp.glyph_icon("ab") is None and pp.glyph_icon("a") is None and pp.rgb_hex("x") is None
     assert pp.rgb565_hex(65535) == "#ffffff"
+
+
+async def test_render_details_pages(hass: HomeAssistant) -> None:
+    """Details pages are drawn from the entity the panel shows (the main climate for the climate page)."""
+    from custom_components.nspanel_easy import preview as pv
+
+    hass.config.language = "nl"
+    hass.states.async_set("light.desk", "on", {"brightness": 128, "supported_features": 4, "effect_list": ["a"]})
+    hass.states.async_set(
+        "cover.blind", "open", {"current_position": 40, "current_tilt_position": 10, "supported_features": 15}
+    )
+    hass.states.async_set(
+        "fan.vent", "on", {"percentage": 60, "supported_features": 10, "oscillating": True, "preset_modes": ["x"]}
+    )
+    hass.states.async_set("switch.pump", "off", {"friendly_name": "Pomp"})
+    hass.states.async_set(
+        "climate.room",
+        "heat",
+        {
+            "current_temperature": 20.5,
+            "temperature": 21,
+            "hvac_modes": ["off", "heat", "auto"],
+            "friendly_name": "Kamer",
+        },
+    )
+    hass.states.async_set("sensor.hum", "45", {"unit_of_measurement": "%"})
+    hass.states.async_set(
+        "media_player.tv",
+        "playing",
+        {
+            "media_title": "Song",
+            "media_artist": "Band",
+            "volume_level": 0.3,
+            "is_volume_muted": False,
+            "media_duration": 3700,
+            "media_position": 65,
+            "supported_features": 4 | 8 | 16 | 32 | 128,
+        },
+    )
+    hass.states.async_set("alarm_control_panel.home", "armed_away", {"supported_features": 3})
+    data = await async_get_preview_data(hass)
+    now = datetime(2026, 12, 7, 14, 5)
+
+    async def draw(page: str, entity: str | None = None, settings: dict[str, Any] | None = None) -> dict[str, Any]:
+        panel = {"entity": entity} if entity else None
+        return _items(await pv.async_render(hass, data, settings or {}, page, now, panel))
+
+    light = await draw("light", "light.desk")
+    assert light["light_value"]["text"] == "50%" and light["lightslider"]["level"] == 50
+    assert light["power_button"]["color"] == "#1fa9ff" and light["effect_button"]["icon"] == "mdi:creation"
+    assert light["page_label"]["entity"] == "light.desk"
+    cover = await draw("cover", "cover.blind")
+    assert cover["cover_value"]["text"] == "40%" and cover["tilt_value"]["text"] == "10%" and "cover_stop" in cover
+    fan = await draw("fan", "fan.vent")
+    assert fan["fanslider"]["level"] == 60 and fan["bt_oscillate"]["color"] == "#1fa9ff" and "mode_button" in fan
+    switch = await draw("switch", "switch.pump")
+    assert switch["page_label"]["text"] == "Pomp" and switch["icon_state"]["color"] == "#cecfce"
+    # The wrong kind of entity for the page draws nothing but the back button.
+    assert set(await draw("light", "switch.pump")) == {"button_back"}
+
+    settings = {"climate_entity": "climate.room", "climate_values": [{"entity": "sensor.hum"}]}
+    climate = await draw("climate", settings=settings)
+    assert climate["current_temp"]["text"] == "20.5°C" and climate["target_high"]["text"] == "21.0°C"
+    assert climate["button03"]["color"] == "#ff5722" and climate["button03"]["icon"] == "mdi:fire"
+    assert climate["button07"]["color"] == "#5c5c5c" and "button04" not in climate
+    assert climate["value01"]["text"] == "45 %" and climate["page_label"]["text"] == "Kamer"
+    hass.states.async_set(
+        "climate.room", "heat_cool", {"target_temp_low": 19, "target_temp_high": 23, "hvac_modes": ["heat_cool", "off"]}
+    )
+    dual = await draw("climate", settings=settings)
+    assert dual["target_low"]["text"] == "19.0°C" and dual["current_temp"]["text"] == "Niet beschikbaar"
+    assert dual["button02"]["color"] == "#ffc107"
+    hass.states.async_set("climate.room", "off", {"hvac_modes": ["heat", "off"]})
+    assert (await draw("climate", settings=settings))["button07"]["color"] == "#ffffff"
+
+    media = await draw("media_player", "media_player.tv")
+    assert media["track"]["text"] == "Song" and media["artist"]["text"] == "Band" and media["vol_text"]["text"] == "30%"
+    assert media["time_total"]["text"] == "1:01:40" and media["time_current"]["text"] == "1:05"
+    assert media["bt_play_pause"]["icon"] == "mdi:pause" and media["bt_on_off"]["color"] == "#1fa9ff"
+    alarm = await draw("alarm", "alarm_control_panel.home")
+    assert alarm["bt_away_text"]["text"] == "Weg" and alarm["bt_away_pic"]["fill"] == "#1fa9ff"
+    assert alarm["bt_home_icon"]["icon"] == "mdi:shield-home" and "bt_night_pic" not in alarm
+    assert alarm["bt_disarm_text"]["text"] == "Uit"

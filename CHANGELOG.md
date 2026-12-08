@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.29.0 – 2026-12-08
+
+**New**
+- **Live preview of the details pages**: light, cover, fan, switch, climate, media player and alarm, drawn from
+  the entity's state (name, icon, value and slider, the supported buttons and the active one). *Now on the panel*
+  shows them for the entity the panel has open; the preview has a Climate tab for the main climate entity, with
+  its page values (ADR 0030).
+
 ## v0.28.0 – 2026-12-08
 
 **New**

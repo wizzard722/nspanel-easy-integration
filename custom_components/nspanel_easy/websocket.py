@@ -502,6 +502,8 @@ async def ws_panel_live(hass: HomeAssistant, connection: ActiveConnection, msg: 
             **panel_entities(hass, entry.data[CONF_DEVICE_ID], settings),
             "online": True,
             "chips_buttons": entry.runtime_data.chips_on_button_pages,
+            # The details page entity only goes with the page the panel shows.
+            "entity": entry.runtime_data.current_entity if shown == page else None,
         }
         data = await async_get_preview_data(hass)
         result["render"] = await async_render(hass, data, settings, shown, panel=panel)

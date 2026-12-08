@@ -117,6 +117,8 @@ class NSPanelCoordinator:
         self._page_timers: list[Callable[[], None]] = []
         self._debounce: Callable[[], None] | None = None
         self.current_page: str | None = None
+        # The entity of the details page the panel shows (for "Now on the panel").
+        self.current_entity: str | None = None
 
     # ----- configuration -------------------------------------------------
 
@@ -455,6 +457,7 @@ class NSPanelCoordinator:
         self.current_page = page
         self._stop_page()
         entity = str(data.get("entity") or "")
+        self.current_entity = entity or None
         if page == "climate" and not entity.startswith("climate."):
             # The climate page opened from the home page: the main climate entity, unless the panel runs it.
             climate = cl.climate_entity(self.settings)
@@ -463,6 +466,7 @@ class NSPanelCoordinator:
             ):
                 return
             entity = climate
+            self.current_entity = climate
             await self._call("entity_details_show", {"entity": entity, "back_page": ""})
         if page in d.PAGES and s.is_entity(entity):
             await self._open_details(page, entity)

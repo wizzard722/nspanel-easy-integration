@@ -21,6 +21,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
+from . import preview_details as pd
 from . import preview_pages as pp
 from .climate_page import ICON_NAMES, chip_style, climate_entity
 from .const import (
@@ -69,6 +70,7 @@ from .hardware import (
     page_list,
 )
 from .icons import icon_names
+from .page_values import page_values, value_calls
 from .screen import DEFAULT_SCREENSAVER
 from .settings import is_entity, resolve_weather
 from .utilities import enabled as utilities_enabled
@@ -81,13 +83,14 @@ StateFn = Callable[[str], State | None]
 PREVIEW_DATA: HassKey[dict[str, Any]] = HassKey(f"{DOMAIN}_preview")
 # Pages drawn from the firmware actions the integration sends (preview_pages.py).
 ACTION_PAGES = (*pp.WEATHER_PAGES, "qrcode", "utilities")
-PAGES = ["home", *BUTTON_PAGES, *ENTITY_PAGES, *ACTION_PAGES, "screensaver"]
+PAGES = ["home", *BUTTON_PAGES, *ENTITY_PAGES, *ACTION_PAGES, "screensaver", *pd.PAGES]
 # The settings card a tap on such a page opens.
 PAGE_CARDS = {
     **dict.fromkeys(pp.WEATHER_PAGES, "home"),
     "qrcode": "qrcode",
     "utilities": "utilities",
     "screensaver": "screensaver",
+    "climate": "climate",
 }
 # Fixed home page icons that go to another page.
 _PAGE_ICONS = {
@@ -217,6 +220,10 @@ def _tft_icon(text: str) -> str:
     names = icon_names()
     index = ord(text[0]) - 0xE000 if text else -1
     return f"mdi:{names[index]}" if 0 <= index < len(names) else "mdi:help"
+
+
+def _is_glyph(text: str) -> bool:
+    return len(text) == 1 and ord(text) >= 0xE000
 
 
 def hex_color(rgb: Any, default: list[int]) -> str:
@@ -472,6 +479,22 @@ def render(
                 merge("qr", qr=True)
             merge("page_label", text=str(qrcode.get("title") or ""))
             merge("icon_state", icon=qrcode.get("icon") or "mdi:qrcode-scan", color=icon_color(qrcode, True))
+    elif page in pd.PAGES:
+        # The entity of the details page: the one the panel shows, else the main climate for the climate page.
+        entity_id = str(panel.get("entity") or (climate_entity(settings) if page == "climate" else "") or "")
+        if (dst := state(entity_id)) is not None and pd.page_for(entity_id) == page:
+            pd.draw(
+                merge,
+                page,
+                dst,
+                str(dst.attributes.get("friendly_name") or entity_id),
+                entity_icon(dst, rules),
+                data.get("words", {}).get(language(hass.config.language, data.get("dates", {})), {}),
+                unit,
+            )
+            pp.play(page, calls or [], merge, hide, picture_url)
+            for name in shown:
+                shown[name]["entity"] = entity_id
     elif page == "screensaver":
         time_format = settings.get(CONF_TIME_FORMAT) or "%H:%M"
         background = pp.screensaver(merge, settings, now, DEFAULT_SCREENSAVER, time_format)
@@ -522,10 +545,13 @@ def render(
     for comp in layout["components"]:
         what = shown.get(comp["name"])
         # Fixed icons of the TFT: the back button always, the home page icons only when the blueprint shows them.
+        drawn = what is not None and bool(set(what) & {"icon", "text", "picture", "crop", "fill", "level", "qr"})
         static = (
             comp.get("txt")
             if comp["name"] == "button_back"
             or (what is not None and set(what) == {"card"} and comp["name"].startswith("bt_"))
+            # A details page part that only got a colour keeps the TFT's own icon.
+            or (page in pd.PAGES and what is not None and not drawn and _is_glyph(str(comp.get("txt") or "")))
             else None
         )
         if what is None and not static:
@@ -560,7 +586,9 @@ def render(
     }
 
 
-async def async_page_calls(hass: HomeAssistant, settings: Mapping[str, Any], page: str, now: datetime) -> list[Call]:
+async def async_page_calls(
+    hass: HomeAssistant, settings: Mapping[str, Any], page: str, now: datetime, entity: str = ""
+) -> list[Call]:
     """The firmware actions the integration sends when the panel opens one of the ACTION_PAGES."""
     if page in pp.WEATHER_PAGES:
         weather = resolve_weather(settings, sorted(hass.states.async_entity_ids("weather")))
@@ -568,6 +596,12 @@ async def async_page_calls(hass: HomeAssistant, settings: Mapping[str, Any], pag
         return weather_calls(hass, settings, page, weather or "", kind, forecast, now)
     if page == "utilities":
         return utilities_calls(hass, settings)
+    if page == "climate" and (climate := str(entity or climate_entity(settings))):
+        rules: Mapping[str, str] = (await async_get_preview_data(hass))["icon_rules"]
+        calls: list[Call] = []
+        for item in page_values(settings, "climate", climate):
+            calls += value_calls(hass, settings, item, lambda st, own: entity_icon(st, rules, own), constructor=True)
+        return calls
     return []
 
 
@@ -581,5 +615,9 @@ async def async_render(
 ) -> dict[str, Any]:
     """render(), with the firmware actions of the page when it needs them (weather forecasts are asked here)."""
     now = now or dt_util.now()
-    calls = await async_page_calls(hass, settings, page, now) if page in ACTION_PAGES else None
+    calls = (
+        await async_page_calls(hass, settings, page, now, str((panel or {}).get("entity") or ""))
+        if page in (*ACTION_PAGES, "climate")
+        else None
+    )
     return render(hass, data, settings, page, now, panel, calls)

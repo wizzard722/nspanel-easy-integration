@@ -89,6 +89,12 @@ def play(
             put(component, color=rgb_hex(data.get("color")))
         elif action == "component_val" and target == "mem" and component == "weather_icon":
             put("weather_icon", picture=picture_url(int(data["val"])))
+        elif action == "components_visibility" and target == page:
+            for name in data.get("ids") or []:
+                if data.get("visible"):
+                    put(str(name))
+                else:
+                    hide(str(name))
         elif action == "utilities_group_refresh":
             group = str(data.get("group_id", ""))
             if data.get("value1"):
