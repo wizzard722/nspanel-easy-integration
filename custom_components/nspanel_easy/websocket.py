@@ -257,6 +257,7 @@ async def ws_profiles(hass: HomeAssistant, connection: ActiveConnection, msg: di
             "name": profile["name"],
             "settings": editable(merge_settings(profile["settings"], {})),
             "panels": [e.entry_id for e in _entries(hass) if e.data.get(CONF_PROFILE_ID) == profile_id],
+            "areas": store.areas(profile_id),
         }
         for profile_id, profile in store.profiles.items()
     ]
@@ -286,6 +287,9 @@ async def ws_profile_create(hass: HomeAssistant, connection: ActiveConnection, m
     else:
         settings = store.get_settings(msg["copy_from"]) if "copy_from" in msg else {}
     profile_id = await store.async_create(msg["name"], settings)
+    # A profile made for a room is that room's profile, unless the room already has one (ADR 0030).
+    if "template" in msg and (area_id := msg.get("area_id")) and store.for_area(area_id) is None:
+        await store.async_set_areas(profile_id, [area_id])
     connection.send_result(msg["id"], {"profile_id": profile_id})
 
 
@@ -309,6 +313,7 @@ def ws_template_preview(hass: HomeAssistant, connection: ActiveConnection, msg: 
         vol.Required("profile_id"): str,
         vol.Optional("name"): vol.All(str, vol.Strip, vol.Length(min=1, max=64)),
         vol.Optional("settings"): SETTINGS_SCHEMA,
+        vol.Optional("areas"): [str],
     }
 )
 @require_admin
@@ -324,6 +329,8 @@ async def ws_profile_save(hass: HomeAssistant, connection: ActiveConnection, msg
         await store.async_rename(profile_id, msg["name"])
     if msg.get("settings"):
         await store.async_update_settings(profile_id, msg["settings"])
+    if "areas" in msg:
+        await store.async_set_areas(profile_id, msg["areas"])
     connection.send_result(msg["id"], {"settings": editable(merge_settings(store.get_settings(profile_id), {}))})
 
 

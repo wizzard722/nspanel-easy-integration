@@ -13,7 +13,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType
 
-from . import upstream
+from . import rooms, upstream
 from .const import CONF_DEVICE_ID, CUSTOM_MODEL, DEVICE_MODELS, DOMAIN
 from .coordinator import NSPanelCoordinator
 from .custom_coordinator import CustomPanelCoordinator
@@ -43,6 +43,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         device = dr.async_get(hass).async_get(event.data["device_id"])
         if device is not None:
             async_discover_device(hass, device)
+        if event.data["action"] == "update" and "area_id" in event.data.get("changes", {}):
+            hass.async_create_task(rooms.async_follow_area(hass, event.data["device_id"]))
 
     hass.bus.async_listen(dr.EVENT_DEVICE_REGISTRY_UPDATED, _device_registry_updated)
     for device in list(dr.async_get(hass).devices.values()):

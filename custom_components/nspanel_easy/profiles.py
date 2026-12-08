@@ -79,6 +79,26 @@ class ProfileStore:
             self._notify(profile_id)
         async_dispatcher_send(self.hass, SIGNAL_PANELS_UPDATED)
 
+    def areas(self, profile_id: str | None) -> list[str]:
+        """The rooms (areas) this profile is for (ADR 0030)."""
+        profile = self._profiles.get(profile_id or "")
+        return list(profile.get("areas", [])) if profile else []
+
+    def for_area(self, area_id: str | None) -> str | None:
+        """The profile of a room, if one is linked to it."""
+        if not area_id:
+            return None
+        return next((pid for pid, p in self._profiles.items() if area_id in p.get("areas", [])), None)
+
+    async def async_set_areas(self, profile_id: str, areas: list[str]) -> None:
+        """Link rooms to a profile; a room has one profile, so other profiles lose these rooms."""
+        for pid, profile in self._profiles.items():
+            if pid != profile_id and profile.get("areas"):
+                profile["areas"] = [a for a in profile["areas"] if a not in areas]
+        self._profiles[profile_id]["areas"] = list(dict.fromkeys(areas))
+        await self._async_save()
+        async_dispatcher_send(self.hass, SIGNAL_PANELS_UPDATED)
+
     async def async_delete(self, profile_id: str) -> None:
         self._profiles.pop(profile_id)
         await self._async_save()

@@ -22,6 +22,7 @@ from .conftest import PREFIX
 TFT_PATH = cr.tft_path
 
 SOURCE = cr.SOURCE_URL.format(ref="main")
+PINNED = cr.SOURCE_URL.format(ref=cr.CUSTOM_REF)
 
 
 @pytest.fixture(autouse=True)
@@ -70,7 +71,7 @@ async def test_fetch_and_serve(
 async def test_tft_url(hass: HomeAssistant) -> None:
     assert cr.tft_url(hass) is None
     await async_process_ha_core_config(hass, {"internal_url": "http://192.168.1.2:8123"})
-    assert cr.tft_url(hass) == "http://192.168.1.2:8123/api/nspanel_easy/custom/main/nspanel_custom.tft"
+    assert cr.tft_url(hass) == f"http://192.168.1.2:8123/api/nspanel_easy/custom/{cr.CUSTOM_REF}/nspanel_custom.tft"
 
 
 async def test_display_upload_command(
@@ -81,7 +82,7 @@ async def test_display_upload_command(
     aioclient_mock: AiohttpClientMocker,
     hass_ws_client: WebSocketGenerator,
 ) -> None:
-    aioclient_mock.get(SOURCE, content=b"TFT")
+    aioclient_mock.get(PINNED, content=b"TFT")
     uploads: list[ServiceCall] = async_mock_service(hass, "esphome", f"{PREFIX}_upload_tft")
     assert await hass.config_entries.async_setup(config_entry.entry_id)
     await hass.async_block_till_done()
@@ -105,9 +106,9 @@ async def test_display_upload_command(
         assert await upload([config_entry.entry_id]) == {config_entry.entry_id: "no_url"}
     await async_process_ha_core_config(hass, {"internal_url": "http://192.168.1.2:8123"})
     assert await upload([config_entry.entry_id]) == {config_entry.entry_id: "started"}
-    assert uploads[-1].data["url"].endswith("/api/nspanel_easy/custom/main/nspanel_custom.tft")
+    assert uploads[-1].data["url"].endswith(f"/api/nspanel_easy/custom/{cr.CUSTOM_REF}/nspanel_custom.tft")
     aioclient_mock.clear_requests()
-    aioclient_mock.get(SOURCE, status=500)
-    path = cr.tft_path(hass, "main")
+    aioclient_mock.get(PINNED, status=500)
+    path = cr.tft_path(hass, cr.CUSTOM_REF)
     await hass.async_add_executor_job(path.unlink)
     assert await upload([config_entry.entry_id]) == {config_entry.entry_id: "download_failed"}

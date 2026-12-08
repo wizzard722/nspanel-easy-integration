@@ -93,6 +93,8 @@ firmware and changes nothing there.
     time (ADR 0028).
 18. **One set of rules, checked twice.** The editor checks a layout as the firmware's generator does, for quick
     feedback, and Python checks it again before saving, so a saved layout always builds (ADR 0029).
+19. **The room decides, the user can overrule.** A panel takes the profile of its room; a profile picked by hand is
+    never replaced (ADR 0030).
 
 ## Decisions
 

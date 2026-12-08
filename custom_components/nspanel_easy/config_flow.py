@@ -14,6 +14,7 @@ from homeassistant.core import callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import selector
 
+from . import templates
 from .const import (
     CONF_DATE_FORMAT,
     CONF_DEVICE_ID,
@@ -125,13 +126,15 @@ class NSPanelEasyConfigFlow(ConfigFlow, domain=DOMAIN):
                 if not name:
                     errors[CONF_PROFILE_NAME] = "profile_name_required"
                 else:
-                    profile_id = await store.async_create(
-                        name,
-                        {
-                            CONF_DATE_FORMAT: user_input.get(CONF_DATE_FORMAT, DEFAULT_SETTINGS[CONF_DATE_FORMAT]),
-                            CONF_TIME_FORMAT: user_input.get(CONF_TIME_FORMAT, DEFAULT_SETTINGS[CONF_TIME_FORMAT]),
-                        },
-                    )
+                    # In a room without a profile, the new profile is made for that room (ADR 0030).
+                    area_id = self._area_id()
+                    room_type = templates.suggest(self.hass, area_id) if area_id else None
+                    settings = templates.build(self.hass, room_type, area_id) if room_type else {}
+                    settings[CONF_DATE_FORMAT] = user_input.get(CONF_DATE_FORMAT, DEFAULT_SETTINGS[CONF_DATE_FORMAT])
+                    settings[CONF_TIME_FORMAT] = user_input.get(CONF_TIME_FORMAT, DEFAULT_SETTINGS[CONF_TIME_FORMAT])
+                    profile_id = await store.async_create(name, settings)
+                    if area_id and store.for_area(area_id) is None:
+                        await store.async_set_areas(profile_id, [area_id])
             if not errors:
                 return self.async_create_entry(
                     title=self._name,
@@ -141,10 +144,16 @@ class NSPanelEasyConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="profile",
             data_schema=self.add_suggested_values_to_schema(
-                _profile_schema(store.profiles, default=NEW_PROFILE), {CONF_PROFILE_NAME: self._name}
+                # The room's profile when the panel's room has one (ADR 0030)
+                _profile_schema(store.profiles, default=store.for_area(self._area_id()) or NEW_PROFILE),
+                {CONF_PROFILE_NAME: self._name},
             ),
             errors=errors,
         )
+
+    def _area_id(self) -> str | None:
+        device = dr.async_get(self.hass).async_get(self._device_id or "")
+        return device.area_id if device else None
 
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         entry = self._get_reconfigure_entry()

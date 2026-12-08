@@ -3,12 +3,13 @@
 # NSPanel Easy – Home Assistant integration
 
 A Home Assistant integration for Sonoff NSPanels running the [NSPanel Easy](https://github.com/edwardtfn/NSPanel-Easy)
-firmware. It replaces the NSPanel Easy blueprint: no more automation per panel, but setup through
-**Devices & services**, shared **profiles** for many panels, and an **NSPanels** page in the sidebar.
+firmware, and for NSPanels with the [NSPanel custom firmware](https://github.com/wizzard722/nspanel-custom-firmware).
+It replaces the NSPanel Easy blueprint: no more automation per panel, but setup through **Devices & services**,
+shared **profiles** for many panels and rooms, and an **NSPanels** page in the sidebar.
 
-> Status: v0.10.x. The home page (weather, temperatures, values, buttons), chips, button and entity pages,
-> details pages, climate, weather pages, QR code, hardware buttons, screensaver, date/time and icons work. All panels and profiles are set up on the NSPanels page. The other panel pages follow; see
-> [Known limitations](#known-limitations).
+> Status: v0.27. NSPanel Easy panels: the home page, chips, button and entity pages, details, climate, weather,
+> QR code, hardware buttons, screensaver, date/time and icons work. Custom firmware panels (v0.9.0): all pages and
+> features are built; they still need testing on a real panel. See [Known limitations](#known-limitations).
 
 ## What it does
 
@@ -19,12 +20,18 @@ firmware. It replaces the NSPanel Easy blueprint: no more automation per panel, 
 - Checks the firmware and API version and reports problems in **Repairs**, as well as a panel that stays
   offline for 15 minutes and a panel whose firmware is older than the newest NSPanel Easy release.
 - An **NSPanels** page in the sidebar with all panels at a glance.
+- Rooms: a panel takes the profile of the room it hangs in.
+- One `nspanel_easy.notify` action for messages on one, several or all panels.
+- A second driver for the custom firmware, with its own pages, alarm, timer, thermostat, display updates from Home
+  Assistant and an HMI editor.
 
 ### Use cases
 
 - Twelve panels in a house with three profiles: *Living areas*, *Bedrooms* and *Annex*.
 - One panel in the living room with its own lights on button page 1, everything else from the profile.
 - After a change to a profile, every panel with that profile fetches its new settings.
+- A panel moved from the hall to the kitchen shows the kitchen's buttons.
+- The doorbell rings: every panel shows it on top of other messages, with a button to open the door.
 
 ## Supported devices
 
@@ -32,7 +39,7 @@ firmware. It replaces the NSPanel Easy blueprint: no more automation per panel, 
 | --- | --- |
 | Sonoff NSPanel (EU/US, landscape) with NSPanel Easy firmware ≥ 2026.11.18 | Yes |
 | NSPanel with older NSPanel Easy firmware | No: update the firmware first |
-| Sonoff NSPanel EU with the [NSPanel custom firmware](https://github.com/wizzard722/nspanel-custom-firmware) (API 1) | Yes, first version: home slots, grid pages, temperatures and weather, taps and hardware buttons, live profile changes (ADR 0023) |
+| Sonoff NSPanel EU with the [NSPanel custom firmware](https://github.com/wizzard722/nspanel-custom-firmware) v0.9.0 (API 1) | Yes, see [Panels with the custom firmware](#panels-with-the-custom-firmware) (ADR 0023) |
 | NSPanel Pro, or an NSPanel with other firmware | No |
 
 The integration follows NSPanel Easy **v2026.12.0**, API version **4.0** (see `upstream.json`).
@@ -53,8 +60,8 @@ Requirements: Home Assistant 2026.11 or newer, and the panel must already be in 
 
 | Field | Description |
 | --- | --- |
-| NSPanel device | The panel's ESPHome device (model `NSPanel-Easy`). |
-| Profile | An existing profile, or *New profile*. |
+| NSPanel device | The panel's ESPHome device (model `NSPanel-Easy` or `nspanel-custom-firmware`). |
+| Profile | An existing profile, or *New profile*. The profile of the panel's room is suggested; a new profile in a room is built for that room (see *Rooms*). |
 | Name of the new profile | Only for a new profile. |
 | Date format, Time format | `strftime` format, for example `%A, %d.%m` and `%H:%M`. Only for a new profile. |
 
@@ -149,6 +156,7 @@ After installation **NSPanels** appears in the Home Assistant sidebar, with all 
 - **General** tab (administrators): **Only administrators see this page**. Off (default): every user sees the
   overview and only administrators can change anything. On: the page disappears from other users' sidebar and
   its websocket commands refuse them. **Take over from the blueprint**: see *Coming from the blueprint*.
+  **HMI editor (custom firmware)**: see *Panels with the custom firmware*.
 - **Diagnostics** tab: one row per panel with firmware, the API version the panel reports, compatibility, its
   last message, when the settings were last sent and the number of errors. Panels with errors come first; a
   row opens the panel's own Diagnostics tab.
@@ -178,7 +186,19 @@ fans (button pages), chips, climate entity, temperature sensor and, for the hall
 sensor that wakes the panel. Before you create it, the page lists the devices it found in the area and what
 the profile will get; an area without a chosen room type gets one that fits its name or its devices. Without a
 name the profile is named after the area. The NSPanels' own relays are
-left out. Afterwards it is an ordinary profile.
+left out. Afterwards it is an ordinary profile, linked to the area as its room (see below).
+
+### Rooms
+
+A profile can belong to one or more **rooms** (Home Assistant areas); set them under the profile's name in the
+editor. A room belongs to one profile. Then:
+
+- Setting up a panel in that room suggests the room's profile. *New profile* in a room without one builds it from
+  the room type that fits the room and links it.
+- A panel whose device moves to another room takes that room's profile, if the panel used a room profile. A
+  profile you picked for its own sake (without rooms) is never replaced.
+
+See ADR 0030.
 
 ### Editing a profile
 
@@ -287,6 +307,35 @@ profile uses the profile's settings; a panel's preview includes its own settings
 
 Settings are validated by the integration (entity ids, at most 4 values, 7 chips, 4 button pages of 8 buttons).
 
+## Panels with the custom firmware
+
+The [NSPanel custom firmware](https://github.com/wizzard722/nspanel-custom-firmware) is an own ESPHome firmware and
+Nextion display for the NSPanel EU, made to be driven by this integration (ADR 0023). The panel only draws; the
+integration fills it from the same profiles as NSPanel Easy panels. The device model `nspanel-custom-firmware`
+picks this driver. Screens: see the [mockups](https://github.com/wizzard722/nspanel-custom-firmware#mockups).
+
+What the integration does for it:
+
+- **Pages**: home (room name, 7 chips, clock, weather, 4 values, 7 buttons, hardware button bars), button pages,
+  entity pages, weather (5 days), details with controls, QR code, utilities (energy, water, waste) and a 24-hour
+  graph behind each home value.
+- **Custom firmware card** in the editor: theme by name (`default-dark`, `graphite`, and for the white panel
+  `linen`, `frost`, `sage`, `light`, `light-blue`, `sand`) or own colours, language, brightness by day and night,
+  screen off, clock screensaver, back to home, kitchen timer, thermostat relay and temperature offset, alarm
+  entity with exit and entry delay.
+- **Alarm**: the panel's keypad arms and disarms the chosen alarm; the code goes straight to the alarm and is never
+  stored or logged. Arming and entry show a countdown.
+- **Messages**: `nspanel_easy.notify` (below) with priority, sound, an action button and the
+  `nspanel_easy_message_closed` event.
+- **RoomControl alarm clocks** of the panel's room: a ringing clock shows a message; Stop or a long press stops it.
+- **Display file**: Home Assistant serves the display file of the pinned firmware release (now v0.9.0) itself;
+  **Upload display** on the NSPanels page updates one panel or the selected ones over the local network (ADR 0028).
+  Firmware updates go through the ESPHome Device Builder, as for NSPanel Easy.
+- **HMI editor** (General tab): move and resize the components of each screen and change their font on a
+  480 x 320 canvas, with the strip behind the EU bezel marked. Problems (outside the screen, overlapping touch
+  areas) show at once and block saving. **Download overrides.json**, put it in `layout/` of the firmware
+  repository, and its CI builds your display file (ADR 0029).
+
 ## Entities
 
 | Entity | Kind | Description |
@@ -389,8 +438,10 @@ don't ask at the same moment.
 
 - Own actions run as a script of the integration, with the panel event as `nspanel_event`; they are not shown
   in the automation traces.
-- The alarm page (code, arm and disarm) is handled by the panel firmware itself; the integration only sends the
-  page's snapshot.
+- NSPanel Easy panels: the alarm page (code, arm and disarm) is handled by the panel firmware itself; the
+  integration only sends the page's snapshot.
+- Custom firmware panels: the live preview still draws the NSPanel Easy layout, and the HMI editor exports a file
+  for the firmware repository instead of building the display file itself.
 - Taking over from the blueprint reads `automations.yaml`; blueprint automations kept in YAML packages are not
   found.
 - The live preview covers the home page, the four button pages and the four entity pages, not the weather pages.
