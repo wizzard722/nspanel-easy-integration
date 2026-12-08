@@ -18,6 +18,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
+from . import custom_alarm as ca
 from . import custom_details as cd
 from . import custom_firmware as cf
 from . import home_values as hv
@@ -132,6 +133,10 @@ class CustomPanelCoordinator(NSPanelCoordinator):
                 self._stop_graph()
         elif event_type == "detail":
             await self._detail_tap(data)
+        elif event_type == "alarm":
+            await self._alarm_mode(data)
+        elif event_type == "timer":
+            self._record("timer", f"{data.get('state') or ''} {data.get('seconds') or ''}".strip())
         elif event_type == "notify_closed":
             self._record("notification", f"{data.get('notify_id') or ''} {data.get('reason') or ''}".strip())
 
@@ -160,6 +165,8 @@ class CustomPanelCoordinator(NSPanelCoordinator):
         await self._call(*cf.qrcode_call(cfg, self._qr_value(cfg)), 0)
         for action, data in cf.utilities_calls(cfg, self._state, self._get_attr, self._decimals):
             await self._call(action, data, 0)
+        if alarm := ca.alarm_entity(cfg):
+            await self._call(*self._alarm_call(alarm), 0)
         await self._call(*calls[-1], 0)
         self._track_states(cfg, weather)
         self.last_settings_sent = datetime.now(UTC)
@@ -241,6 +248,30 @@ class CustomPanelCoordinator(NSPanelCoordinator):
     def _stop_details(self) -> None:
         self._stop_details_tracking()
         self._details = None
+
+    # ----- alarm (firmware ADR 0034) -----
+
+    def _alarm_call(self, entity: str) -> tuple[str, dict[str, Any]]:
+        state = self.hass.states.get(entity)
+        title = self._friendly_name(entity) or entity
+        return ca.alarm_call(title, state.state if state else None, state.attributes if state else {}, self._language())
+
+    async def _alarm_mode(self, data: Mapping[str, Any]) -> None:
+        """A mode chosen on the alarm page: the alarm's service, with the code typed (checked by the alarm)."""
+        entity = ca.alarm_entity(self.settings)
+        service = ca.service(str(data.get("mode") or ""))
+        if not entity or service is None:
+            return
+        payload: dict[str, Any] = {"entity_id": entity}
+        if code := str(data.get("code") or ""):
+            payload["code"] = code
+        try:
+            await self.hass.services.async_call("alarm_control_panel", service, payload, blocking=True)
+        except HomeAssistantError as err:
+            self._record("action_failed", f"{service} {entity}: {err}", error=True)
+            await self._call(*self._alarm_call(entity), 0)  # show the state again, e.g. after a wrong code
+            return
+        self._record("button", f"{service} {entity} (alarm page)")  # the code is never logged
 
     # ----- home values: graph or details (firmware ADR 0030) -----
 
@@ -350,7 +381,7 @@ class CustomPanelCoordinator(NSPanelCoordinator):
         self._rows = cf.entity_rows(cfg)
         self._utilities = cf.utility_entities(cfg)
         self._wake = set(screen.wake_up_sensors(cfg))
-        extra = {e for e in (weather, cf.qrcode_entity(cfg)) if e}
+        extra = {e for e in (weather, cf.qrcode_entity(cfg), ca.alarm_entity(cfg)) if e}
         entities = sorted(set(self._slots) | texts | home | set(self._rows) | set(self._utilities) | self._wake | extra)
         if not entities:
             return
@@ -384,6 +415,12 @@ class CustomPanelCoordinator(NSPanelCoordinator):
             await self._send_weather(cfg, weather)
         if entity == cf.qrcode_entity(cfg):
             await self._call(*cf.qrcode_call(cfg, self._qr_value(cfg)), 0)
+        if entity == ca.alarm_entity(cfg):
+            await self._call(*self._alarm_call(entity), 0)
+            if (countdown := ca.countdown_call(self._state(entity), cfg, self._language())) is not None:
+                await self._call(*countdown, 0)
+            if self._state(entity) == "triggered":
+                await self._call("alarm_open", {}, 0)
         if indexes := self._utilities.get(entity):
             groups = ut.utilities(cfg)["groups"]
             for index in indexes:

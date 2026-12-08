@@ -42,6 +42,9 @@ CONF_HOME_AFTER_S = "custom_home_after_s"
 CONF_NIGHT_BRIGHTNESS = "custom_night_brightness"
 CONF_NIGHT_FROM = "custom_night_from"  # "HH:MM"; equal to custom_night_to (or unset) = no night brightness
 CONF_NIGHT_TO = "custom_night_to"
+CONF_TIMER = "custom_timer"  # kitchen timer page in the page ring
+CONF_THERMOSTAT_RELAY = "custom_thermostat_relay"  # 0 = no thermostat on the panel, 1 or 2 = its relay
+CONF_TEMP_OFFSET = "custom_temp_offset"
 CONF_IDLE_S = "custom_idle_s"  # clock screensaver after this many seconds without a touch (0 = off)
 
 CUSTOM_ENTITY_PAGES = 4
@@ -736,6 +739,17 @@ def night_call(settings: Mapping[str, Any]) -> Call:
     )
 
 
+def feature_calls(settings: Mapping[str, Any]) -> list[Call]:
+    """Kitchen timer, thermostat and calibration (firmware ADR 0032, 0033)."""
+    relay = int(settings.get(CONF_THERMOSTAT_RELAY, 0) or 0)
+    offset = _float(settings.get(CONF_TEMP_OFFSET))
+    return [
+        ("timer_page", {"enabled": bool(settings.get(CONF_TIMER))}),
+        ("thermostat", {"relay": relay if relay in (1, 2) else 0}),
+        ("calibration", {"offset": max(-10.0, min(offset or 0.0, 10.0))}),
+    ]
+
+
 def screensaver_call(settings: Mapping[str, Any]) -> Call:
     return ("screensaver", {"idle_s": int(settings.get(CONF_IDLE_S, 0) or 0)})
 
@@ -762,6 +776,7 @@ def config_calls(
         *home_calls(settings, get_state, get_attr, get_decimals or (lambda _e: None), relays),
         screensaver_call(settings),
         night_call(settings),
+        *feature_calls(settings),
         ("config_done", {"version": version}),
     ]
 

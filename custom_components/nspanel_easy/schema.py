@@ -103,6 +103,12 @@ GROUPS: dict[str, list[str]] = {
         "custom_night_brightness",
         "custom_night_from",
         "custom_night_to",
+        "custom_timer",
+        "custom_thermostat_relay",
+        "custom_temp_offset",
+        "custom_alarm_entity",
+        "custom_alarm_exit_s",
+        "custom_alarm_entry_s",
     ],
     "datetime": [CONF_DATE_FORMAT, CONF_TIME_FORMAT, CONF_COMPACT_UNITS],
     "home": [
@@ -393,6 +399,12 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("custom_night_brightness"): vol.All(vol.Coerce(int), vol.Range(min=1, max=100)),
         vol.Optional("custom_night_from"): vol.Match(r"^\d{1,2}:\d{2}(:\d{2})?$"),
         vol.Optional("custom_night_to"): vol.Match(r"^\d{1,2}:\d{2}(:\d{2})?$"),
+        vol.Optional("custom_timer"): bool,
+        vol.Optional("custom_thermostat_relay"): vol.In([0, 1, 2]),
+        vol.Optional("custom_temp_offset"): vol.All(vol.Coerce(float), vol.Range(min=-10, max=10)),
+        vol.Optional("custom_alarm_entity"): vol.Any("", vol.Match(r"^alarm_control_panel\.\w+$")),
+        vol.Optional("custom_alarm_exit_s"): vol.All(vol.Coerce(int), vol.Range(min=1, max=3600)),
+        vol.Optional("custom_alarm_entry_s"): vol.All(vol.Coerce(int), vol.Range(min=1, max=3600)),
     }
 )
 

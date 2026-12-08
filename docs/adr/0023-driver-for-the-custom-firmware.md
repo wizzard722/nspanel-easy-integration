@@ -50,6 +50,12 @@ integration speaks only the NSPanel Easy contract.
 - Screen (firmware ADR 0031): `custom_night_brightness`, `custom_night_from` and `custom_night_to` map to `night`
   (the panel switches by itself); the existing wake-up sensors call `wake` when one turns on. Child lock and
   cleaning mode are entities of the panel itself (a switch and a button), so they need no driver.
+- Timer, thermostat and alarm (firmware ADR 0032-0034): `custom_timer` maps to `timer_page`, timer events are
+  logged; `custom_thermostat_relay` and `custom_temp_offset` map to `thermostat` and `calibration`;
+  `custom_alarm_entity` maps to `alarm` (state in the display language, arm modes the alarm supports, disarm while
+  armed), `arming`/`pending` start `countdown` with `custom_alarm_exit_s`/`custom_alarm_entry_s` and other states
+  cancel it, `triggered` opens the alarm page. An `alarm` event calls the alarm's service with the code; the code is
+  never stored or logged (`custom_alarm.py`).
 - Later features of the custom firmware (alarm, timers, ...) need driver work here, with tests.
 - Pages of the sidebar that draw the NSPanel Easy screen show the Easy layout for a custom panel until the custom
   firmware has its own preview.
