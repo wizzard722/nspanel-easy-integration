@@ -60,6 +60,9 @@ CONF_BUTTON_PAGES = "button_pages"
 CONF_ICON_SIZE = "button_icon_size"
 CONF_TEMPERATURE_UNIT = "temperature_unit"
 CONF_DECIMAL_SEPARATOR = "decimal_separator"
+# Colour of the panel's housing (the NSPanel comes in black and in white), for the drawings of the panel.
+CONF_HOUSING_COLOR = "housing_color"
+HOUSING_COLORS = ("black", "white")
 CONF_BACK_FONT = "button_back_font"
 
 DEFAULT_SETTINGS: dict[str, Any] = {

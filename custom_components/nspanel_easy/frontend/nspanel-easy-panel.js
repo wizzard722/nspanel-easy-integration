@@ -312,10 +312,13 @@ const screenSvg = (r, live = false) => {
     }
     return `<g${card}>${box}${content}${it.card || live ? `<rect x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" fill="transparent" />` : ""}</g>`;
   });
-  return `<svg class="pv-screen" viewBox="0 0 ${r.width} ${r.height}" xmlns="http://www.w3.org/2000/svg" font-family="Sarasa Gothic, Noto Sans, Roboto, sans-serif">
+  const svg = `<svg class="pv-screen" viewBox="0 0 ${r.width} ${r.height}" xmlns="http://www.w3.org/2000/svg" font-family="Sarasa Gothic, Noto Sans, Roboto, sans-serif">
       <rect width="${r.width}" height="${r.height}" rx="8" fill="${esc(r.background)}" />${
         r.background_picture ? `<image href="${esc(r.background_picture)}" width="${r.width}" height="${r.height}" />` : ""
       }${parts.join("")}</svg>`;
+  // The screen in the panel's housing, black or white as the user chose; the two hardware buttons below it.
+  const housing = r.housing === "white" ? "white" : "black";
+  return `<div class="pv-housing pv-housing-${housing}">${svg}<div class="pv-keys"><span></span><span></span></div></div>`;
 };
 
 /** Only shrink texts that are too wide; SVG textLength would also stretch short ones. */
@@ -1824,6 +1827,9 @@ Object.assign(TEXTS.en, {
   f_time_color: "Time colour",
   f_temperature_unit: "Temperature unit",
   f_decimal_separator: "Decimal separator",
+  f_housing_color: "Panel colour (housing)",
+  o_black: "Black",
+  o_white: "White",
   f_button_icon_size: "Icon size on button pages",
   f_button_back_font: "Back button size",
   f_climate_button_font: "Climate page button size",
@@ -2086,6 +2092,9 @@ Object.assign(TEXTS.nl, {
   f_time_color: "Kleur tijd",
   f_temperature_unit: "Temperatuureenheid",
   f_decimal_separator: "Decimaalteken",
+  f_housing_color: "Kleur paneel (behuizing)",
+  o_black: "Zwart",
+  o_white: "Wit",
   f_button_icon_size: "Icoongrootte op knoppenpagina's",
   f_button_back_font: "Grootte terugknop",
   f_climate_button_font: "Grootte knoppen klimaatpagina",
@@ -2684,12 +2693,13 @@ const CARDS = [
     id: "display",
     icon: "mdi:palette-outline",
     tone: "info",
-    keys: ["date_color", "time_color", "temperature_unit", "decimal_separator", "button_icon_size", "button_back_font", "climate_button_font", "entities_icon", "entities_icon_color", "indoor_temp_icon", "indoor_temp_icon_color"],
+    keys: ["date_color", "time_color", "temperature_unit", "decimal_separator", "housing_color", "button_icon_size", "button_back_font", "climate_button_font", "entities_icon", "entities_icon_color", "indoor_temp_icon", "indoor_temp_icon_color"],
     fields: [
       { ...plain("date_color", COLOR), get: (s) => s.date_color ?? [255, 255, 255], set: (s, v) => (s.date_color = rgb(v)) },
       { ...plain("time_color", COLOR), get: (s) => s.time_color ?? [255, 255, 255], set: (s, v) => (s.time_color = rgb(v)) },
       { key: "temperature_unit", selector: { select: { options: ["\u00b0C", "\u00b0F"], mode: "dropdown" } }, get: (s) => s.temperature_unit || "\u00b0C", set: (s, v) => (s.temperature_unit = v || "\u00b0C") },
       { key: "decimal_separator", selector: { select: { options: [".", ","], mode: "dropdown" } }, get: (s) => s.decimal_separator || ".", set: (s, v) => (s.decimal_separator = v || ".") },
+      { key: "housing_color", selector: { select: { options: ["black", "white"], mode: "dropdown" } }, labels: { black: "o_black", white: "o_white" }, get: (s) => s.housing_color || "black", set: (s, v) => (s.housing_color = v || "black") },
       numberSelect("button_icon_size", [7, 8, 10], 8, { 7: "o_px24", 8: "o_px32", 10: "o_px48" }),
       numberSelect("button_back_font", [7, 8, 10], 8, { 7: "o_px24", 8: "o_px32", 10: "o_px48" }),
       numberSelect("climate_button_font", [7, 8, 10], 8, { 7: "o_px24", 8: "o_px32", 10: "o_px48" }),
@@ -3955,6 +3965,13 @@ const STYLE = `
   .pv-compare input { margin: 0; }
   .pv-screens { position: relative; touch-action: pan-y; user-select: none; }
   .pv-screen { width: 100%; height: auto; display: block; border-radius: 8px; background: #000; aspect-ratio: 3 / 2; }
+  .pv-housing { border-radius: 16px; padding: 6%; padding-bottom: 3%; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); }
+  .pv-housing-black { background: #1b1c1f; border: 1px solid #2c2e33; }
+  .pv-housing-white { background: #f3f3f1; border: 1px solid #d6d6d2; }
+  .pv-keys { display: grid; grid-template-columns: 1fr 1fr; gap: 6%; padding: 5% 4% 2%; }
+  .pv-keys span { height: 6px; border-radius: 3px; }
+  .pv-housing-black .pv-keys span { background: #33363c; }
+  .pv-housing-white .pv-keys span { background: #d8d8d4; }
   .pv-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .pv-pair figure { margin: 0; }
   .pv-pair figcaption { text-align: center; font-size: 12px; color: var(--secondary-text-color); }

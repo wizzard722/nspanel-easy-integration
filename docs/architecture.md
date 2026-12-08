@@ -85,6 +85,7 @@ firmware and changes nothing there.
 13. **One integration, a driver per firmware.** Profiles, the page, health and the button logic are shared; only
     the translation into a firmware's actions and events differs per driver. The device model picks the driver
     (ADR 0023).
+14. **Draw the panel as it hangs.** Every drawing of a panel uses its housing colour, black or white (ADR 0024).
 
 ## Decisions
 

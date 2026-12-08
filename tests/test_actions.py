@@ -53,6 +53,7 @@ def test_schema() -> None:
             "date_color": [1, 1, 1],
             "temperature_unit": "°F",
             "decimal_separator": ",",
+            "housing_color": "white",
             "button_icon_size": 10,
             "entities_icon": "mdi:list-box",
         }
@@ -62,6 +63,7 @@ def test_schema() -> None:
         {"hardware": {"left": {"hold_select": "x"}}},
         {"button_pages": [{"buttons": [{"entity": "light.a", "action": [{"nonsense": 1}]}]}]},
         {"decimal_separator": ".."},
+        {"housing_color": "red"},
         {"home_buttons": [{}] * 8},
     ):
         with pytest.raises(vol.Invalid):

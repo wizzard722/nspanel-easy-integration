@@ -35,6 +35,7 @@ from .const import (
     CONF_DETAILS_DEBOUNCE,
     CONF_DETAILS_INTERVAL,
     CONF_HOME_VALUES,
+    CONF_HOUSING_COLOR,
     CONF_ICON_COLOR_OFF,
     CONF_ICON_COLOR_ON,
     CONF_ICON_SIZE,
@@ -55,6 +56,7 @@ from .const import (
     CONF_TIME_FORMAT,
     CONF_WEATHER,
     HOME_VALUE_COUNT,
+    HOUSING_COLORS,
 )
 from .details import CONF_TAP_BEHAVIOR, TAP_DETAILS, TAP_TOGGLE
 from .entity_pages import (
@@ -123,6 +125,7 @@ GROUPS: dict[str, list[str]] = {
         CONF_TIME_COLOR,
         CONF_TEMPERATURE_UNIT,
         CONF_DECIMAL_SEPARATOR,
+        CONF_HOUSING_COLOR,
         CONF_ICON_SIZE,
         CONF_BACK_FONT,
         CONF_CLIMATE_BUTTON_FONT,
@@ -294,6 +297,7 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional(CONF_TIME_COLOR): _COLOR,
         vol.Optional(CONF_TEMPERATURE_UNIT): vol.In(["°C", "°F"]),
         vol.Optional(CONF_DECIMAL_SEPARATOR): vol.All(str, vol.Length(min=1, max=1)),
+        vol.Optional(CONF_HOUSING_COLOR): vol.In(HOUSING_COLORS),
         vol.Optional(CONF_ICON_SIZE): _FONT,
         vol.Optional(CONF_BACK_FONT): _FONT,
         vol.Optional(CONF_CLIMATE_BUTTON_FONT): _FONT,

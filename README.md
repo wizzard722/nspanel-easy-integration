@@ -82,7 +82,7 @@ integration entry only points there. Settings belong to a profile; a panel can h
 | | Buttons | Up to 8 buttons: entity, name, icon, colour, confirm, state from another entity and own actions on a tap (run in addition). A short press toggles (light, switch, cover, scene, script, ...). |
 | Home page buttons | Buttons, Icon size | The 7 buttons of the home page (entity, name, icon, confirm). |
 | Hardware buttons and relays | Left/right button, bars, labels, relays | Entity, label, colour, bar; own actions on a click (in addition), a double click and a hold (*custom*). Relay local fallback and chip icons. |
-| Colours, units and fonts | Date/time colour, temperature unit, decimal separator, sizes | The panel-wide display options. |
+| Colours, units and fonts | Date/time colour, temperature unit, decimal separator, sizes, housing colour (black or white, for the drawings) | The panel-wide display options. |
 | Entity page 1–4 | Page title, Entities | Up to 8 entities with their value (rounded as in Home Assistant, states translated). |
 | Entity pages: display | Value alignment, Show icons | As the blueprint's entity page options. |
 | Climate | Main climate entity, Climate chip | Chip on the home page and the climate page. The panel's own thermostat is left to the panel. |

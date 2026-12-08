@@ -28,3 +28,4 @@ set the status to *Proposed* until it is accepted.
 | [0021](0021-backup-and-back-to-blueprint.md) | Backups, and always a way back to the blueprint | Accepted |
 | [0022](0022-write-a-missing-esphome-configuration.md) | Write a missing ESPHome configuration | Accepted |
 | [0023](0023-driver-for-the-custom-firmware.md) | A second driver for the NSPanel custom firmware | Accepted |
+| [0024](0024-housing-colour.md) | The panel's housing colour is a setting | Accepted |

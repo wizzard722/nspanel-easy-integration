@@ -80,6 +80,8 @@ async def test_render_pages(hass: HomeAssistant) -> None:
     }
     now = datetime(2026, 12, 7, 14, 5)
     home = render(hass, data, settings, "home", now)
+    assert home["housing"] == "black"
+    assert render(hass, data, {**settings, "housing_color": "white"}, "home", now)["housing"] == "white"
     items = _items(home)
     assert home["background"] == "#000000" and home["width"] == 480
     assert home["background_picture"] == "/nspanel_easy/frontend/pictures/picture-0000.png"
