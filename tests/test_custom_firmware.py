@@ -806,3 +806,42 @@ async def test_wake_on_motion_and_night(
     hass.states.async_set("binary_sensor.motion", "off")
     await hass.async_block_till_done()
     assert len(custom_calls["wake"]) == 1
+
+
+async def test_notify_service(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    custom_device: dr.DeviceEntry,
+    custom_calls: dict[str, list[ServiceCall]],
+    hass_storage_profiles: Any,
+) -> None:
+    notify = async_mock_service(hass, "esphome", f"{PREFIX}_notify")
+    await _setup(hass, config_entry)
+    await hass.services.async_call(
+        "nspanel_easy", "notify", {"title": "Doorbell", "level": "doorbell", "action": "Open door", "id": "door"}, True
+    )
+    assert notify[-1].data == {
+        "title": "Doorbell",
+        "message": "",
+        "level": "doorbell",
+        "priority": 70,
+        "timeout_s": 0,
+        "beep": True,
+        "action": "Open door",
+        "notify_id": "door",
+    }
+    await hass.services.async_call(
+        "nspanel_easy",
+        "notify",
+        {"config_entry_id": [config_entry.entry_id], "title": "Hi", "priority": 3, "beep": False},
+        True,
+    )
+    assert (notify[-1].data["priority"], notify[-1].data["beep"], notify[-1].data["level"]) == (3, False, "info")
+
+    closed: list[Any] = []
+    hass.bus.async_listen("nspanel_easy_message_closed", closed.append)
+    _event(hass, custom_device.id, type="notify_closed", reason="action", notify_id="door")
+    await hass.async_block_till_done()
+    assert closed[0].data["id"] == "door"
+    assert closed[0].data["reason"] == "action"
+    assert closed[0].data["device_id"] == custom_device.id

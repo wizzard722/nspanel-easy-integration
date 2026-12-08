@@ -77,6 +77,14 @@
       "options": {
         "new_profile": "New profile"
       }
+    },
+    "level": {
+      "options": {
+        "info": "Info",
+        "warning": "Warning",
+        "doorbell": "Doorbell",
+        "alarm": "Alarm"
+      }
     }
   },
   "entity": {
@@ -153,6 +161,48 @@
         "config_entry_id": {
           "name": "Panel",
           "description": "The NSPanel Easy entry of the panel."
+        }
+      }
+    },
+    "notify": {
+      "name": "Show a message",
+      "description": "Shows a message on panels. On the custom firmware messages queue by priority and can have an action button; the panel reports how a message was closed in the nspanel_easy_message_closed event.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Panels",
+          "description": "The panels; empty = all panels."
+        },
+        "title": {
+          "name": "Title",
+          "description": "The title of the message."
+        },
+        "message": {
+          "name": "Message",
+          "description": "The text of the message."
+        },
+        "level": {
+          "name": "Level",
+          "description": "Info, warning, doorbell or alarm: colour and sound."
+        },
+        "priority": {
+          "name": "Priority",
+          "description": "0-100; higher is shown first. Default by level: info 10, warning 50, doorbell 70, alarm 90."
+        },
+        "timeout": {
+          "name": "Close after",
+          "description": "Seconds after it is shown; 0 = until confirmed."
+        },
+        "beep": {
+          "name": "Sound",
+          "description": "Play the level's sound. Default: on for doorbell and alarm."
+        },
+        "action": {
+          "name": "Action button",
+          "description": "Label of a second button, e.g. Open door; empty = none."
+        },
+        "id": {
+          "name": "ID",
+          "description": "Replaces an earlier message with the same ID, and comes back in the closed event."
         }
       }
     }

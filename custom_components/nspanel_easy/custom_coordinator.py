@@ -31,6 +31,7 @@ from .coordinator import NSPanelCoordinator
 from .entity_pages import UNAVAILABLE, format_value
 from .hardware import ON_STATES, icon_char
 from .preview import async_get_preview_data, entity_icon, panel_entities
+from .services import EVENT_MESSAGE_CLOSED
 from .utilities import rgb565
 
 _LOGGER = logging.getLogger(__name__)
@@ -139,6 +140,15 @@ class CustomPanelCoordinator(NSPanelCoordinator):
             self._record("timer", f"{data.get('state') or ''} {data.get('seconds') or ''}".strip())
         elif event_type == "notify_closed":
             self._record("notification", f"{data.get('notify_id') or ''} {data.get('reason') or ''}".strip())
+            self.hass.bus.async_fire(
+                EVENT_MESSAGE_CLOSED,
+                {
+                    "device_id": self.device_id,
+                    "panel": self.name,
+                    "id": str(data.get("notify_id") or ""),
+                    "reason": str(data.get("reason") or ""),
+                },
+            )
 
     async def _send_config(self) -> None:
         cfg = self.settings
@@ -248,6 +258,10 @@ class CustomPanelCoordinator(NSPanelCoordinator):
     def _stop_details(self) -> None:
         self._stop_details_tracking()
         self._details = None
+
+    async def async_notify(self, message: Mapping[str, Any]) -> None:
+        """A message in the panel's queue (firmware ADR 0036)."""
+        await self._call("notify", dict(message), 0)
 
     # ----- alarm (firmware ADR 0034) -----
 

@@ -87,6 +87,8 @@ firmware and changes nothing there.
     (ADR 0023).
 14. **Draw the panel as it hangs.** Every drawing of a panel uses its housing colour, black or white (ADR 0024).
 15. **A theme is data.** A new theme is one named entry of colours; light themes go with the white panel (ADR 0025).
+16. **One action per intent.** An automation says what it wants (show a message) once; the drivers translate it for
+    each firmware (ADR 0026).
 
 ## Decisions
 

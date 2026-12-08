@@ -56,6 +56,8 @@ integration speaks only the NSPanel Easy contract.
   armed), `arming`/`pending` start `countdown` with `custom_alarm_exit_s`/`custom_alarm_entry_s` and other states
   cancel it, `triggered` opens the alarm page. An `alarm` event calls the alarm's service with the code; the code is
   never stored or logged (`custom_alarm.py`).
+- Messages (firmware ADR 0036, integration ADR 0026): `nspanel_easy.notify` maps to `notify` with level, priority,
+  timeout, sound, action button and id; `notify_closed` becomes `nspanel_easy_message_closed`.
 - Later features of the custom firmware (alarm, timers, ...) need driver work here, with tests.
 - Pages of the sidebar that draw the NSPanel Easy screen show the Easy layout for a custom panel until the custom
   firmware has its own preview.

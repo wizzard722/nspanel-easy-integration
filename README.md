@@ -309,6 +309,39 @@ data:
   config_entry_id: 01JXYZ...
 ```
 
+### `nspanel_easy.notify`
+
+Shows a message on one, several or all panels. On the custom firmware, messages wait in a queue by priority and can
+have an action button; NSPanel Easy shows the title and message only.
+
+| Field | Required | Description |
+| --- | --- | --- |
+| `config_entry_id` | No | The panels; empty sends to all panels. |
+| `title` | Yes | The title. |
+| `message` | No | The text. |
+| `level` | No | `info` (default), `warning`, `doorbell` or `alarm`: colour and sound. |
+| `priority` | No | 0-100, higher is shown first. Default by level: 10, 50, 70, 90. |
+| `timeout` | No | Seconds after it is shown before it closes; 0 (default) waits for a button. |
+| `beep` | No | Play the level's sound; default on for `doorbell` and `alarm`. |
+| `action` | No | Label of a second button, e.g. *Open door*. |
+| `id` | No | Replaces an earlier message with the same id; comes back in the event below. |
+
+When a message closes, the integration fires `nspanel_easy_message_closed` with `device_id`, `panel`, `id` and
+`reason` (`ok`, `action`, `timeout` or `cleared`):
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: nspanel_easy_message_closed
+    event_data:
+      id: doorbell
+      reason: action
+actions:
+  - action: lock.open
+    target:
+      entity_id: lock.front_door
+```
+
 ## Examples
 
 Resync all panels after Home Assistant starts:

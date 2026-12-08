@@ -30,3 +30,4 @@ set the status to *Proposed* until it is accepted.
 | [0023](0023-driver-for-the-custom-firmware.md) | A second driver for the NSPanel custom firmware | Accepted |
 | [0024](0024-housing-colour.md) | The panel's housing colour is a setting | Accepted |
 | [0025](0025-themes-for-the-custom-firmware.md) | Ready-made themes for the custom firmware, also for the white panel | Accepted |
+| [0026](0026-one-notify-action.md) | One notify action for all panels | Accepted |

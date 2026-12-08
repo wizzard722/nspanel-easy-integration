@@ -5,3 +5,52 @@ resync:
       selector:
         config_entry:
           integration: nspanel_easy
+
+notify:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: nspanel_easy
+    title:
+      required: true
+      example: "Doorbell"
+      selector:
+        text:
+    message:
+      selector:
+        text:
+          multiline: true
+    level:
+      default: info
+      selector:
+        select:
+          options:
+            - info
+            - warning
+            - doorbell
+            - alarm
+          translation_key: level
+    priority:
+      selector:
+        number:
+          min: 0
+          max: 100
+    timeout:
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 86400
+          unit_of_measurement: s
+    beep:
+      selector:
+        boolean:
+    action:
+      example: "Open door"
+      selector:
+        text:
+    id:
+      example: "doorbell"
+      selector:
+        text:
