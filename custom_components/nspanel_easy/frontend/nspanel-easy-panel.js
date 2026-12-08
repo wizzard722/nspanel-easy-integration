@@ -1317,7 +1317,7 @@ class NSPanelEasyPanel extends HTMLElement {
         const num = (k) => `<label>${k}<input type="number" class="hmi-num" data-hmi-key="${k}" value="${b[k]}" step="1" /></label>`;
         inspector = `
           <div class="hmi-insp">
-            <b>${esc(sel)}</b> <span class="note">${esc(comp.type)}${comp.touch ? ` · ${esc(this._t("hmi_touch"))}` : ""}</span>
+            <b>${esc(sel)}</b> <span class="note">${esc(comp.type)}${comp.touch ? ` \u00b7 ${esc(this._t("hmi_touch"))}` : ""}</span>
             <div class="hmi-fields">${["x", "y", "w", "h"].map(num).join("")}
               ${b.font ? `<label>${esc(this._t("hmi_font"))}<select class="hmi-font">${layout.fonts.map((f) => `<option ${f === b.font ? "selected" : ""}>${esc(f)}</option>`).join("")}</select></label>` : ""}
               <button class="primary ghost" data-act="hmi-reset" ${hmi.overrides[sel] ? "" : "disabled"}>${esc(this._t("hmi_reset"))}</button>
@@ -3125,7 +3125,7 @@ const CARDS = [
         get: (s) => String(s.custom_thermostat_relay ?? 0),
         set: (s, v) => (s.custom_thermostat_relay = Number(v) || 0),
       },
-      { ...plain("custom_temp_offset", { number: { min: -10, max: 10, step: 0.1, mode: "box", unit_of_measurement: "°C" } }), get: (s) => s.custom_temp_offset ?? 0 },
+      { ...plain("custom_temp_offset", { number: { min: -10, max: 10, step: 0.1, mode: "box", unit_of_measurement: "\u00b0C" } }), get: (s) => s.custom_temp_offset ?? 0 },
       entity("custom_alarm_entity", "alarm_control_panel"),
       { ...plain("custom_alarm_exit_s", { number: { min: 1, max: 3600, mode: "box", unit_of_measurement: "s" } }), get: (s) => s.custom_alarm_exit_s ?? 30 },
       { ...plain("custom_alarm_entry_s", { number: { min: 1, max: 3600, mode: "box", unit_of_measurement: "s" } }), get: (s) => s.custom_alarm_entry_s ?? 30 },

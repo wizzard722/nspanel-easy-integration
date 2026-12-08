@@ -7,6 +7,13 @@
   Screensaver, in the preview and in *Now on the panel*. Weather and utilities are drawn from the same actions
   the integration sends to the panel (ADR 0030). The QR code page shows only a sign of the code, not its text.
 - In *Now on the panel*, tapping the weather, utilities or QR code icon on the home page opens that page.
+- Also in this release (pull request #1): a driver for the NSPanel custom firmware with its own home, entity,
+  weather, details, QR code, utilities, alarm and screensaver pages, themes and housing colour, one notify action
+  for all panels, RoomControl alarm clocks, the display file served by Home Assistant and an HMI editor
+  (ADR 0023 to 0029).
+
+**Fixed**
+- The page bundle is ASCII again (two characters from pull request #1 are now escapes).
 
 ## v0.27.0 – 2026-12-07
 
