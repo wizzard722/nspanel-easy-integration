@@ -12,11 +12,13 @@ from datetime import UTC, datetime
 from typing import Any
 
 from homeassistant.core import Event, EventStateChangedData, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
+from . import custom_details as cd
 from . import custom_firmware as cf
 from . import home_values as hv
 from . import settings as s
@@ -24,9 +26,12 @@ from . import weather_pages as wp
 from .const import DOMAIN
 from .coordinator import NSPanelCoordinator
 from .entity_pages import UNAVAILABLE, format_value
+from .hardware import ON_STATES, icon_char
 from .preview import async_get_preview_data, entity_icon, panel_entities
+from .utilities import rgb565
 
 _LOGGER = logging.getLogger(__name__)
+DETAILS_PAGE = "30"  # page number of the details page in the page event
 
 
 class CustomPanelCoordinator(NSPanelCoordinator):
@@ -41,6 +46,8 @@ class CustomPanelCoordinator(NSPanelCoordinator):
         self._config_version = 0
         self._icon_rules: Any = {}
         self._rows: dict[str, list[tuple[int, int, Mapping[str, Any]]]] = {}
+        self._details: tuple[str, str] | None = None  # entity and own icon of the details page shown
+        self._details_unsub: Callable[[], None] | None = None
 
     async def async_start(self) -> None:
         self._unsubs.append(self.hass.bus.async_listen(cf.CUSTOM_EVENT, self._handle_event, self._event_filter))
@@ -51,6 +58,7 @@ class CustomPanelCoordinator(NSPanelCoordinator):
 
     async def async_stop(self) -> None:
         self._stop_tracking()
+        self._stop_details()
         await super().async_stop()
 
     @callback
@@ -110,6 +118,10 @@ class CustomPanelCoordinator(NSPanelCoordinator):
                 await self._handle_button_click(click)
         elif event_type == "page":
             self.current_page = str(data.get("page") or "")
+            if self.current_page != DETAILS_PAGE:
+                self._stop_details()
+        elif event_type == "detail":
+            await self._detail_tap(data)
         elif event_type == "notify_closed":
             self._record("notification", f"{data.get('notify_id') or ''} {data.get('reason') or ''}".strip())
 
@@ -140,6 +152,82 @@ class CustomPanelCoordinator(NSPanelCoordinator):
         self.last_settings_sent = datetime.now(UTC)
         self._record("settings_sent", f"{len(calls)} actions")
         self._notify()
+
+    # ----- details page (firmware ADR 0028) -----
+
+    def _language(self) -> str:
+        return str(self.settings.get(cf.CONF_LANGUAGE) or "en")
+
+    def _details_view(self, entity: str, own_icon: str) -> tuple[str, int, str, str, list[cd.Button]]:
+        state = self.hass.states.get(entity)
+        value = state.state if state else "unavailable"
+        attributes = state.attributes if state else {}
+        t = cf.theme(self.settings)
+        on = value in ON_STATES
+        color = rgb565(t["accent"] if on else t["text_color"])
+        unit = str(self.settings.get("temperature_unit") or "°C")
+        return (
+            icon_char(self._icon(entity, own_icon)),
+            color,
+            self._format(entity),
+            cd.info(entity.split(".")[0], attributes, self._language(), unit),
+            cd.buttons(entity.split(".")[0], value, attributes),
+        )
+
+    async def _show_details(self, entity_id: str, back: str, name: str, icon: str) -> None:
+        if not self._icon_rules:
+            self._icon_rules = (await async_get_preview_data(self.hass))["icon_rules"]
+        glyph, color, text, line, items = self._details_view(entity_id, icon)
+        title = name or self._friendly_name(entity_id) or entity_id
+        for action, data in cd.show_calls(entity_id, title, glyph, color, text, line, items, self._language()):
+            await self._call(action, data, 0)
+        self._details = (entity_id, icon)
+        self._stop_details_tracking()
+
+        @callback
+        def _changed(_event: Event[EventStateChangedData]) -> None:
+            self.entry.async_create_background_task(self.hass, self._update_details(), "nspanel_custom_details")
+
+        self._details_unsub = async_track_state_change_event(self.hass, [entity_id], _changed)
+        self._record("details", f"open {entity_id}")
+
+    async def _update_details(self) -> None:
+        if self._details is None:
+            return
+        entity, own = self._details
+        glyph, color, text, line, items = self._details_view(entity, own)
+        for action, data in cd.update_calls(entity, glyph, color, text, line, items, self._language()):
+            await self._call(action, data, 0)
+
+    async def _detail_tap(self, data: Mapping[str, Any]) -> None:
+        entity = str(data.get("key") or "")
+        state = self.hass.states.get(entity)
+        try:
+            index = int(data.get("index", 0))
+        except (TypeError, ValueError):
+            return
+        items = cd.buttons(entity.split(".")[0], state.state, state.attributes) if state else []
+        if not 1 <= index <= len(items):
+            return
+        item = items[index - 1]
+        domain, service = item.service.split(".")
+        try:
+            await self.hass.services.async_call(domain, service, {"entity_id": entity, **item.data}, blocking=True)
+        except HomeAssistantError as err:
+            self._record("action_failed", f"{item.service} {entity}: {err}", error=True)
+            return
+        self._record("button", f"{item.service} {entity} (details)")
+
+    @callback
+    def _stop_details_tracking(self) -> None:
+        if self._details_unsub:
+            self._details_unsub()
+            self._details_unsub = None
+
+    @callback
+    def _stop_details(self) -> None:
+        self._stop_details_tracking()
+        self._details = None
 
     def _icon(self, entity: str, own: str) -> str:
         return entity_icon(self.hass.states.get(entity), self._icon_rules, own)

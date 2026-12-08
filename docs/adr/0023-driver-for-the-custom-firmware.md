@@ -36,6 +36,9 @@ integration speaks only the NSPanel Easy contract.
 - Entity pages, the weather page and the screensaver (firmware ADR 0027): the entity pages map to `entity_pages`,
   `entity_page` and `entity_row` (values formatted as on NSPanel Easy, unavailable as "-"), the forecast to 5
   `weather_day` calls (sent again when the weather entity changes), and `custom_idle_s` to `screensaver`.
+- Details (firmware ADR 0028): a long press (or a tap, per tap behaviour) opens the generic details page;
+  `custom_details.py` decides per domain the state, info line and up to 6 buttons (light, cover, fan, climate, media
+  player, lock, toggles) and carries out a `detail` tap. The page follows the entity while it is open.
 - Later features of the custom firmware (alarm, timers, ...) need driver work here, with tests.
 - Pages of the sidebar that draw the NSPanel Easy screen show the Easy layout for a custom panel until the custom
   firmware has its own preview.
