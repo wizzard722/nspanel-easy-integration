@@ -21,6 +21,7 @@ from homeassistant.util import dt as dt_util
 from . import custom_alarm as ca
 from . import custom_details as cd
 from . import custom_firmware as cf
+from . import custom_roomcontrol as rc
 from . import home_values as hv
 from . import screen
 from . import settings as s
@@ -54,6 +55,8 @@ class CustomPanelCoordinator(NSPanelCoordinator):
         self._details_unsub: Callable[[], None] | None = None
         self._utilities: dict[str, list[int]] = {}
         self._wake: set[str] = set()
+        self._clocks: set[str] = set()
+        self._ringing: set[str] = set()
         self._graph_unsub: Callable[[], None] | None = None
 
     async def async_start(self) -> None:
@@ -139,6 +142,7 @@ class CustomPanelCoordinator(NSPanelCoordinator):
         elif event_type == "timer":
             self._record("timer", f"{data.get('state') or ''} {data.get('seconds') or ''}".strip())
         elif event_type == "notify_closed":
+            await self._message_closed(data)
             self._record("notification", f"{data.get('notify_id') or ''} {data.get('reason') or ''}".strip())
             self.hass.bus.async_fire(
                 EVENT_MESSAGE_CLOSED,
@@ -372,6 +376,33 @@ class CustomPanelCoordinator(NSPanelCoordinator):
         value = hv.decimals(self.hass, entity)
         return None if value == 255 else value
 
+    def _area_id(self) -> str | None:
+        device = self._device()
+        return device.area_id if device is not None else None
+
+    async def _message_closed(self, data: Mapping[str, Any]) -> None:
+        """The Stop button of a ringing alarm clock message stops the clock (RoomControl)."""
+        notify_id = str(data.get("notify_id") or "")
+        if data.get("reason") == "action" and notify_id.startswith(rc.MESSAGE_PREFIX):
+            await self._stop_clock(notify_id[len(rc.MESSAGE_PREFIX) :])
+
+    async def _stop_clock(self, clock: str) -> bool:
+        if (button := rc.stop_button(self.hass, clock)) is None:
+            return False
+        await self.hass.services.async_call("button", "press", {"entity_id": button}, blocking=True)
+        self._record("button", f"stop {clock}")
+        return True
+
+    async def _handle_button_click(self, data: Mapping[str, Any], *, remote: bool = False) -> dict[str, Any] | None:
+        """A long press on the slot of a ringing RoomControl alarm clock stops it; the rest as usual."""
+        if data.get("command") == "long_click":
+            page, component = str(data.get("page", "")), str(data.get("component", ""))
+            button = s.find_button(self.settings, page, component) or s.find_home_button(self.settings, page, component)
+            entity = str((button or {}).get("entity") or "")
+            if entity and rc.is_ringing(self.hass, entity) and await self._stop_clock(entity):
+                return {"kind": "actions"}
+        return await super()._handle_button_click(data, remote=remote)
+
     def _room(self) -> str:
         """The panel's area, else its name, for the top bar of home."""
         device = self._device()
@@ -395,7 +426,8 @@ class CustomPanelCoordinator(NSPanelCoordinator):
         self._rows = cf.entity_rows(cfg)
         self._utilities = cf.utility_entities(cfg)
         self._wake = set(screen.wake_up_sensors(cfg))
-        extra = {e for e in (weather, cf.qrcode_entity(cfg), ca.alarm_entity(cfg)) if e}
+        self._clocks = set(rc.room_clocks(self.hass, self._area_id()))
+        extra = {e for e in (weather, cf.qrcode_entity(cfg), ca.alarm_entity(cfg)) if e} | self._clocks
         entities = sorted(set(self._slots) | texts | home | set(self._rows) | set(self._utilities) | self._wake | extra)
         if not entities:
             return
@@ -412,6 +444,14 @@ class CustomPanelCoordinator(NSPanelCoordinator):
         self._state_unsub = async_track_state_change_event(self.hass, entities, _changed)
 
     async def _send_changed(self, entity: str, home_text: bool, home: bool, weather: str) -> None:
+        if entity in self._clocks:
+            ringing = rc.is_ringing(self.hass, entity)
+            if ringing and entity not in self._ringing:
+                name = self._friendly_name(entity) or entity
+                await self.async_notify(rc.message(name, entity, self._language()))
+            self._ringing.discard(entity)
+            if ringing:
+                self._ringing.add(entity)
         if entity in self._wake and self._state(entity) in ON_STATES:
             await self._call("wake", {}, 0)  # wake on motion (firmware ADR 0031)
         state = cf.slot_state(entity, self._state)

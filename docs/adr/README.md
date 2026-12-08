@@ -31,3 +31,4 @@ set the status to *Proposed* until it is accepted.
 | [0024](0024-housing-colour.md) | The panel's housing colour is a setting | Accepted |
 | [0025](0025-themes-for-the-custom-firmware.md) | Ready-made themes for the custom firmware, also for the white panel | Accepted |
 | [0026](0026-one-notify-action.md) | One notify action for all panels | Accepted |
+| [0027](0027-roomcontrol-alarm-clocks.md) | RoomControl alarm clocks on custom firmware panels | Accepted |

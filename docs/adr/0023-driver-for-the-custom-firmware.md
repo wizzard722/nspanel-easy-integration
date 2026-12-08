@@ -58,6 +58,8 @@ integration speaks only the NSPanel Easy contract.
   never stored or logged (`custom_alarm.py`).
 - Messages (firmware ADR 0036, integration ADR 0026): `nspanel_easy.notify` maps to `notify` with level, priority,
   timeout, sound, action button and id; `notify_closed` becomes `nspanel_easy_message_closed`.
+- RoomControl alarm clocks (ADR 0027): stop by a long press on the clock's slot or the Stop button of the ringing
+  message in the panel's room.
 - Later features of the custom firmware (alarm, timers, ...) need driver work here, with tests.
 - Pages of the sidebar that draw the NSPanel Easy screen show the Easy layout for a custom panel until the custom
   firmware has its own preview.
