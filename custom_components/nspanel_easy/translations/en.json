@@ -91,7 +91,8 @@
           "compatible": "Compatible",
           "firmware_unknown": "Firmware version unknown",
           "firmware_outdated": "Firmware outdated",
-          "integration_outdated": "Integration outdated"
+          "integration_outdated": "Integration outdated",
+          "api_unsupported": "API not supported"
         }
       },
       "last_settings_sent": {
@@ -138,6 +139,10 @@
     "firmware_update": {
       "title": "New NSPanel Easy firmware for {panel}",
       "description": "{panel} runs firmware {current}; the newest NSPanel Easy release is {latest}. Build and install it with the orange update icon on the [NSPanels page]({url}). This message disappears when the panel runs the newest release."
+    },
+    "custom_api_unsupported": {
+      "title": "NSPanel custom firmware API not supported: {panel}",
+      "description": "{panel} runs the NSPanel custom firmware with API version {api}, which this integration does not speak. Update the integration or the firmware so that both use the same API version."
     }
   },
   "services": {

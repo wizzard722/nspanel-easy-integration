@@ -1,0 +1,287 @@
+"""Pure functions for the NSPanel custom firmware (github.com/wizzard722/nspanel-custom-firmware).
+
+That firmware has its own small API (its docs/api.md, API version 1): generic slots that the integration fills.
+These functions turn a panel's effective settings into the actions of that API. They hold no Home Assistant
+state, so they are easy to test (ADR 0023 of this integration).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from typing import Any
+
+from .const import BUTTON_PAGES, BUTTONS_PER_PAGE, CONF_DECIMAL_SEPARATOR, CONF_TEMPERATURE_UNIT, CUSTOM_MODEL
+from .hardware import CONF_HOME_BUTTONS, ON_STATES, hardware_settings, icon_char
+from .settings import is_entity
+from .utilities import rgb565
+
+CUSTOM_EVENT = "esphome.nspanel_custom"
+CUSTOM_API_VERSIONS = ("1",)
+
+# The custom firmware's screen: 4 slots on home (7 from its phase 3), 4 grid pages of 8 slots.
+CUSTOM_HOME_SLOTS = 4
+CUSTOM_GRID_PAGES = len(BUTTON_PAGES)
+CUSTOM_GRID_SLOTS = BUTTONS_PER_PAGE
+
+CONF_THEME = "custom_theme"
+CONF_LANGUAGE = "custom_language"
+CONF_SLEEP_S = "custom_sleep_s"
+CONF_BRIGHTNESS = "custom_brightness"
+CONF_HOME_AFTER_S = "custom_home_after_s"
+
+# The firmware's own default theme (dark blue, amber accent), as RGB.
+DEFAULT_THEME: dict[str, Any] = {
+    "name": "default-dark",
+    "background": [11, 26, 46],
+    "tile": [28, 58, 94],
+    "nav": [19, 38, 63],
+    "text_color": [255, 255, 255],
+    "muted": [159, 179, 200],
+    "accent": [240, 160, 32],
+    "tile_pressed": [42, 85, 133],
+}
+THEME_COLORS = ("background", "tile", "nav", "text_color", "muted", "accent", "tile_pressed")
+
+UNAVAILABLE = ("unavailable", "unknown")
+
+Call = tuple[str, dict[str, Any]]
+StateGetter = Callable[[str], str | None]
+AttrGetter = Callable[[str, str], Any]
+
+# Weather condition -> MDI icon, for the home page.
+WEATHER_ICONS = {
+    "clear-night": "mdi:weather-night",
+    "cloudy": "mdi:weather-cloudy",
+    "exceptional": "mdi:alert-circle-outline",
+    "fog": "mdi:weather-fog",
+    "hail": "mdi:weather-hail",
+    "lightning": "mdi:weather-lightning",
+    "lightning-rainy": "mdi:weather-lightning-rainy",
+    "partlycloudy": "mdi:weather-partly-cloudy",
+    "pouring": "mdi:weather-pouring",
+    "rainy": "mdi:weather-rainy",
+    "snowy": "mdi:weather-snowy",
+    "snowy-rainy": "mdi:weather-snowy-rainy",
+    "sunny": "mdi:weather-sunny",
+    "windy": "mdi:weather-windy",
+    "windy-variant": "mdi:weather-windy-variant",
+}
+
+
+def is_custom_model(model: str | None) -> bool:
+    return model == CUSTOM_MODEL
+
+
+def slot_state(entity: str, get_state: StateGetter) -> int:
+    """1 on, 0 off, -1 unavailable (the firmware dims the slot)."""
+    state = get_state(entity) if entity else None
+    if state is None or state in UNAVAILABLE:
+        return -1 if entity else 0
+    return 1 if state in ON_STATES else 0
+
+
+def _slot(
+    page: int,
+    slot: int,
+    button: Mapping[str, Any] | None,
+    get_state: StateGetter,
+    get_attr: AttrGetter,
+    friendly_name: Callable[[str], str],
+    theme: Mapping[str, Any],
+) -> Call:
+    button = button or {}
+    entity = str(button.get("entity") or "")
+    if not is_entity(entity):
+        empty = {"icon": "", "label": "", "state": 0, "color_on": 0, "color_off": 0}
+        return ("slot", {"page": page, "slot": slot, **empty})
+    state_entity = str(button.get("state_entity") or "") if is_entity(button.get("state_entity")) else entity
+    icon = icon_char(button.get("icon")) or icon_char(get_attr(entity, "icon")) or icon_char("mdi:help-circle-outline")
+    on_color = button.get("icon_color") or theme.get("accent")
+    return (
+        "slot",
+        {
+            "page": page,
+            "slot": slot,
+            "icon": icon,
+            "label": str(button.get("name") or friendly_name(entity)),
+            "state": slot_state(state_entity, get_state),
+            "color_on": rgb565(on_color),
+            "color_off": rgb565(theme.get("text_color")),
+        },
+    )
+
+
+def theme(settings: Mapping[str, Any]) -> dict[str, Any]:
+    own = settings.get(CONF_THEME) or {}
+    return {**DEFAULT_THEME, **{k: v for k, v in own.items() if v is not None}}
+
+
+def theme_call(settings: Mapping[str, Any]) -> Call:
+    t = theme(settings)
+    data: dict[str, Any] = {"name": str(t.get("name") or "custom")}
+    for key in THEME_COLORS:
+        data[key] = rgb565(t.get(key))
+    return ("theme", data)
+
+
+def settings_call(settings: Mapping[str, Any], relays: Mapping[str, str] | None = None) -> Call:
+    """The settings action. A hardware button switches its relay itself when it has no entity or its own relay."""
+    hw = hardware_settings(settings)
+    relays = relays or {}
+    relays_local = {
+        side: str((hw.get(side) or {}).get("entity") or "") in ("", relays.get(relay, "-"))
+        for side, relay in (("left", "relay1"), ("right", "relay2"))
+    }
+    return (
+        "settings",
+        {
+            "time_format": str(settings.get("time_format") or "%H:%M"),
+            "date_format": str(settings.get("date_format") or "%A %e %B"),
+            "language": str(settings.get(CONF_LANGUAGE) or "en"),
+            "sleep_s": int(settings.get(CONF_SLEEP_S, 60) or 0),
+            "brightness": int(settings.get(CONF_BRIGHTNESS, 100) or 100),
+            "relay1_local": relays_local["left"],
+            "relay2_local": relays_local["right"],
+            "home_after_s": int(settings.get(CONF_HOME_AFTER_S, 0) or 0),
+            "decimal_separator": str(settings.get(CONF_DECIMAL_SEPARATOR) or "."),
+            "temp_decimals": 1,
+            "temp_unit": str(settings.get(CONF_TEMPERATURE_UNIT) or "°C"),
+            "unit_space": not bool(settings.get("compact_unit_display", False)),
+        },
+    )
+
+
+def grid_page_count(settings: Mapping[str, Any]) -> int:
+    """Grid pages up to the last one with a button."""
+    count = 0
+    for index, page in enumerate(settings.get("button_pages", [])[:CUSTOM_GRID_PAGES], start=1):
+        if any(is_entity(b.get("entity")) for b in page.get("buttons", []) if isinstance(b, Mapping)):
+            count = index
+    return count
+
+
+def slot_calls(
+    settings: Mapping[str, Any], get_state: StateGetter, get_attr: AttrGetter, friendly_name: Callable[[str], str]
+) -> list[Call]:
+    t = theme(settings)
+    calls: list[Call] = []
+    home = settings.get(CONF_HOME_BUTTONS) or []
+    for index in range(CUSTOM_HOME_SLOTS):
+        button = home[index] if index < len(home) and isinstance(home[index], Mapping) else None
+        calls.append(_slot(0, index + 1, button, get_state, get_attr, friendly_name, t))
+    pages = settings.get("button_pages", [])
+    for page_index in range(grid_page_count(settings)):
+        page = pages[page_index]
+        calls.append(("grid_page", {"page": page_index + 1, "title": str(page.get("label") or "")}))
+        buttons = page.get("buttons", [])
+        for index in range(CUSTOM_GRID_SLOTS):
+            button = buttons[index] if index < len(buttons) and isinstance(buttons[index], Mapping) else None
+            calls.append(_slot(page_index + 1, index + 1, button, get_state, get_attr, friendly_name, t))
+    return calls
+
+
+def slot_entities(settings: Mapping[str, Any]) -> dict[str, list[tuple[int, int]]]:
+    """Entity whose state a slot shows -> the slots (page, slot) that show it."""
+    result: dict[str, list[tuple[int, int]]] = {}
+
+    def add(button: Any, page: int, slot: int) -> None:
+        if not isinstance(button, Mapping) or not is_entity(button.get("entity")):
+            return
+        entity = str(button["state_entity"]) if is_entity(button.get("state_entity")) else str(button["entity"])
+        result.setdefault(entity, []).append((page, slot))
+
+    home = settings.get(CONF_HOME_BUTTONS) or []
+    for index, button in enumerate(home[:CUSTOM_HOME_SLOTS]):
+        add(button, 0, index + 1)
+    pages = settings.get("button_pages", [])
+    for page_index in range(grid_page_count(settings)):
+        for index, button in enumerate(pages[page_index].get("buttons", [])[:CUSTOM_GRID_SLOTS]):
+            add(button, page_index + 1, index + 1)
+    return result
+
+
+def _number(value: Any, settings: Mapping[str, Any]) -> str:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return ""
+    text = f"{number:.1f}".replace(".", str(settings.get(CONF_DECIMAL_SEPARATOR) or "."))
+    space = "" if settings.get("compact_unit_display") else " "
+    return f"{text}{space}{settings.get(CONF_TEMPERATURE_UNIT) or '°C'}"
+
+
+def home_text_calls(
+    settings: Mapping[str, Any], weather: str, get_state: StateGetter, get_attr: AttrGetter
+) -> list[Call]:
+    """Outdoor and indoor temperature and the weather icon on the home page."""
+    outdoor_entity = str(settings.get("outdoor_temp_entity") or "")
+    if settings.get("show_outdoor_temp", True) is False:
+        outdoor = ""
+    elif is_entity(outdoor_entity) and not outdoor_entity.startswith("weather."):
+        outdoor = _number(get_state(outdoor_entity), settings)
+    else:
+        source = outdoor_entity if is_entity(outdoor_entity) else weather
+        outdoor = _number(get_attr(source, "temperature"), settings) if source else ""
+    indoor_entity = str(settings.get("indoor_temp_entity") or "")
+    if settings.get("show_indoor_temp", True) is False:
+        indoor = " "  # a space: show nothing, not the panel's own sensor
+    elif indoor_entity.startswith("climate."):
+        indoor = _number(get_attr(indoor_entity, "current_temperature"), settings)
+    elif is_entity(indoor_entity):
+        indoor = _number(get_state(indoor_entity), settings)
+    else:
+        indoor = ""  # the panel's own sensor
+    condition = get_state(weather) if weather else None
+    icon = icon_char(WEATHER_ICONS.get(condition or "", "")) if condition else ""
+    return [
+        ("home_text", {"field": "temp_out", "value": outdoor}),
+        ("home_text", {"field": "temp_in", "value": indoor}),
+        ("home_text", {"field": "weather_icon", "value": icon}),
+    ]
+
+
+def home_text_entities(settings: Mapping[str, Any], weather: str) -> list[str]:
+    candidates = (settings.get("outdoor_temp_entity"), settings.get("indoor_temp_entity"), weather)
+    return [str(e) for e in candidates if is_entity(e)]
+
+
+def config_calls(
+    settings: Mapping[str, Any],
+    weather: str,
+    get_state: StateGetter,
+    get_attr: AttrGetter,
+    friendly_name: Callable[[str], str],
+    version: str,
+    relays: Mapping[str, str] | None = None,
+) -> list[Call]:
+    """Everything the panel needs after it starts, ending with config_done."""
+    return [
+        settings_call(settings, relays),
+        theme_call(settings),
+        ("grid_pages", {"count": grid_page_count(settings)}),
+        *slot_calls(settings, get_state, get_attr, friendly_name),
+        *home_text_calls(settings, weather, get_state, get_attr),
+        ("config_done", {"version": version}),
+    ]
+
+
+def click_data(data: Mapping[str, Any]) -> dict[str, Any] | None:
+    """A custom firmware tap or hardware button as the NSPanel Easy button_click the coordinator handles."""
+    action = str(data.get("action") or "")
+    command = {"short": "short_click", "long": "long_click", "double": "double_click"}.get(action)
+    if command is None:
+        return None
+    if data.get("type") == "hw_button":
+        button = str(data.get("button") or "")
+        if button not in ("left", "right"):
+            return None
+        return {"command": command, "page": "home", "component": f"hw_bt_{button}"}
+    try:
+        page, slot = int(data.get("page", -1)), int(data.get("slot", 0))
+    except (TypeError, ValueError):
+        return None
+    if page == 0 and 1 <= slot <= CUSTOM_HOME_SLOTS:
+        return {"command": command, "page": "home", "component": f"button{slot:02d}"}
+    if 1 <= page <= CUSTOM_GRID_PAGES and 1 <= slot <= CUSTOM_GRID_SLOTS:
+        return {"command": command, "page": BUTTON_PAGES[page - 1], "component": f"button{slot:02d}"}
+    return None

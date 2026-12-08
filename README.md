@@ -32,6 +32,7 @@ firmware. It replaces the NSPanel Easy blueprint: no more automation per panel, 
 | --- | --- |
 | Sonoff NSPanel (EU/US, landscape) with NSPanel Easy firmware ≥ 2026.11.18 | Yes |
 | NSPanel with older NSPanel Easy firmware | No: update the firmware first |
+| Sonoff NSPanel EU with the [NSPanel custom firmware](https://github.com/wizzard722/nspanel-custom-firmware) (API 1) | Yes, first version: home slots, grid pages, temperatures and weather, taps and hardware buttons, live profile changes (ADR 0023) |
 | NSPanel Pro, or an NSPanel with other firmware | No |
 
 The integration follows NSPanel Easy **v2026.12.0**, API version **4.0** (see `upstream.json`).

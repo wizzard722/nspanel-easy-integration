@@ -91,7 +91,8 @@
           "compatible": "Compatibel",
           "firmware_unknown": "Firmwareversie onbekend",
           "firmware_outdated": "Firmware verouderd",
-          "integration_outdated": "Integratie verouderd"
+          "integration_outdated": "Integratie verouderd",
+          "api_unsupported": "API niet ondersteund"
         }
       },
       "last_settings_sent": {
@@ -138,6 +139,10 @@
     "firmware_update": {
       "title": "Nieuwe NSPanel Easy-firmware voor {panel}",
       "description": "{panel} draait firmware {current}; de nieuwste NSPanel Easy-release is {latest}. Bouw en installeer die met het oranje update-icoon op de [NSPanels-pagina]({url}). Deze melding verdwijnt als het paneel de nieuwste release draait."
+    },
+    "custom_api_unsupported": {
+      "title": "API van de NSPanel custom firmware niet ondersteund: {panel}",
+      "description": "{panel} draait de NSPanel custom firmware met API-versie {api}, die deze integratie niet spreekt. Werk de integratie of de firmware bij zodat beide dezelfde API-versie gebruiken."
     }
   },
   "services": {

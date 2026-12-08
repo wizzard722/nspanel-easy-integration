@@ -13,7 +13,9 @@ MIN_ESPHOME_VERSION = (2026, 11, 18)
 API_VERSION = (4, 0)
 
 ESPHOME_EVENT = "esphome.nspanel_easy"
-DEVICE_MODELS = ("NSPanel-Easy",)
+# NSPanel Easy, and the NSPanel custom firmware (github.com/wizzard722/nspanel-custom-firmware, ADR 0023).
+CUSTOM_MODEL = "nspanel-custom-firmware"
+DEVICE_MODELS = ("NSPanel-Easy", CUSTOM_MODEL)
 
 # Delays between action calls, as the blueprint defaults (ms).
 DELAY_DEFAULT_MS = 10

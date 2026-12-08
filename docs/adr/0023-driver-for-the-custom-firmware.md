@@ -1,0 +1,36 @@
+# 0023. A second driver for the NSPanel custom firmware
+
+- Status: Accepted
+- Date: 2026-12-08
+- Amends: [ADR 0002](0002-unchanged-firmware-contract.md)
+
+## Context
+
+Paul builds his own ESPHome firmware and Nextion screen for the Sonoff NSPanel EU
+([nspanel-custom-firmware](https://github.com/wizzard722/nspanel-custom-firmware)). It has its own small API
+(version 1, its `docs/api.md`): generic slots that the integration fills, events `esphome.nspanel_custom`. He wants
+to control those panels from this integration, with the same profiles, page and health checks. ADR 0002 says the
+integration speaks only the NSPanel Easy contract.
+
+## Decision
+
+- The integration gets a second driver. The ESPHome device model chooses it: `NSPanel-Easy` uses
+  `NSPanelCoordinator`, `nspanel-custom-firmware` uses `CustomPanelCoordinator`, a subclass that reuses everything
+  that does not depend on the firmware (profiles, availability, health, the button logic) and replaces the
+  events, the compatibility check and the sending of settings.
+- `custom_firmware.py` holds the pure functions that turn a profile into the custom firmware's actions
+  (`settings`, `theme`, `slot`, `grid_page`, `home_text`, `config_done`) and its taps into the button clicks the
+  shared button logic already handles. NSPanel Easy's API 4.0 is not copied.
+- The custom firmware applies everything live (its ADR 0024): on a profile change the driver sends the whole
+  configuration again instead of asking the panel to request it. After that it sends only `slot_state` and
+  `home_text` for entities that change.
+- Compatibility is the API version in the events: `CUSTOM_API_VERSIONS`. Another version stops the driver for that
+  panel and raises the Repairs issue `custom_api_unsupported`. The NSPanel Easy release check does not apply.
+
+## Consequences
+
+- Both firmwares work side by side; a profile can be used for panels with either firmware.
+- Features of the custom firmware beyond API 1 (seven home buttons, chips, alarm, timers, ...) need driver work in
+  this integration, with tests, and a new API version on both sides.
+- Pages of the sidebar that draw the NSPanel Easy screen show the Easy layout for a custom panel until the custom
+  firmware has its own preview.

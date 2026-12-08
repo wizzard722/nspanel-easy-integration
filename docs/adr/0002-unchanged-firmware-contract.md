@@ -1,6 +1,6 @@
 # 0002. Use the NSPanel Easy firmware and API contract unchanged
 
-- Status: Accepted
+- Status: Accepted, amended by [ADR 0023](0023-driver-for-the-custom-firmware.md)
 - Date: 2026-12-06
 
 ## Context
