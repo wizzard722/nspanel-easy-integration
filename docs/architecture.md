@@ -89,6 +89,8 @@ firmware and changes nothing there.
 15. **A theme is data.** A new theme is one named entry of colours; light themes go with the white panel (ADR 0025).
 16. **One action per intent.** An automation says what it wants (show a message) once; the drivers translate it for
     each firmware (ADR 0026).
+17. **Updates over the local network.** Files a panel needs come from Home Assistant, not from the internet at update
+    time (ADR 0028).
 
 ## Decisions
 

@@ -60,6 +60,8 @@ integration speaks only the NSPanel Easy contract.
   timeout, sound, action button and id; `notify_closed` becomes `nspanel_easy_message_closed`.
 - RoomControl alarm clocks (ADR 0027): stop by a long press on the clock's slot or the Stop button of the ringing
   message in the panel's room.
+- Updates (ADR 0028): the display file of the pinned release is served by Home Assistant and uploaded per panel or
+  for many; firmware builds go through the Device Builder as for NSPanel Easy.
 - Later features of the custom firmware (alarm, timers, ...) need driver work here, with tests.
 - Pages of the sidebar that draw the NSPanel Easy screen show the Easy layout for a custom panel until the custom
   firmware has its own preview.

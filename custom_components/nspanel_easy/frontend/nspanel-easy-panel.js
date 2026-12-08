@@ -99,6 +99,10 @@ const TEXTS = {
     bk_restored: "Backup restored: {p} profile(s), {n} panel(s).",
     build: "Build and install",
     build_n: "Build and install ({n})",
+    display: "Upload display",
+    display_n: "Upload display ({n})",
+    display_hint: "Custom firmware: put the display file on the panels, served by Home Assistant.",
+    display_started: "Display upload started on {ok} of {n} panel(s) (NSPanel Easy panels use their own button).",
     build_title: "Firmware",
     build_hint: "Builds the firmware in the ESPHome Device Builder and installs it on the panel over Wi-Fi, with progress. The panel restarts afterwards.",
     build_log: "Last lines of output",
@@ -215,6 +219,10 @@ const TEXTS = {
     bk_restored: "Back-up teruggezet: {p} profiel(en), {n} paneel/panelen.",
     build: "Bouwen en installeren",
     build_n: "Bouwen en installeren ({n})",
+    display: "Scherm uploaden",
+    display_n: "Scherm uploaden ({n})",
+    display_hint: "Eigen firmware: zet het schermbestand op de panelen, geleverd door Home Assistant.",
+    display_started: "Scherm-upload gestart op {ok} van {n} paneel/panelen (NSPanel Easy-panelen hebben een eigen knop).",
     build_title: "Firmware",
     build_hint: "Bouwt de firmware in de ESPHome Device Builder en installeert die via wifi op het paneel, met voortgang. Het paneel herstart daarna.",
     build_log: "Laatste regels van de uitvoer",
@@ -471,6 +479,18 @@ class NSPanelEasyPanel extends HTMLElement {
       this._toast(this._t("save_failed", { error: err?.message || err?.code || err }));
     }
     this._loadBuilds();
+  }
+
+  /** Upload the display file (custom firmware only) to the chosen panels. */
+  async _uploadDisplay(entryIds) {
+    if (!entryIds.length) return;
+    try {
+      const { results } = await this._hass.connection.sendMessagePromise({ type: "nspanel_easy/panel/display/upload", entry_ids: entryIds });
+      const started = Object.values(results).filter((r) => r === "started").length;
+      this._toast(this._t("display_started", { ok: started, n: entryIds.length }));
+    } catch (err) {
+      this._toast(this._t("save_failed", { error: err?.message || err?.code || err }));
+    }
   }
 
   async _checkRelease() {
@@ -952,6 +972,9 @@ class NSPanelEasyPanel extends HTMLElement {
           <button class="primary ghost" data-act="build-selected" ${selected.length && !this._busy ? "" : "disabled"} title="${esc(this._t("build_hint"))}">
             <ha-icon icon="mdi:chip"></ha-icon>${esc(selected.length ? this._t("build_n", { n: selected.length }) : this._t("build"))}
           </button>
+          <button class="primary ghost" data-act="display-selected" ${selected.length && !this._busy ? "" : "disabled"} title="${esc(this._t("display_hint"))}">
+            <ha-icon icon="mdi:monitor-arrow-down"></ha-icon>${esc(selected.length ? this._t("display_n", { n: selected.length }) : this._t("display"))}
+          </button>
           <button class="primary" data-act="resync-selected" ${selected.length && !this._busy ? "" : "disabled"}>
             <ha-icon icon="mdi:sync"></ha-icon>${esc(selected.length ? this._t("resync_n", { n: selected.length }) : this._t("resync"))}
           </button>
@@ -1416,6 +1439,8 @@ class NSPanelEasyPanel extends HTMLElement {
       this._checkRelease();
     } else if (el.dataset.act === "build-selected") {
       this._startBuild(this._visible().map((p) => p.entry_id).filter((id) => this._selected.has(id)));
+    } else if (el.dataset.act === "display-selected") {
+      this._uploadDisplay(this._visible().map((p) => p.entry_id).filter((id) => this._selected.has(id)));
     } else if (el.dataset.act === "resync-selected") {
       this._resync(this._visible().map((p) => p.entry_id).filter((id) => this._selected.has(id)));
     } else if (el.dataset.act === "select-all") {

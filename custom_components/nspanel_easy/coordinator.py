@@ -254,6 +254,10 @@ class NSPanelCoordinator:
         device = self._device()
         return (device.name_by_user or device.name or self.device_id) if device else self.device_id
 
+    async def async_upload_display(self) -> str:
+        """Put the display file on the panel. NSPanel Easy does that itself (its Update TFT button)."""
+        return "not_supported"
+
     async def async_notify(self, message: Mapping[str, Any]) -> None:
         """Show a message (the `notify` action). NSPanel Easy has one message at a time, with title and text."""
         await self._call("notification_show", {"label": message["title"], "message": message["message"]}, 0)

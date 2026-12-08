@@ -17,6 +17,7 @@ from . import upstream
 from .const import CONF_DEVICE_ID, CUSTOM_MODEL, DEVICE_MODELS, DOMAIN
 from .coordinator import NSPanelCoordinator
 from .custom_coordinator import CustomPanelCoordinator
+from .custom_release import async_setup_release
 from .models import NSPanelConfigEntry
 from .page import async_setup_page
 from .profiles import async_get_profile_store
@@ -31,6 +32,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Set up the actions and the discovery of new panels."""
     async_setup_services(hass)
     async_setup_websocket(hass)
+    if "http" in hass.config.components and getattr(hass, "http", None) is not None:
+        async_setup_release(hass)
     await async_setup_page(hass)
 
     @callback

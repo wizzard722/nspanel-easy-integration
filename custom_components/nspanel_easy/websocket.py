@@ -56,6 +56,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     async_register_command(hass, ws_panels)
     async_register_command(hass, ws_subscribe)
     async_register_command(hass, ws_resync)
+    async_register_command(hass, ws_display_upload)
     async_register_command(hass, ws_page_settings)
     async_register_command(hass, ws_page_settings_update)
     async_register_command(hass, ws_profiles)
@@ -652,6 +653,21 @@ async def ws_build_start(hass: HomeAssistant, connection: ActiveConnection, msg:
             results[entry_id] = "unreachable"
         else:
             results[entry_id] = "started"
+    connection.send_result(msg["id"], {"results": results})
+
+
+@websocket_command({vol.Required("type"): f"{DOMAIN}/panel/display/upload", vol.Required("entry_ids"): [str]})
+@require_admin
+@async_response
+async def ws_display_upload(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Put the display file on the chosen panels (custom firmware, served by Home Assistant); result per panel."""
+    results: dict[str, str] = {}
+    for entry_id in msg["entry_ids"]:
+        entry: NSPanelConfigEntry | None = hass.config_entries.async_get_entry(entry_id)
+        if entry is None or entry.domain != DOMAIN or entry.state is not ConfigEntryState.LOADED:
+            results[entry_id] = "not_found"
+            continue
+        results[entry_id] = await entry.runtime_data.async_upload_display()
     connection.send_result(msg["id"], {"results": results})
 
 

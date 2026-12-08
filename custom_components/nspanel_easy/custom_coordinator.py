@@ -21,9 +21,9 @@ from homeassistant.util import dt as dt_util
 from . import custom_alarm as ca
 from . import custom_details as cd
 from . import custom_firmware as cf
+from . import custom_release, screen
 from . import custom_roomcontrol as rc
 from . import home_values as hv
-from . import screen
 from . import settings as s
 from . import utilities as ut
 from . import weather_pages as wp
@@ -262,6 +262,18 @@ class CustomPanelCoordinator(NSPanelCoordinator):
     def _stop_details(self) -> None:
         self._stop_details_tracking()
         self._details = None
+
+    async def async_upload_display(self) -> str:
+        """Upload the pinned release's display file from Home Assistant (firmware ADR 0019, 0037)."""
+        if self._resolve_prefix(None) is None:
+            return "offline"
+        if (url := custom_release.tft_url(self.hass)) is None:
+            return "no_url"
+        if await custom_release.async_fetch(self.hass, custom_release.CUSTOM_REF) is None:
+            return "download_failed"
+        await self._call("upload_tft", {"url": url}, 0)
+        self._record("display", f"upload {custom_release.CUSTOM_REF}")
+        return "started"
 
     async def async_notify(self, message: Mapping[str, Any]) -> None:
         """A message in the panel's queue (firmware ADR 0036)."""

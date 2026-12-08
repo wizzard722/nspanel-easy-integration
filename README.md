@@ -258,6 +258,7 @@ profile uses the profile's settings; a panel's preview includes its own settings
 | `nspanel_easy/panels` | All panels with status, profile, area, floor and versions | everyone (admins only when limited) |
 | `nspanel_easy/subscribe` | The same list now and after every change | everyone (admins only when limited) |
 | `nspanel_easy/panel/resync` | Send the settings again to `entry_ids`; result per panel | admins |
+| `nspanel_easy/panel/display/upload` | Custom firmware: put the display file (served by Home Assistant) on `entry_ids`; result per panel | admins |
 | `nspanel_easy/page/settings` | General settings of the page | everyone (admins only when limited) |
 | `nspanel_easy/page/settings/update` | Change `admin_only` | admins |
 | `nspanel_easy/profiles` | All profiles with their settings and panels, plus the card groups | everyone (admins only when limited) |
