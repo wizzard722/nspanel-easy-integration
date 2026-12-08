@@ -38,6 +38,16 @@ CONF_LANGUAGE = "custom_language"
 CONF_SLEEP_S = "custom_sleep_s"
 CONF_BRIGHTNESS = "custom_brightness"
 CONF_HOME_AFTER_S = "custom_home_after_s"
+CONF_IDLE_S = "custom_idle_s"  # clock screensaver after this many seconds without a touch (0 = off)
+
+CUSTOM_ENTITY_PAGES = 4
+CUSTOM_ENTITY_ROWS = 8
+CUSTOM_WEATHER_DAYS = 5
+DAY_NAMES = {
+    "en": ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"),
+    "nl": ("ma", "di", "wo", "do", "vr", "za", "zo"),
+}
+TODAY = {"en": "Today", "nl": "Vandaag"}
 
 # Ready-made themes for the custom firmware (its theme action): one colour per role, as RGB. "default-dark" is
 # what the compiled screen shows. The light themes suit the white housing (ADR 0025).
@@ -432,6 +442,126 @@ def home_calls(
     ]
 
 
+def _entity_page_list(settings: Mapping[str, Any]) -> list[dict[str, Any]]:
+    pages = [p for p in (settings.get("entity_pages") or [])[:CUSTOM_ENTITY_PAGES] if isinstance(p, Mapping)]
+    return [
+        {
+            "label": str(p.get("label") or ""),
+            "entities": [e for e in (p.get("entities") or [])[:CUSTOM_ENTITY_ROWS] if isinstance(e, Mapping)],
+        }
+        for p in pages
+    ]
+
+
+def entity_page_count(settings: Mapping[str, Any]) -> int:
+    """Entity pages up to the last one with an entity."""
+    count = 0
+    for index, page in enumerate(_entity_page_list(settings), start=1):
+        if any(is_entity(e.get("entity")) for e in page["entities"]):
+            count = index
+    return count
+
+
+IconGetter = Callable[[str, str], str]  # (entity, own icon) -> mdi icon name
+ValueFormatter = Callable[[str], str]  # entity -> formatted state
+
+
+def entity_row_call(
+    page: int,
+    row: int,
+    item: Mapping[str, Any] | None,
+    settings: Mapping[str, Any],
+    icon: IconGetter,
+    fmt: ValueFormatter,
+    friendly_name: Callable[[str], str],
+) -> Call:
+    item = item or {}
+    entity = str(item.get("entity") or "")
+    if not is_entity(entity):
+        empty = {"icon": "", "name": "", "value": "", "color": 0}
+        return ("entity_row", {"page": page, "row": row, **empty})
+    show_icons = settings.get("entity_pages_show_icons", True)
+    char = icon_char(icon(entity, str(item.get("icon") or ""))) if show_icons else ""
+    color = rgb565(item.get("icon_color") or settings.get("entities_icon_color") or theme(settings).get("text_color"))
+    name = str(item.get("name") or friendly_name(entity) or entity)
+    return ("entity_row", {"page": page, "row": row, "icon": char, "name": name, "value": fmt(entity), "color": color})
+
+
+def entity_page_calls(
+    settings: Mapping[str, Any], icon: IconGetter, fmt: ValueFormatter, friendly_name: Callable[[str], str]
+) -> list[Call]:
+    pages = _entity_page_list(settings)
+    count = entity_page_count(settings)
+    calls: list[Call] = [("entity_pages", {"count": count})]
+    for index in range(count):
+        page = pages[index]
+        calls.append(("entity_page", {"page": index + 1, "title": page["label"]}))
+        for row in range(CUSTOM_ENTITY_ROWS):
+            item = page["entities"][row] if row < len(page["entities"]) else None
+            calls.append(entity_row_call(index + 1, row + 1, item, settings, icon, fmt, friendly_name))
+    return calls
+
+
+def entity_rows(settings: Mapping[str, Any]) -> dict[str, list[tuple[int, int, Mapping[str, Any]]]]:
+    """Entity -> the rows (page, row, item) of the entity pages that show it."""
+    found: dict[str, list[tuple[int, int, Mapping[str, Any]]]] = {}
+    for p, page in enumerate(_entity_page_list(settings)[: entity_page_count(settings)], start=1):
+        for r, item in enumerate(page["entities"], start=1):
+            if is_entity(item.get("entity")):
+                found.setdefault(str(item["entity"]), []).append((p, r, item))
+    return found
+
+
+def _temp(number: float, unit: str, settings: Mapping[str, Any]) -> str:
+    return f"{round(number)}{'' if settings.get('compact_unit_display') else ' '}{unit}"
+
+
+def weather_day_calls(
+    settings: Mapping[str, Any], days: list[list[dict[str, Any]]], first_weekday: int, temp_unit: str
+) -> list[Call]:
+    """The 5 days of the weather page from the forecast slots of each day (0 = today)."""
+    language = str(settings.get(CONF_LANGUAGE) or "en")
+    names = DAY_NAMES.get(language, DAY_NAMES["en"])
+    calls: list[Call] = []
+    for index in range(CUSTOM_WEATHER_DAYS):
+        slots = days[index] if index < len(days) else []
+        name = TODAY.get(language, TODAY["en"]) if index == 0 else names[(first_weekday + index) % 7]
+        highs = [v for s in slots if (v := _float(s.get("temperature"))) is not None]
+        lows = [v for s in slots if (v := _float(s.get("templow"))) is not None] or highs
+        condition = next((str(s["condition"]) for s in slots if s.get("condition")), "")
+        rain = [v for s in slots if (v := _float(s.get("precipitation"))) is not None]
+        extra = (
+            f"{sum(rain):.1f}".replace(".", str(settings.get(CONF_DECIMAL_SEPARATOR) or ".")) + " mm" if rain else ""
+        )
+        high = _temp(max(highs), temp_unit, settings) if highs else ""
+        low = _temp(min(lows), temp_unit, settings) if lows else ""
+        if settings.get("weather_forecast_max_first") is False:
+            high, low = low, high
+        data = {
+            "day": index + 1,
+            "name": name if slots else "",
+            "icon": icon_char(WEATHER_ICONS.get(condition.replace("_", "-"), "")) if condition else "",
+            "high": high,
+            "low": low,
+            "extra": extra,
+        }
+        calls.append(("weather_day", data))
+    return calls
+
+
+def _float(value: Any) -> float | None:
+    if isinstance(value, bool):
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def screensaver_call(settings: Mapping[str, Any]) -> Call:
+    return ("screensaver", {"idle_s": int(settings.get(CONF_IDLE_S, 0) or 0)})
+
+
 def config_calls(
     settings: Mapping[str, Any],
     weather: str,
@@ -452,6 +582,7 @@ def config_calls(
         *home_text_calls(settings, weather, get_state, get_attr),
         ("home_text", {"field": "room", "value": room}),
         *home_calls(settings, get_state, get_attr, get_decimals or (lambda _e: None), relays),
+        screensaver_call(settings),
         ("config_done", {"version": version}),
     ]
 

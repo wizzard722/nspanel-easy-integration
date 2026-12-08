@@ -378,6 +378,7 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("custom_sleep_s"): vol.All(vol.Coerce(int), vol.Range(min=0, max=86400)),
         vol.Optional("custom_brightness"): vol.All(vol.Coerce(int), vol.Range(min=1, max=100)),
         vol.Optional("custom_home_after_s"): vol.All(vol.Coerce(int), vol.Range(min=0, max=86400)),
+        vol.Optional("custom_idle_s"): vol.All(vol.Coerce(int), vol.Range(min=0, max=86400)),
     }
 )
 

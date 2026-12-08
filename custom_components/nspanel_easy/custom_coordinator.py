@@ -15,13 +15,16 @@ from homeassistant.core import Event, EventStateChangedData, callback
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.util import dt as dt_util
 
 from . import custom_firmware as cf
 from . import home_values as hv
 from . import settings as s
+from . import weather_pages as wp
 from .const import DOMAIN
 from .coordinator import NSPanelCoordinator
-from .preview import panel_entities
+from .entity_pages import UNAVAILABLE, format_value
+from .preview import async_get_preview_data, entity_icon, panel_entities
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -36,6 +39,8 @@ class CustomPanelCoordinator(NSPanelCoordinator):
         self._state_unsub: Callable[[], None] | None = None
         self._slots: dict[str, list[tuple[int, int]]] = {}
         self._config_version = 0
+        self._icon_rules: Any = {}
+        self._rows: dict[str, list[tuple[int, int, Mapping[str, Any]]]] = {}
 
     async def async_start(self) -> None:
         self._unsubs.append(self.hass.bus.async_listen(cf.CUSTOM_EVENT, self._handle_event, self._event_filter))
@@ -124,12 +129,36 @@ class CustomPanelCoordinator(NSPanelCoordinator):
             self._decimals,
             self._room(),
         )
-        for action, data in calls:
+        for action, data in calls[:-1]:  # config_done last, after the pages
             await self._call(action, data, 0)
+        self._icon_rules = (await async_get_preview_data(self.hass))["icon_rules"]
+        for action, data in cf.entity_page_calls(cfg, self._icon, self._format, self._friendly_name):
+            await self._call(action, data, 0)
+        await self._send_weather(cfg, weather)
+        await self._call(*calls[-1], 0)
         self._track_states(cfg, weather)
         self.last_settings_sent = datetime.now(UTC)
         self._record("settings_sent", f"{len(calls)} actions")
         self._notify()
+
+    def _icon(self, entity: str, own: str) -> str:
+        return entity_icon(self.hass.states.get(entity), self._icon_rules, own)
+
+    def _format(self, entity: str) -> str:
+        text = format_value(self.hass, self.hass.states.get(entity), bool(self.settings.get("compact_unit_display")))
+        return "-" if text == UNAVAILABLE else text
+
+    async def _send_weather(self, cfg: Mapping[str, Any], weather: str) -> None:
+        """The 5 days of the weather page, from the weather entity's forecast."""
+        _kind, forecast = await wp.async_forecast(self.hass, weather) if weather else (None, [])
+        now = dt_util.now()
+        days = [wp.day_slots(forecast, index, now) for index in range(cf.CUSTOM_WEATHER_DAYS)]
+        state = self.hass.states.get(weather) if weather else None
+        if not days[0] and state is not None:
+            days[0] = [{"condition": state.state, "temperature": state.attributes.get("temperature")}]
+        unit = str((state.attributes.get("temperature_unit") if state else None) or cfg.get("temperature_unit") or "°C")
+        for action, data in cf.weather_day_calls(cfg, days, now.weekday(), unit):
+            await self._call(action, data, 0)
 
     def _decimals(self, entity: str) -> int | None:
         value = hv.decimals(self.hass, entity)
@@ -155,7 +184,8 @@ class CustomPanelCoordinator(NSPanelCoordinator):
         self._slots = cf.slot_entities(cfg)
         texts = set(cf.home_text_entities(cfg, weather))
         home = set(cf.home_entities(cfg))
-        entities = sorted(set(self._slots) | texts | home)
+        self._rows = cf.entity_rows(cfg)
+        entities = sorted(set(self._slots) | texts | home | set(self._rows) | ({weather} if weather else set()))
         if not entities:
             return
 
@@ -177,6 +207,13 @@ class CustomPanelCoordinator(NSPanelCoordinator):
         if home_text:
             for action, data in cf.home_text_calls(self.settings, weather, self._state, self._get_attr):
                 await self._call(action, data, 0)
+        cfg = self.settings
+        for page, row, item in self._rows.get(entity, []):
+            await self._call(
+                *cf.entity_row_call(page, row, item, cfg, self._icon, self._format, self._friendly_name), 0
+            )
+        if entity == weather:
+            await self._send_weather(cfg, weather)
         if home:
             relays = panel_entities(self.hass, self.device_id, self.settings)
             calls = cf.home_calls(self.settings, self._state, self._get_attr, self._decimals, relays)

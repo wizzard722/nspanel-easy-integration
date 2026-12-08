@@ -6,11 +6,12 @@ from typing import Any
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
 
 from custom_components.nspanel_easy import custom_firmware as cf
@@ -34,6 +35,11 @@ CUSTOM_ACTIONS = (
     "home_value",
     "chip",
     "hw_bar",
+    "entity_pages",
+    "entity_page",
+    "entity_row",
+    "weather_day",
+    "screensaver",
     "config_done",
 )
 
@@ -261,6 +267,65 @@ def test_home_values_chips_and_bars() -> None:
     )
 
 
+def test_entity_pages() -> None:
+    settings = {
+        "entity_pages": [
+            {"label": "Energy", "entities": [{"entity": "sensor.power", "name": "Power"}, {"entity": ""}]},
+            {"label": "Empty", "entities": []},
+            "bad",
+        ],
+        "entities_icon_color": [1, 2, 3],
+    }
+    assert cf.entity_page_count(settings) == 1
+    calls = cf.entity_page_calls(settings, lambda e, own: "mdi:flash", lambda e: "12 W", lambda e: "Name")
+    assert calls[0] == ("entity_pages", {"count": 1})
+    assert calls[1] == ("entity_page", {"page": 1, "title": "Energy"})
+    rows = [data for action, data in calls if action == "entity_row"]
+    assert len(rows) == cf.CUSTOM_ENTITY_ROWS
+    assert rows[0] == {
+        "page": 1,
+        "row": 1,
+        "icon": icon_char("mdi:flash"),
+        "name": "Power",
+        "value": "12 W",
+        "color": rgb565([1, 2, 3]),
+    }
+    assert rows[1]["name"] == ""
+    no_icons = {**settings, "entity_pages_show_icons": False}
+    _action, data = cf.entity_row_call(
+        1, 1, {"entity": "sensor.x"}, no_icons, lambda e, o: "mdi:flash", str, lambda e: ""
+    )
+    assert data["icon"] == ""
+    assert data["name"] == "sensor.x"
+    assert list(cf.entity_rows(settings)) == ["sensor.power"]
+
+
+def test_weather_days() -> None:
+    days = [
+        [{"condition": "rainy", "temperature": 8.6, "templow": 3.2, "precipitation": 2.5}],
+        [{"condition": "sunny", "temperature": 10}, {"temperature": 12, "precipitation": "x", "templow": True}],
+        [],
+    ]
+    calls = [
+        data for _, data in cf.weather_day_calls({"custom_language": "nl", "decimal_separator": ","}, days, 0, "°C")
+    ]
+    assert len(calls) == cf.CUSTOM_WEATHER_DAYS
+    assert calls[0] == {
+        "day": 1,
+        "name": "Vandaag",
+        "icon": icon_char("mdi:weather-rainy"),
+        "high": "9 °C",
+        "low": "3 °C",
+        "extra": "2,5 mm",
+    }
+    assert calls[1]["name"] == "di"
+    assert calls[1]["low"] == "10 °C"
+    assert calls[2] == {"day": 3, "name": "", "icon": "", "high": "", "low": "", "extra": ""}
+    swapped = cf.weather_day_calls({"weather_forecast_max_first": False}, days, 6, "°F")[0][1]
+    assert (swapped["high"], swapped["low"], swapped["name"]) == ("3 °F", "9 °F", "Today")
+    assert cf.screensaver_call({"custom_idle_s": 30}) == ("screensaver", {"idle_s": 30})
+
+
 def test_config_calls_end_with_config_done() -> None:
     calls = cf.config_calls({}, "", _states({}), _attrs({}), str, "7")
     assert calls[0][0] == "settings"
@@ -386,6 +451,52 @@ async def test_home_texts_follow_their_entities(
     sent = {c.data["field"]: c.data["value"] for c in custom_calls["home_text"][count:]}
     assert sent["temp_out"] == "6.0 °C"
     assert sent["weather_icon"] == icon_char("mdi:weather-rainy")
+
+
+async def test_entity_pages_and_weather_follow_their_entities(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    custom_device: dr.DeviceEntry,
+    custom_calls: dict[str, list[ServiceCall]],
+    hass_storage_profiles: Any,
+) -> None:
+    hass.states.async_set("sensor.power", "10", {"unit_of_measurement": "W", "friendly_name": "Power"})
+    hass.states.async_set("weather.home", "sunny", {"temperature": 7, "supported_features": 1})
+
+    async def forecasts(call: ServiceCall) -> dict[str, Any]:
+        now = dt_util.now().isoformat()
+        return {"weather.home": {"forecast": [{"datetime": now, "condition": "cloudy", "temperature": 9}]}}
+
+    hass.services.async_register("weather", "get_forecasts", forecasts, supports_response=SupportsResponse.ONLY)
+    store = await async_get_profile_store(hass)
+    await store.async_update_settings(
+        "p1", {"entity_pages": [{"label": "Energy", "entities": [{"entity": "sensor.power"}]}], "custom_idle_s": 20}
+    )
+    await _setup(hass, config_entry)
+    assert custom_calls["entity_pages"][-1].data == {"count": 1}
+    assert custom_calls["entity_row"][0].data["value"] == "10 W"
+    assert custom_calls["weather_day"][0].data["icon"] == icon_char("mdi:weather-cloudy")
+    assert custom_calls["screensaver"][-1].data == {"idle_s": 20}
+    hass.states.async_set("sensor.power", "unavailable")
+    await hass.async_block_till_done()
+    assert custom_calls["entity_row"][-1].data["value"] == "-"
+    sent = len(custom_calls["weather_day"])
+    hass.states.async_set("weather.home", "rainy", {"temperature": 6, "supported_features": 1})
+    await hass.async_block_till_done()
+    assert len(custom_calls["weather_day"]) == sent + cf.CUSTOM_WEATHER_DAYS
+
+
+async def test_weather_without_forecast(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    custom_device: dr.DeviceEntry,
+    custom_calls: dict[str, list[ServiceCall]],
+    hass_storage_profiles: Any,
+) -> None:
+    hass.states.async_set("weather.home", "sunny", {"temperature": 7})
+    await _setup(hass, config_entry)
+    assert custom_calls["weather_day"][0].data["icon"] == icon_char("mdi:weather-sunny")
+    assert custom_calls["weather_day"][1].data["icon"] == ""
 
 
 async def test_taps_and_buttons(
