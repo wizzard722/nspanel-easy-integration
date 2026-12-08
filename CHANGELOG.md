@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.28.0 – 2026-12-08
+
+**New**
+- **Live preview of more pages**: Weather (today and, by swiping, the next four days), Utilities, QR code and
+  Screensaver, in the preview and in *Now on the panel*. Weather and utilities are drawn from the same actions
+  the integration sends to the panel (ADR 0030). The QR code page shows only a sign of the code, not its text.
+- In *Now on the panel*, tapping the weather, utilities or QR code icon on the home page opens that page.
+
 ## v0.27.0 – 2026-12-07
 
 **New**

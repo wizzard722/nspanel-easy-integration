@@ -40,6 +40,7 @@ firmware and changes nothing there.
 | `page.py` | Registration of the NSPanels page and its general settings (`admin_only`) |
 | `blueprint_import.py` | Take over settings from blueprint automations in automations.yaml (ADR 0013) |
 | `preview.py` | Live preview: what each component of a page shows, from `data/preview.json` (ADR 0012) |
+| `preview_pages.py` | Live preview of the pages filled by firmware actions: plays those actions on the TFT layout (ADR 0030) |
 | `schema.py` | What the page may save: validation of settings and the setting keys per card |
 | `hardware.py` | Hardware buttons, relay chips and the home page's own buttons (ADR 0014) |
 | `entity_pages.py`, `details.py` | Entity pages, QR page and entity details pages (ADR 0015) |

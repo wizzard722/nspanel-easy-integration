@@ -272,3 +272,89 @@ async def test_render_climate_chip(hass: HomeAssistant) -> None:
         "mdi:thermometer-lines"
     )
     assert "chip_climate" not in _items(render(hass, data, settings, "buttonpage01"))
+
+
+async def test_render_action_pages(hass: HomeAssistant) -> None:
+    """Weather, utilities, QR code and screensaver: drawn from the actions the integration sends."""
+    from unittest.mock import patch
+
+    from custom_components.nspanel_easy import preview as pv
+
+    hass.config.language = "nl"
+    hass.states.async_set("weather.home", "rainy", {"temperature": 5, "temperature_unit": "°C", "humidity": 90})
+    hass.states.async_set("sensor.solar", "1200", {"unit_of_measurement": "W"})
+    data = await async_get_preview_data(hass)
+    now = datetime(2026, 12, 7, 14, 5)
+    forecast = [
+        {"datetime": "2026-12-08T12:00:00+00:00", "condition": "sunny", "temperature": 8, "templow": 2},
+    ]
+    with patch.object(pv, "async_forecast", return_value=("daily", forecast)):
+        today = _items(await pv.async_render(hass, data, {}, "weather01", now))
+        tomorrow = _items(await pv.async_render(hass, data, {}, "weather02", now))
+    assert today["day"]["text"] == "Vandaag" and today["date"]["text"] == "Maandag, 07.12"
+    assert today["weather_icon"]["picture"].endswith("picture-0004.png")
+    assert today["page_index"]["text"] == "●○○○○" and today["weather_icon"]["card"] == "home"
+    assert tomorrow["day"]["text"] == "Morgen" and tomorrow["temperature"]["text"] == "2 °C / 8 °C"
+    assert tomorrow["weather_icon"]["picture"].endswith("picture-0002.png")
+
+    settings: dict[str, Any] = {
+        "utilities": {
+            "enabled": True,
+            "title": "Energie",
+            "groups": {"group01": {"label": "Zon", "icon": "mdi:solar-power", "value1": "sensor.solar"}},
+        }
+    }
+    util = _items(await pv.async_render(hass, data, settings, "utilities", now))
+    assert util["title"]["text"] == "Energie" and util["title_icon"]["icon"] == "mdi:gauge"
+    assert util["group01"]["text"] == "1200 W" and util["group01_label"]["text"] == "Zon"
+    assert util["group01_icon"]["icon"] == "mdi:solar-power" and util["group01_line"]["fill"].startswith("#")
+    assert "group02" not in util
+
+    qr = _items(render(hass, data, {"qrcode": {"title": "Gasten", "value": "WIFI:S:x;P:geheim;;"}}, "qrcode", now))
+    assert qr["qr"]["qr"] is True and qr["page_label"]["text"] == "Gasten"
+    assert "geheim" not in str(qr)
+    assert "qr" not in _items(render(hass, data, {}, "qrcode", now))
+
+    saver = render(hass, data, {"screensaver": {"show_time": True, "background": [0, 0, 64]}}, "screensaver", now)
+    assert saver["background"] == "#000040" and _items(saver)["text"]["text"] == "14:05"
+    big = _items(
+        render(
+            hass,
+            data,
+            {"screensaver": {"show_time": True, "time_font": 12}, "time_format": "%I:%M %p"},
+            "screensaver",
+            now,
+        )
+    )
+    assert big["time_hour"]["text"] == "02" and big["time_hour"]["size"] == 188 and big["time_meridiem"]["text"] == "PM"
+    assert _items(render(hass, data, {}, "screensaver", now)) == {}
+
+
+def test_play_commands() -> None:
+    from custom_components.nspanel_easy import preview_pages as pp
+
+    shown: dict[str, dict[str, Any]] = {}
+
+    def put(component: str, **values: Any) -> None:
+        shown[component] = {**shown.get(component, {}), **values}
+
+    calls = [
+        (
+            "component_text_list",
+            {
+                "page": "mem",
+                "id": "command",
+                "txt_list": ['a.txt="say \\"hi\\""', "a.pco=63488", "vis b,1", "vis a,0", "x.bco=31", "nonsense"],
+            },
+        ),
+        ("icon", {"page": "p", "id": "c", "icon": "", "icon_color": [1, 2, 3], "visible": True}),
+        ("icon", {"page": "p", "id": "b", "icon": "", "visible": False}),
+        ("component_color", {"page": "p", "id": "d", "color": [255, 0, 0]}),
+        ("component_text_list", {"page": "other", "id": "e", "txt_list": ["x"]}),
+    ]
+    pp.play("p", calls, put, lambda c: shown.pop(c, None), lambda n: f"pic{n}")
+    assert "a" not in shown and "b" not in shown and shown["x"] == {"fill": "#0000ff"}
+    assert shown["c"] == {"icon": "mdi:vector-square", "color": "#010203"} and shown["d"] == {"color": "#ff0000"}
+    assert "e" not in shown
+    assert pp.glyph_icon("ab") is None and pp.glyph_icon("a") is None and pp.rgb_hex("x") is None
+    assert pp.rgb565_hex(65535) == "#ffffff"

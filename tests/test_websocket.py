@@ -452,6 +452,11 @@ async def test_panel_live(
     event(type="page_changed", page="screensaver")
     await hass.async_block_till_done()
     result = await live()
-    assert result["page"] == "screensaver" and result["render"] is None
+    assert result["page"] == "screensaver" and result["render"]["page"] == "screensaver"
+    # A page the drawing does not know yet (a details page) is not drawn.
+    event(type="page_changed", page="light")
+    await hass.async_block_till_done()
+    result = await live()
+    assert result["page"] == "light" and result["render"] is None
     await client.send_json_auto_id({"type": f"{DOMAIN}/panel/live", "entry_id": "nope"})
     assert (await client.receive_json())["error"]["code"] == "not_found"

@@ -18,6 +18,8 @@ def test_remote_component() -> None:
     assert remote_component("buttonpage02", "button03icon") == "button03"
     assert remote_component("buttonpage02", "button03") == "button03"
     assert remote_component("home", "button03icon") is None
+    assert remote_component("home", "bt_qrcode") == "page:qrcode"
+    assert remote_component("home", "weather") == "page:weather01"
     assert remote_component("home", "button07") == "button07"
     assert remote_component("home", "left_bt_bar") == "hw_bt_left"
     assert remote_component("buttonpage01", "right_bt_text") == "hw_bt_right"

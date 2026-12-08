@@ -8,7 +8,7 @@
  * and the profile, panel, preview and diagnostics commands listed in the README.
  */
 
-const VERSION = "0.27.0";
+const VERSION = "0.28.0";
 // NSPanel Easy documentation of each add-on (upstream docs site).
 const UPSTREAM_DOCS = "https://edwardtfn.github.io/NSPanel-Easy/";
 const ADDON_DOCS = {
@@ -30,6 +30,15 @@ const TEMPLATES = ["living_room", "bedroom", "kitchen", "hallway", "bathroom", "
 const ESP_CLIMATE = ["climate_heat", "climate_cool", "climate_dual", "climate_pid_single", "climate_pid_dual"];
 const ESP_RELAYS = ["heater_relay", "cooler_relay", "backup_heater_relay", "backup_cooler_relay"];
 const PV_PAGES = ["home", "buttonpage01", "buttonpage02", "buttonpage03", "buttonpage04", "entitypage01", "entitypage02", "entitypage03", "entitypage04"];
+const WEATHER_PAGES = ["weather01", "weather02", "weather03", "weather04", "weather05"];
+// The preview's page buttons: the swipe pages, then the pages opened from the home page.
+const PV_TABS = [...PV_PAGES, "weather01", "utilities", "qrcode", "screensaver"];
+/** The page a swipe goes to: weather pages swipe among themselves, the others like the panel's main pages. */
+const swipeTarget = (current, step) => {
+  const ring = WEATHER_PAGES.includes(current) ? WEATHER_PAGES : PV_PAGES;
+  const index = Math.max(ring.indexOf(current), 0);
+  return ring.includes(current) ? ring[(index + step + ring.length) % ring.length] : current;
+};
 const SWIPE_MIN = 40; // px
 const HOLD_MS = 600; // a press this long is a hold (long click), as on the panel
 
@@ -148,6 +157,10 @@ const TEXTS = {
     live_p_home: "Home",
     live_p_buttons: "Button page {n}",
     live_p_entities: "Entity page {n}",
+    live_p_weather: "Weather page {n}",
+    live_p_utilities: "Utilities",
+    live_p_qrcode: "QR code",
+    live_p_screensaver: "Screensaver",
     settings: "Settings",
     online_state: "Online",
     offline_state: "Offline",
@@ -286,6 +299,10 @@ const TEXTS = {
     live_p_home: "Startpagina",
     live_p_buttons: "Knoppenpagina {n}",
     live_p_entities: "Entiteitpagina {n}",
+    live_p_weather: "Weerpagina {n}",
+    live_p_utilities: "Hulpprogramma's",
+    live_p_qrcode: "QR-code",
+    live_p_screensaver: "Screensaver",
     settings: "Instellingen",
     online_state: "Online",
     offline_state: "Offline",
@@ -337,7 +354,14 @@ const screenSvg = (r, live = false) => {
       ? `<svg x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" viewBox="${it.x} ${it.y} ${it.w} ${it.h}"><image href="${esc(it.crop)}" width="${r.width}" height="${r.height}" /></svg>`
       : "";
     let content = "";
-    if (it.fill) {
+    if (it.qr) {
+      // Only a sign of the code: its text stays on the server
+      const size = Math.min(it.w, it.h) * 0.7;
+      content = `<rect x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" fill="#ffffff" />
+        <foreignObject x="${it.x + (it.w - size) / 2}" y="${it.y + (it.h - size) / 2}" width="${size}" height="${size}">
+          <ha-icon xmlns="http://www.w3.org/1999/xhtml" icon="mdi:qrcode" style="--mdc-icon-size:${size}px;color:#000000"></ha-icon>
+        </foreignObject>`;
+    } else if (it.fill) {
       content = `<rect x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" rx="1" fill="${esc(it.fill)}" />`;
     } else if (it.picture) {
       content = `<image href="${esc(it.picture)}" x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" />`;
@@ -692,8 +716,7 @@ class NSPanelEasyPanel extends HTMLElement {
     const live = this._live;
     if (!live?.data?.online) return;
     const current = live.page || live.data.render?.page || live.data.page || "home";
-    const index = Math.max(PV_PAGES.indexOf(current), 0);
-    live.page = PV_PAGES[(index + step + PV_PAGES.length) % PV_PAGES.length];
+    live.page = swipeTarget(current, step);
     live.note = "";
     this._loadLive();
   }
@@ -733,6 +756,8 @@ class NSPanelEasyPanel extends HTMLElement {
     if (page === "home") return this._t("live_p_home");
     if (page.startsWith("buttonpage")) return this._t("live_p_buttons", { n });
     if (page.startsWith("entitypage")) return this._t("live_p_entities", { n });
+    if (page.startsWith("weather")) return this._t("live_p_weather", { n });
+    if (["utilities", "qrcode", "screensaver"].includes(page)) return this._t(`live_p_${page}`);
     return page;
   }
 
@@ -2256,6 +2281,10 @@ Object.assign(TEXTS.en, {
   s_qrcode_off: "No QR code",
   own_entity_pages_hint: "The four entity pages are one setting: an own setting covers all four.",
   pv_page_entities: "Entities {n}",
+  pv_page_weather: "Weather",
+  pv_page_utilities: "Utilities",
+  pv_page_qrcode: "QR code",
+  pv_page_screensaver: "Screensaver",
   f_date_format: "Date format",
   f_time_format: "Time format",
   f_compact_unit_display: "Compact units (21\u00b0C)",
@@ -2550,6 +2579,10 @@ Object.assign(TEXTS.nl, {
   s_qrcode_off: "Geen QR-code",
   own_entity_pages_hint: "De vier entiteitpagina's zijn samen \u00e9\u00e9n instelling: een eigen instelling geldt voor alle vier.",
   pv_page_entities: "Entiteiten {n}",
+  pv_page_weather: "Weer",
+  pv_page_utilities: "Hulpprogramma's",
+  pv_page_qrcode: "QR-code",
+  pv_page_screensaver: "Screensaver",
   f_date_format: "Datumnotatie",
   f_time_format: "Tijdnotatie",
   f_compact_unit_display: "Compacte eenheden (21\u00b0C)",
@@ -3418,13 +3451,13 @@ class NSPanelEasyEditor extends HTMLElement {
 
   /** Next (+1) or previous (-1) page, wrapping around like the panel. */
   _swipePage(step) {
-    const index = PV_PAGES.indexOf(this._pvPage);
-    this._setPvPage(PV_PAGES[(index + step + PV_PAGES.length) % PV_PAGES.length]);
+    this._setPvPage(swipeTarget(this._pvPage, step));
   }
 
   _setPvPage(page) {
     this._pvPage = page;
-    for (const b of this.querySelectorAll("[data-pv-page]")) b.classList.toggle("on", b.dataset.pvPage === page);
+    const tab = WEATHER_PAGES.includes(page) ? "weather01" : page;
+    for (const b of this.querySelectorAll("[data-pv-page]")) b.classList.toggle("on", b.dataset.pvPage === tab);
     this._schedulePreview(0);
   }
 
@@ -3499,11 +3532,14 @@ class NSPanelEasyEditor extends HTMLElement {
   // ----- live preview ----------------------------------------------------
 
   _renderPreview() {
-    const pages = PV_PAGES;
+    const pages = PV_TABS;
+    const shown = WEATHER_PAGES.includes(this._pvPage) ? "weather01" : this._pvPage;
     const label = (pg) =>
       pg === "home"
         ? this._t("pv_page_home")
-        : this._t(pg.startsWith("entity") ? "pv_page_entities" : "pv_page_buttons", { n: Number(pg.slice(-2)) });
+        : PV_PAGES.includes(pg)
+          ? this._t(pg.startsWith("entity") ? "pv_page_entities" : "pv_page_buttons", { n: Number(pg.slice(-2)) })
+          : this._t(`pv_page_${pg.replace(/0\d$/, "")}`);
     return `
       <div class="pv">
         <div class="pv-head">
@@ -3515,7 +3551,7 @@ class NSPanelEasyEditor extends HTMLElement {
         </div>
         <div class="pv-screens">${this._previewScreens()}</div>
         <div class="pv-pages">${pages
-          .map((pg) => `<button class="${this._pvPage === pg ? "on" : ""}" data-pv-page="${pg}">${esc(label(pg))}</button>`)
+          .map((pg) => `<button class="${shown === pg ? "on" : ""}" data-pv-page="${pg}">${esc(label(pg))}</button>`)
           .join("")}</div>
         <p class="note">${esc(this._t("pv_hint"))}</p>
         <p class="note pv-release">${esc(this._t("pv_note", { release: this._pv.now?.release || "" }))}</p>

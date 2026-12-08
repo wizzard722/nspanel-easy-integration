@@ -21,6 +21,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
+from . import preview_pages as pp
 from .climate_page import ICON_NAMES, chip_style, climate_entity
 from .const import (
     BUTTON_PAGES,
@@ -61,21 +62,41 @@ from .hardware import (
     CONF_HOME_ICONS,
     DEFAULT_LABEL_COLOR,
     HOME_BUTTON_COUNT,
+    Call,
     button_entity,
     button_on,
     hardware_settings,
     page_list,
 )
 from .icons import icon_names
+from .screen import DEFAULT_SCREENSAVER
 from .settings import is_entity, resolve_weather
 from .utilities import enabled as utilities_enabled
+from .utilities import page_calls as utilities_calls
+from .weather_pages import async_forecast
+from .weather_pages import page_calls as weather_calls
 
 DATA_FILE = Path(__file__).parent / "data" / "preview.json"
 StateFn = Callable[[str], State | None]
 PREVIEW_DATA: HassKey[dict[str, Any]] = HassKey(f"{DOMAIN}_preview")
-PAGES = ["home", *BUTTON_PAGES, *ENTITY_PAGES]
+# Pages drawn from the firmware actions the integration sends (preview_pages.py).
+ACTION_PAGES = (*pp.WEATHER_PAGES, "qrcode", "utilities")
+PAGES = ["home", *BUTTON_PAGES, *ENTITY_PAGES, *ACTION_PAGES, "screensaver"]
+# The settings card a tap on such a page opens.
+PAGE_CARDS = {
+    **dict.fromkeys(pp.WEATHER_PAGES, "home"),
+    "qrcode": "qrcode",
+    "utilities": "utilities",
+    "screensaver": "screensaver",
+}
 # Fixed home page icons that go to another page.
-_PAGE_ICONS = {"bt_entities": "entitypage01"}
+_PAGE_ICONS = {
+    "bt_entities": "entitypage01",
+    "bt_utilities": "utilities",
+    "bt_qrcode": "qrcode",
+    "weather": "weather01",
+    "outdoor_temp": "weather01",
+}
 
 
 def remote_component(page: str, name: str) -> str | None:
@@ -294,8 +315,11 @@ def render(
     page: str,
     now: datetime | None = None,
     panel: Mapping[str, Any] | None = None,
+    calls: list[Call] | None = None,
 ) -> dict[str, Any]:
     """What the panel shows on one page for these settings and the current states.
+
+    "calls" are the firmware actions the integration sends for the pages of ACTION_PAGES (see page_actions).
 
     "panel" holds the panel's own entities (see panel_entities) and "online"; without it (a profile
     that no panel uses yet) the parts that come from the panel itself show placeholders.
@@ -320,6 +344,16 @@ def render(
 
     def put(component: str, card: str | None = None, **values: Any) -> None:
         shown[component] = {**values, **({"card": card} if card else {})}
+
+    def merge(component: str, **values: Any) -> None:
+        """Like the panel: an action changes only what it names."""
+        known = {k: v for k, v in values.items() if v is not None}
+        shown[component] = {**shown.get(component, {}), **known, "card": PAGE_CARDS.get(page, "")}
+
+    def hide(component: str) -> None:
+        shown.pop(component, None)
+
+    background = layout.get("bco", "#000000")
 
     hardware = hardware_settings(settings)
     unit = str(settings.get(CONF_TEMPERATURE_UNIT) or "°C")
@@ -421,6 +455,26 @@ def render(
         if "home" in page_list(hardware["labels_pages"]):
             for side in ("left", "right"):
                 _hardware_label(put, side, hardware[side], state)
+    elif page in ACTION_PAGES:
+        pp.play(page, calls or [], merge, hide, picture_url)
+        if page in pp.WEATHER_PAGES:
+            dates = data.get("dates", {})
+            lang = language(hass.config.language, dates)
+            names = dates.get(lang)
+            fmt = settings.get(CONF_DATE_FORMAT) or "%A, %d.%m"
+            pp.weather_extras(
+                merge, page, now, data.get("words", {}).get(lang, {}), lambda day: format_date(day, fmt, names)
+            )
+        elif page == "qrcode":
+            qrcode = settings.get(CONF_QRCODE) or {}
+            if qrcode.get("value") or is_entity(qrcode.get("entity")):
+                # Only a sign of the code: its text (often a Wi-Fi password) stays on the server.
+                merge("qr", qr=True)
+            merge("page_label", text=str(qrcode.get("title") or ""))
+            merge("icon_state", icon=qrcode.get("icon") or "mdi:qrcode-scan", color=icon_color(qrcode, True))
+    elif page == "screensaver":
+        time_format = settings.get(CONF_TIME_FORMAT) or "%H:%M"
+        background = pp.screensaver(merge, settings, now, DEFAULT_SCREENSAVER, time_format)
     elif page in ENTITY_PAGES:
         number = ENTITY_PAGES.index(page) + 1
         card = f"entities_{number}"
@@ -495,7 +549,7 @@ def render(
             items.append({"name": f"{side}_bt_bar", "x": x, "y": y, "w": w, "h": h, "fill": color})
     return {
         "page": page,
-        "background": layout.get("bco", "#000000"),
+        "background": background,
         "background_picture": picture_url(layout["picture"]) if layout.get("picture") is not None else None,
         "width": data["width"],
         "height": data["height"],
@@ -504,3 +558,28 @@ def render(
         "items": items,
         "entities": sorted(entities),
     }
+
+
+async def async_page_calls(hass: HomeAssistant, settings: Mapping[str, Any], page: str, now: datetime) -> list[Call]:
+    """The firmware actions the integration sends when the panel opens one of the ACTION_PAGES."""
+    if page in pp.WEATHER_PAGES:
+        weather = resolve_weather(settings, sorted(hass.states.async_entity_ids("weather")))
+        kind, forecast = await async_forecast(hass, weather) if weather else (None, [])
+        return weather_calls(hass, settings, page, weather or "", kind, forecast, now)
+    if page == "utilities":
+        return utilities_calls(hass, settings)
+    return []
+
+
+async def async_render(
+    hass: HomeAssistant,
+    data: Mapping[str, Any],
+    settings: Mapping[str, Any],
+    page: str,
+    now: datetime | None = None,
+    panel: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """render(), with the firmware actions of the page when it needs them (weather forecasts are asked here)."""
+    now = now or dt_util.now()
+    calls = await async_page_calls(hass, settings, page, now) if page in ACTION_PAGES else None
+    return render(hass, data, settings, page, now, panel, calls)

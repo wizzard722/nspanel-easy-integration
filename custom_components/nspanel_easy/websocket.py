@@ -35,7 +35,7 @@ from .coordinator import NSPanelCoordinator
 from .firmware import get_manager
 from .models import NSPanelConfigEntry
 from .page import CONF_ADMIN_ONLY, PAGE_SETTINGS
-from .preview import PAGES, async_get_preview_data, panel_entities, render
+from .preview import PAGES, async_get_preview_data, async_render, panel_entities
 from .profiles import async_get_profile_store
 from .schema import EDITABLE_KEYS, GROUPS, SETTINGS_SCHEMA, editable
 from .settings import merge_settings
@@ -472,7 +472,7 @@ async def ws_preview_render(hass: HomeAssistant, connection: ActiveConnection, m
         panel["online"] = source.state is ConfigEntryState.LOADED and source.runtime_data.available
         if source.state is ConfigEntryState.LOADED:
             panel["chips_buttons"] = source.runtime_data.chips_on_button_pages
-    connection.send_result(msg["id"], render(hass, data, settings, msg["page"], panel=panel))
+    connection.send_result(msg["id"], await async_render(hass, data, settings, msg["page"], panel=panel))
 
 
 @websocket_command(
@@ -504,7 +504,7 @@ async def ws_panel_live(hass: HomeAssistant, connection: ActiveConnection, msg: 
             "chips_buttons": entry.runtime_data.chips_on_button_pages,
         }
         data = await async_get_preview_data(hass)
-        result["render"] = render(hass, data, settings, shown, panel=panel)
+        result["render"] = await async_render(hass, data, settings, shown, panel=panel)
     connection.send_result(msg["id"], result)
 
 

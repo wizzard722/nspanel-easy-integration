@@ -21,8 +21,23 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-PAGES = ["home", *(f"buttonpage0{n}" for n in range(1, 5)), *(f"entitypage0{n}" for n in range(1, 5))]
-VISIBLE = {"text", "button", "picture", "dual-state-button", "number", "xfloat"}
+PAGES = [
+    "home",
+    *(f"buttonpage0{n}" for n in range(1, 5)),
+    *(f"entitypage0{n}" for n in range(1, 5)),
+    *(f"weather0{n}" for n in range(1, 6)),
+    "qrcode",
+    "utilities",
+    "screensaver",
+    "climate",
+    "alarm",
+    "media_player",
+    "light",
+    "cover",
+    "fan",
+    "switch",
+]
+VISIBLE = {"text", "button", "picture", "dual-state-button", "number", "xfloat", "slider", "progress-bar", "qr-code"}
 # Pixel height per Nextion font, from hmi/dev/fonts ("<n>. Sarasa <size> ...").
 FONT_SIZES = {
     "font-00": 16,
@@ -75,19 +90,13 @@ def build(root: Path, release: str) -> dict[str, Any]:
         "weather_pictures": weather_pictures(root),
         "button_pictures": button_pictures(root),
         "dates": date_names(root),
+        "words": words(root),
     }
 
 
 def date_names(root: Path) -> dict[str, dict[str, list[str]]]:
     """Language -> weekday and month names (long, short), as the firmware puts them in the date."""
-    import yaml
-
-    src = (root / "esphome/nspanel_esphome_localization.yaml").read_text()
-    # The file is an ESPHome package with substitutions; only the LOCALIZATION mapping is read.
-    start = src.index("  LOCALIZATION:")
-    block = yaml.safe_load(
-        src[start:].split("\n\n", 1)[0].replace("  LOCALIZATION:", "LOCALIZATION:", 1).replace("\n  ", "\n")
-    )["LOCALIZATION"]
+    block = _localization(root)
     days = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
     months = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
     return {
@@ -99,6 +108,37 @@ def date_names(root: Path) -> dict[str, dict[str, list[str]]]:
         }
         for lang, v in block.items()
     }
+
+
+def _localization(root: Path) -> dict[str, Any]:
+    """The firmware's LOCALIZATION mapping (the file is an ESPHome package; only that mapping is read)."""
+    import yaml
+
+    src = (root / "esphome/nspanel_esphome_localization.yaml").read_text()
+    start = src.index("  LOCALIZATION:")
+    block: dict[str, Any] = yaml.safe_load(
+        src[start:].split("\n\n", 1)[0].replace("  LOCALIZATION:", "LOCALIZATION:", 1).replace("\n  ", "\n")
+    )["LOCALIZATION"]
+    return block
+
+
+def words(root: Path) -> dict[str, dict[str, str]]:
+    """Language -> the firmware's own texts ("relative_day.today", "alarm.home", ...), as dotted keys."""
+    skip = {"bytes_per_char", "weekdays", "weekdays_short", "months", "months_short"}
+
+    def flat(prefix: str, value: Any, out: dict[str, str]) -> None:
+        if isinstance(value, dict):
+            for key, sub in value.items():
+                flat(f"{prefix}.{key}" if prefix else str(key), sub, out)
+        else:
+            out[prefix] = str(value)
+
+    result: dict[str, dict[str, str]] = {}
+    for lang, values in _localization(root).items():
+        out: dict[str, str] = {}
+        flat("", {k: v for k, v in values.items() if k not in skip}, out)
+        result[lang] = out
+    return result
 
 
 def button_pictures(root: Path) -> list[int]:
