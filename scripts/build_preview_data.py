@@ -36,6 +36,9 @@ PAGES = [
     "cover",
     "fan",
     "switch",
+    "timer",
+    "vacuum",
+    "water_heater",
 ]
 VISIBLE = {"text", "button", "picture", "dual-state-button", "number", "xfloat", "slider", "progress-bar", "qr-code"}
 # Pixel height per Nextion font, from hmi/dev/fonts ("<n>. Sarasa <size> ...").

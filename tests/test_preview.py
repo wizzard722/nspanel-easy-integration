@@ -441,3 +441,44 @@ async def test_render_details_pages(hass: HomeAssistant) -> None:
     assert alarm["bt_away_text"]["text"] == "Weg" and alarm["bt_away_pic"]["fill"] == "#1fa9ff"
     assert alarm["bt_home_icon"]["icon"] == "mdi:shield-home" and "bt_night_pic" not in alarm
     assert alarm["bt_disarm_text"]["text"] == "Uit"
+
+
+async def test_render_more_details_pages(hass: HomeAssistant) -> None:
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.nspanel_easy import preview as pv
+
+    end = (dt_util.utcnow() + timedelta(minutes=5, seconds=3)).isoformat()
+    hass.states.async_set("timer.tea", "active", {"duration": "0:10:00", "finishes_at": end})
+    hass.states.async_set("timer.egg", "paused", {"duration": "0:06:00", "remaining": "0:02:00"})
+    hass.states.async_set("timer.idle", "idle", {"duration": "0:01:00"})
+    hass.states.async_set("vacuum.robo", "returning", {"battery_level": 45})
+    hass.states.async_set("vacuum.full", "docked", {"battery_level": 100})
+    hass.states.async_set(
+        "water_heater.boiler",
+        "eco",
+        {"current_temperature": 55, "temperature": 60, "operation_list": ["eco", "off"], "operation_mode": "eco"},
+    )
+    hass.states.async_set("humidifier.hum", "on", {"current_humidity": 40, "humidity": 50})
+    hass.states.async_set("sensor.flow", "3", {"unit_of_measurement": "l/min"})
+    data = await async_get_preview_data(hass)
+
+    async def draw(page: str, entity: str, settings: dict[str, Any] | None = None) -> dict[str, Any]:
+        return _items(await pv.async_render(hass, data, settings or {}, page, None, {"entity": entity}))
+
+    tea = await draw("timer", "timer.tea")
+    assert tea["countdown"]["text"] in ("0:05:03", "0:05:02") and tea["bt_play_pic"]["fill"] == "#1fa9ff"
+    assert (await draw("timer", "timer.egg"))["countdown"]["text"] == "0:02:00"
+    assert (await draw("timer", "timer.idle"))["countdown"]["text"] == "0:01:00"
+    robo = await draw("vacuum", "vacuum.robo")
+    assert robo["state_label"]["text"] == "Returning" and robo["battery_value"]["text"] == "45%"
+    assert robo["battery_icon"]["icon"] == "mdi:battery-40" and robo["bt_stop"]["icon"] == "mdi:stop-circle-outline"
+    assert (await draw("vacuum", "vacuum.full"))["battery_icon"]["icon"] == "mdi:battery"
+    boiler = await draw("water_heater", "water_heater.boiler", {"water_heater_values": [{"entity": "sensor.flow"}]})
+    assert boiler["current_temp"]["text"] == "55.0°C" and boiler["target"]["text"] == "60.0°C"
+    assert boiler["button02"]["color"] == "#1fa9ff" and boiler["button08"]["color"] == "#5c5c5c"
+    assert boiler["value01"]["text"] == "3 l/min"
+    hum = await draw("water_heater", "humidifier.hum")
+    assert hum["current_temp"]["text"] == "40%" and hum["target"]["text"] == "50%"

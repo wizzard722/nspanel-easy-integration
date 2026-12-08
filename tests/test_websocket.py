@@ -461,9 +461,9 @@ async def test_panel_live(
     items = {item["name"]: item for item in result["render"]["items"]}
     assert result["page"] == "light" and items["light_value"]["text"] == "100%"
     # A page the drawing does not know yet is not drawn.
-    event(type="page_changed", page="vacuum")
+    event(type="page_changed", page="select")
     await hass.async_block_till_done()
     result = await live()
-    assert result["page"] == "vacuum" and result["render"] is None
+    assert result["page"] == "select" and result["render"] is None
     await client.send_json_auto_id({"type": f"{DOMAIN}/panel/live", "entry_id": "nope"})
     assert (await client.receive_json())["error"]["code"] == "not_found"

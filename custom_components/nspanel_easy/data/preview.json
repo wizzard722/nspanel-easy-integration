@@ -8445,6 +8445,131 @@
    ],
    "picture": 0
   },
+  "timer": {
+   "bco": "#000000",
+   "components": [
+    {
+     "bco": "#000000",
+     "h": 30,
+     "name": "page_label",
+     "pco": "#ffffff",
+     "size": 22,
+     "txt": "",
+     "type": "text",
+     "w": 300,
+     "x": 48,
+     "xcen": 0,
+     "y": 8
+    },
+    {
+     "bco": "#000000",
+     "h": 35,
+     "name": "icon_state",
+     "pco": "#ffffff",
+     "size": 32,
+     "txt": "",
+     "type": "text",
+     "w": 35,
+     "x": 12,
+     "y": 8
+    },
+    {
+     "bco": "#000000",
+     "h": 48,
+     "name": "button_back",
+     "pco": "#848284",
+     "size": 32,
+     "txt": "\ue158",
+     "type": "button",
+     "w": 95,
+     "x": 385,
+     "y": 0
+    },
+    {
+     "h": 160,
+     "name": "countdown",
+     "pco": "#f7f7f7",
+     "size": 72,
+     "txt": "",
+     "type": "text",
+     "w": 430,
+     "x": 10,
+     "y": 44
+    },
+    {
+     "h": 30,
+     "name": "duration_label",
+     "pco": "#bdc3ce",
+     "size": 22,
+     "txt": "",
+     "type": "text",
+     "w": 100,
+     "x": 175,
+     "y": 277
+    },
+    {
+     "h": 60,
+     "name": "bt_play_pic",
+     "type": "picture",
+     "w": 60,
+     "x": 57,
+     "y": 210
+    },
+    {
+     "h": 60,
+     "name": "bt_cancel_pic",
+     "type": "picture",
+     "w": 60,
+     "x": 177,
+     "y": 210
+    },
+    {
+     "h": 60,
+     "name": "bt_finish_pic",
+     "type": "picture",
+     "w": 60,
+     "x": 297,
+     "y": 210
+    },
+    {
+     "bco": "#292c29",
+     "h": 50,
+     "name": "bt_play_icon",
+     "pco": "#ffffff",
+     "size": 48,
+     "txt": "\ue40d",
+     "type": "text",
+     "w": 50,
+     "x": 62,
+     "y": 215
+    },
+    {
+     "bco": "#292c29",
+     "h": 50,
+     "name": "bt_cancel_icon",
+     "pco": "#ffffff",
+     "size": 48,
+     "txt": "\ue155",
+     "type": "text",
+     "w": 50,
+     "x": 182,
+     "y": 215
+    },
+    {
+     "bco": "#292c29",
+     "h": 50,
+     "name": "bt_finish_icon",
+     "pco": "#ffffff",
+     "size": 48,
+     "txt": "\ue12b",
+     "type": "text",
+     "w": 50,
+     "x": 302,
+     "y": 215
+    }
+   ],
+   "picture": 0
+  },
   "utilities": {
    "bco": "#000000",
    "components": [
@@ -8925,6 +9050,391 @@
     }
    ],
    "picture": 0
+  },
+  "vacuum": {
+   "bco": "#000000",
+   "components": [
+    {
+     "bco": "#000000",
+     "h": 30,
+     "name": "page_label",
+     "pco": "#ffffff",
+     "size": 22,
+     "txt": "",
+     "type": "text",
+     "w": 300,
+     "x": 48,
+     "xcen": 0,
+     "y": 8
+    },
+    {
+     "bco": "#000000",
+     "h": 35,
+     "name": "icon_state",
+     "pco": "#ffffff",
+     "size": 32,
+     "txt": "",
+     "type": "text",
+     "w": 35,
+     "x": 12,
+     "y": 8
+    },
+    {
+     "bco": "#000000",
+     "h": 48,
+     "name": "button_back",
+     "pco": "#848284",
+     "size": 32,
+     "txt": "\ue158",
+     "type": "button",
+     "w": 95,
+     "x": 385,
+     "y": 0
+    },
+    {
+     "h": 160,
+     "name": "vacuum_pic",
+     "type": "picture",
+     "w": 160,
+     "x": 145,
+     "y": 68
+    },
+    {
+     "bco": "#000000",
+     "h": 35,
+     "name": "battery_icon",
+     "pco": "#cecfce",
+     "size": 32,
+     "txt": "",
+     "type": "text",
+     "w": 35,
+     "x": 309,
+     "y": 78
+    },
+    {
+     "bco": "#000000",
+     "h": 35,
+     "name": "battery_value",
+     "pco": "#ffffff",
+     "size": 22,
+     "txt": "",
+     "type": "text",
+     "w": 60,
+     "x": 344,
+     "xcen": 0,
+     "y": 78
+    },
+    {
+     "bco": "#000000",
+     "h": 35,
+     "name": "state_label",
+     "pco": "#ffffff",
+     "size": 22,
+     "txt": "",
+     "type": "text",
+     "w": 160,
+     "x": 145,
+     "y": 31,
+     "ycen": 2
+    },
+    {
+     "bco": "#000000",
+     "h": 60,
+     "name": "bt_start_pause",
+     "pco": "#e7e3e7",
+     "size": 48,
+     "txt": "\ue40d",
+     "type": "text",
+     "w": 60,
+     "x": 130,
+     "y": 230
+    },
+    {
+     "bco": "#000000",
+     "h": 60,
+     "name": "bt_stop",
+     "pco": "#e7e3e7",
+     "size": 48,
+     "txt": "\ue666",
+     "type": "text",
+     "w": 60,
+     "x": 195,
+     "y": 230
+    },
+    {
+     "bco": "#000000",
+     "h": 60,
+     "name": "bt_return",
+     "pco": "#e7e3e7",
+     "size": 48,
+     "txt": "\uef9b",
+     "type": "text",
+     "w": 60,
+     "x": 260,
+     "y": 230
+    }
+   ],
+   "picture": 0
+  },
+  "water_heater": {
+   "bco": "#000000",
+   "components": [
+    {
+     "bco": "#000000",
+     "h": 55,
+     "name": "current_temp",
+     "pco": "#ffffff",
+     "size": 48,
+     "txt": "",
+     "type": "text",
+     "w": 314,
+     "x": 84,
+     "y": 47
+    },
+    {
+     "bco": "#000000",
+     "h": 30,
+     "name": "page_label",
+     "pco": "#c6c3c6",
+     "size": 22,
+     "txt": "",
+     "type": "text",
+     "w": 300,
+     "x": 48,
+     "xcen": 0,
+     "y": 8
+    },
+    {
+     "h": 35,
+     "name": "target_icon",
+     "pco": "#ffffff",
+     "size": 24,
+     "txt": "",
+     "type": "text",
+     "w": 35,
+     "x": 12,
+     "y": 8
+    },
+    {
+     "h": 30,
+     "name": "value01_icon",
+     "pco": "#ffffff",
+     "size": 24,
+     "txt": "",
+     "type": "text",
+     "w": 30,
+     "x": 29,
+     "xcen": 2,
+     "y": 111
+    },
+    {
+     "h": 30,
+     "name": "value01",
+     "pco": "#ffffff",
+     "size": 22,
+     "txt": "",
+     "type": "text",
+     "w": 70,
+     "x": 60,
+     "xcen": 0,
+     "y": 111
+    },
+    {
+     "h": 30,
+     "name": "value02_icon",
+     "pco": "#ffffff",
+     "size": 24,
+     "txt": "",
+     "type": "text",
+     "w": 30,
+     "x": 135,
+     "xcen": 2,
+     "y": 111
+    },
+    {
+     "h": 30,
+     "name": "value02",
+     "pco": "#ffffff",
+     "size": 22,
+     "txt": "",
+     "type": "text",
+     "w": 70,
+     "x": 166,
+     "xcen": 0,
+     "y": 111
+    },
+    {
+     "h": 30,
+     "name": "value03_icon",
+     "pco": "#ffffff",
+     "size": 24,
+     "txt": "",
+     "type": "text",
+     "w": 30,
+     "x": 241,
+     "xcen": 2,
+     "y": 111
+    },
+    {
+     "h": 30,
+     "name": "value03",
+     "pco": "#ffffff",
+     "size": 22,
+     "txt": "",
+     "type": "text",
+     "w": 70,
+     "x": 272,
+     "xcen": 0,
+     "y": 111
+    },
+    {
+     "h": 30,
+     "name": "value04_icon",
+     "pco": "#ffffff",
+     "size": 24,
+     "txt": "",
+     "type": "text",
+     "w": 30,
+     "x": 348,
+     "xcen": 2,
+     "y": 111
+    },
+    {
+     "h": 30,
+     "name": "value04",
+     "pco": "#ffffff",
+     "size": 22,
+     "txt": "",
+     "type": "text",
+     "w": 70,
+     "x": 378,
+     "xcen": 0,
+     "y": 111
+    },
+    {
+     "h": 45,
+     "name": "button01",
+     "pco": "#181818",
+     "size": 32,
+     "txt": "\uef91",
+     "type": "text",
+     "w": 45,
+     "x": 6,
+     "y": 264
+    },
+    {
+     "h": 45,
+     "name": "button02",
+     "pco": "#181818",
+     "size": 32,
+     "txt": "\ue329",
+     "type": "text",
+     "w": 45,
+     "x": 63,
+     "y": 264
+    },
+    {
+     "h": 45,
+     "name": "button03",
+     "pco": "#181818",
+     "size": 32,
+     "txt": "\uf40a",
+     "type": "text",
+     "w": 45,
+     "x": 120,
+     "y": 264
+    },
+    {
+     "h": 45,
+     "name": "button04",
+     "pco": "#181818",
+     "size": 32,
+     "txt": "\ue237",
+     "type": "text",
+     "w": 45,
+     "x": 177,
+     "y": 264
+    },
+    {
+     "h": 45,
+     "name": "button05",
+     "pco": "#181818",
+     "size": 32,
+     "txt": "\ufa42",
+     "type": "text",
+     "w": 45,
+     "x": 234,
+     "y": 264
+    },
+    {
+     "h": 45,
+     "name": "button06",
+     "pco": "#181818",
+     "size": 32,
+     "txt": "\ufa44",
+     "type": "text",
+     "w": 45,
+     "x": 291,
+     "y": 264
+    },
+    {
+     "h": 45,
+     "name": "button07",
+     "pco": "#181818",
+     "size": 32,
+     "txt": "\ue4c4",
+     "type": "text",
+     "w": 45,
+     "x": 348,
+     "y": 264
+    },
+    {
+     "h": 45,
+     "name": "button08",
+     "pco": "#181818",
+     "size": 32,
+     "txt": "\ue424",
+     "type": "text",
+     "w": 45,
+     "x": 405,
+     "y": 264
+    },
+    {
+     "bco": "#000000",
+     "h": 48,
+     "name": "button_back",
+     "pco": "#848284",
+     "size": 32,
+     "txt": "\ue158",
+     "type": "button",
+     "w": 95,
+     "x": 385,
+     "y": 0
+    },
+    {
+     "h": 25,
+     "name": "slider",
+     "type": "slider",
+     "w": 261,
+     "x": 97,
+     "y": 205
+    },
+    {
+     "bco": "#000000",
+     "h": 40,
+     "name": "target",
+     "pco": "#ffffff",
+     "size": 36,
+     "txt": "",
+     "type": "text",
+     "w": 125,
+     "x": 303,
+     "xcen": 2,
+     "y": 163,
+     "ycen": 2
+    }
+   ],
+   "picture": 37
   },
   "weather01": {
    "bco": "#000000",

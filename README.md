@@ -134,7 +134,7 @@ After installation **NSPanels** appears in the Home Assistant sidebar, with all 
 - **Send settings again** for one panel or a selection (administrators only).
 - **Now on the panel** (the screen icon): what the panel shows right now. The page the panel last reported,
   drawn from its settings and the current states, refreshed every 2 seconds. Pages the live preview can't draw
-  yet (timer, vacuum, select, ...) are named instead. The window also links to the device.
+  yet (select lists, notifications, ...) are named instead. The window also links to the device.
   You can use the drawn screen like the panel: **tap** a button (button pages, the home page's own buttons,
   the hardware button labels and bars) and the integration does exactly what that tap on the panel does
   (switch, own actions, automation trigger, ...). **Hold** (or a tap where the panel would open a details
@@ -256,7 +256,8 @@ The weather and utilities pages are drawn from the same firmware actions the int
 opens them (forecast, values, icons, colours), played on the TFT layout; the relative day, date and page dots
 are added as the firmware does. The QR code page shows only a sign of the code, not its text, which often holds
 a Wi-Fi password. The screensaver shows its background colour and, when set, the time in its font and colour
-(ADR 0030). The details pages (light, cover, fan, switch, climate, media player and alarm) are drawn from the
+(ADR 0030). The details pages (light, cover, fan, switch, climate, media player, alarm, timer, vacuum and water heater
+or humidifier) are drawn from the
 entity's state: its name and icon, the value and slider, the buttons it supports and which one is active. In
 *Now on the panel* they show the entity the panel has open.
 
@@ -402,7 +403,7 @@ don't ask at the same moment.
   page's snapshot.
 - Taking over from the blueprint reads `automations.yaml`; blueprint automations kept in YAML packages are not
   found.
-- The live preview does not draw the timer, vacuum, select, water heater and notification pages yet.
+- The live preview does not draw the select lists, the notification page and the settings page.
 - The panel settings can't be changed in the integration's options any more: use the NSPanels page.
 - Only the landscape layout has been tested.
 

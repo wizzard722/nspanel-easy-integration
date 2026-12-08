@@ -13,10 +13,11 @@ from typing import Any
 
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import State
+from homeassistant.util import dt as dt_util
 
 from .climate_page import STYLES
 
-PAGES = ("light", "cover", "fan", "switch", "climate", "media_player", "alarm")
+PAGES = ("light", "cover", "fan", "switch", "climate", "media_player", "alarm", "timer", "vacuum", "water_heater")
 DOMAIN_PAGES = {
     "light": "light",
     "cover": "cover",
@@ -26,6 +27,21 @@ DOMAIN_PAGES = {
     "climate": "climate",
     "media_player": "media_player",
     "alarm_control_panel": "alarm",
+    "timer": "timer",
+    "vacuum": "vacuum",
+    "lawn_mower": "vacuum",
+    "water_heater": "water_heater",
+    "humidifier": "water_heater",
+}
+# Water heater page buttons of the TFT, by operation mode.
+WATER_HEATER_MODES = {
+    "eco": "button02",
+    "electric": "button03",
+    "gas": "button04",
+    "heat_pump": "button05",
+    "high_demand": "button06",
+    "performance": "button07",
+    "off": "button08",
 }
 WHITE = "#ffffff"
 GREY = "#cecfce"
@@ -136,6 +152,17 @@ def draw(
             put("mode_button", icon="mdi:tune-variant", color=GREY)
     elif page == "climate":
         _climate(put, state, words, unit, available)
+    elif page == "timer":
+        _timer(put, state)
+    elif page == "vacuum":
+        put("state_label", text=words.get(f"vacuum.{state.state}", state.state.replace("_", " ").capitalize()))
+        if (battery := _percent(attrs.get("battery_level"))) is not None:
+            put("battery_value", text=f"{battery}%")
+            put("battery_icon", icon=f"mdi:battery-{max(10, round(battery, -1))}" if battery < 95 else "mdi:battery")
+        for name in ("bt_start_pause", "bt_stop", "bt_return"):
+            put(name, color=GREY)
+    elif page == "water_heater":
+        _water_heater(put, state, unit, available)
     elif page == "media_player":
         _media(put, state, features, on)
     elif page == "alarm":
@@ -164,6 +191,43 @@ def _climate(put: Put, state: State, words: Mapping[str, str], unit: str, availa
         if mode not in modes:
             continue
         put(component, color=_mode_color(mode) if available and state.state == mode else OFF)
+
+
+def _timer(put: Put, state: State) -> None:
+    """The countdown: what is left while it runs or is paused, else the timer's duration."""
+    attrs = state.attributes
+    duration = str(attrs.get("duration") or "0:00:00")
+    left = duration
+    if state.state == "active" and (end := dt_util.parse_datetime(str(attrs.get("finishes_at") or ""))):
+        seconds = max(0, int((end - dt_util.utcnow()).total_seconds()))
+        left = f"{seconds // 3600}:{seconds // 60 % 60:02d}:{seconds % 60:02d}"
+    elif state.state == "paused":
+        left = str(attrs.get("remaining") or duration)
+    put("countdown", text=left)
+    put("duration_label", text=duration)
+    for name in ("bt_play", "bt_cancel", "bt_finish"):
+        put(f"{name}_pic", fill=ACCENT if name == "bt_play" and state.state == "active" else "#3a3a3a")
+        put(f"{name}_icon", color=WHITE)
+
+
+def _water_heater(put: Put, state: State, unit: str, available: bool) -> None:
+    """Water heater (temperature and operation mode) or humidifier (humidity)."""
+    attrs = state.attributes
+    if state.domain == "humidifier":
+        current, target, suffix = _percent(attrs.get("current_humidity")), _percent(attrs.get("humidity")), "%"
+    else:
+        current, target, suffix = attrs.get("current_temperature"), attrs.get("temperature"), unit
+    put(
+        "current_temp",
+        text=f"{_number(current) if suffix == unit else current}{suffix}" if current is not None else "--",
+    )
+    if target is not None:
+        put("target", text=f"{_number(target) if suffix == unit else target}{suffix}")
+    modes = attrs.get("operation_list") or []
+    current_mode = attrs.get("operation_mode") or state.state
+    for mode, component in WATER_HEATER_MODES.items():
+        if mode in modes:
+            put(component, color=(WHITE if mode == "off" else ACCENT) if available and current_mode == mode else OFF)
 
 
 def _mode_color(mode: str) -> str:

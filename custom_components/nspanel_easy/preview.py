@@ -596,10 +596,12 @@ async def async_page_calls(
         return weather_calls(hass, settings, page, weather or "", kind, forecast, now)
     if page == "utilities":
         return utilities_calls(hass, settings)
-    if page == "climate" and (climate := str(entity or climate_entity(settings))):
+    if page in ("climate", "water_heater") and (
+        target := str(entity or (climate_entity(settings) if page == "climate" else ""))
+    ):
         rules: Mapping[str, str] = (await async_get_preview_data(hass))["icon_rules"]
         calls: list[Call] = []
-        for item in page_values(settings, "climate", climate):
+        for item in page_values(settings, page, target):
             calls += value_calls(hass, settings, item, lambda st, own: entity_icon(st, rules, own), constructor=True)
         return calls
     return []
@@ -617,7 +619,7 @@ async def async_render(
     now = now or dt_util.now()
     calls = (
         await async_page_calls(hass, settings, page, now, str((panel or {}).get("entity") or ""))
-        if page in (*ACTION_PAGES, "climate")
+        if page in (*ACTION_PAGES, "climate", "water_heater")
         else None
     )
     return render(hass, data, settings, page, now, panel, calls)
