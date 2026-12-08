@@ -30,7 +30,9 @@ integration speaks only the NSPanel Easy contract.
 ## Consequences
 
 - Both firmwares work side by side; a profile can be used for panels with either firmware.
-- Features of the custom firmware beyond API 1 (seven home buttons, chips, alarm, timers, ...) need driver work in
-  this integration, with tests, and a new API version on both sides.
+- Home maps one to one (firmware ADR 0026): the 7 home buttons to slots, the 4 home values to `home_value`, the 7
+  chips to `chip` (shown while on, or off when inverted), the hardware button bars to `hw_bar` (a bar of the panel's
+  own relay is left to the panel), and the panel's area name to the top bar.
+- Later features of the custom firmware (alarm, timers, ...) need driver work here, with tests.
 - Pages of the sidebar that draw the NSPanel Easy screen show the Easy layout for a custom panel until the custom
   firmware has its own preview.

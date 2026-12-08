@@ -12,10 +12,12 @@ from datetime import UTC, datetime
 from typing import Any
 
 from homeassistant.core import Event, EventStateChangedData, callback
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_track_state_change_event
 
 from . import custom_firmware as cf
+from . import home_values as hv
 from . import settings as s
 from .const import DOMAIN
 from .coordinator import NSPanelCoordinator
@@ -112,7 +114,15 @@ class CustomPanelCoordinator(NSPanelCoordinator):
         self._config_version += 1
         relays = panel_entities(self.hass, self.device_id, cfg)
         calls = cf.config_calls(
-            cfg, weather, self._state, self._get_attr, self._friendly_name, str(self._config_version), relays
+            cfg,
+            weather,
+            self._state,
+            self._get_attr,
+            self._friendly_name,
+            str(self._config_version),
+            relays,
+            self._decimals,
+            self._room(),
         )
         for action, data in calls:
             await self._call(action, data, 0)
@@ -120,6 +130,17 @@ class CustomPanelCoordinator(NSPanelCoordinator):
         self.last_settings_sent = datetime.now(UTC)
         self._record("settings_sent", f"{len(calls)} actions")
         self._notify()
+
+    def _decimals(self, entity: str) -> int | None:
+        value = hv.decimals(self.hass, entity)
+        return None if value == 255 else value
+
+    def _room(self) -> str:
+        """The panel's area, else its name, for the top bar of home."""
+        device = self._device()
+        if device is not None and device.area_id and (area := ar.async_get(self.hass).async_get_area(device.area_id)):
+            return area.name
+        return self.name
 
     @callback
     def _stop_tracking(self) -> None:
@@ -133,7 +154,8 @@ class CustomPanelCoordinator(NSPanelCoordinator):
         self._stop_tracking()
         self._slots = cf.slot_entities(cfg)
         texts = set(cf.home_text_entities(cfg, weather))
-        entities = sorted(set(self._slots) | texts)
+        home = set(cf.home_entities(cfg))
+        entities = sorted(set(self._slots) | texts | home)
         if not entities:
             return
 
@@ -141,15 +163,22 @@ class CustomPanelCoordinator(NSPanelCoordinator):
         def _changed(event: Event[EventStateChangedData]) -> None:
             entity = event.data["entity_id"]
             self.entry.async_create_background_task(
-                self.hass, self._send_changed(entity, entity in texts, weather), "nspanel_custom_state"
+                self.hass,
+                self._send_changed(entity, entity in texts, entity in home, weather),
+                "nspanel_custom_state",
             )
 
         self._state_unsub = async_track_state_change_event(self.hass, entities, _changed)
 
-    async def _send_changed(self, entity: str, home_text: bool, weather: str) -> None:
+    async def _send_changed(self, entity: str, home_text: bool, home: bool, weather: str) -> None:
         state = cf.slot_state(entity, self._state)
         for page, slot in self._slots.get(entity, []):
             await self._call("slot_state", {"page": page, "slot": slot, "state": state}, 0)
         if home_text:
             for action, data in cf.home_text_calls(self.settings, weather, self._state, self._get_attr):
+                await self._call(action, data, 0)
+        if home:
+            relays = panel_entities(self.hass, self.device_id, self.settings)
+            calls = cf.home_calls(self.settings, self._state, self._get_attr, self._decimals, relays)
+            for action, data in calls:
                 await self._call(action, data, 0)

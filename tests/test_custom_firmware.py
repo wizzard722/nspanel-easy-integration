@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
@@ -17,11 +18,24 @@ from custom_components.nspanel_easy.config_flow import _check_device
 from custom_components.nspanel_easy.const import CUSTOM_MODEL, DOMAIN
 from custom_components.nspanel_easy.custom_coordinator import CustomPanelCoordinator
 from custom_components.nspanel_easy.hardware import icon_char
+from custom_components.nspanel_easy.profiles import async_get_profile_store
 from custom_components.nspanel_easy.utilities import rgb565
 
 from .conftest import PREFIX
 
-CUSTOM_ACTIONS = ("settings", "theme", "grid_pages", "grid_page", "slot", "slot_state", "home_text", "config_done")
+CUSTOM_ACTIONS = (
+    "settings",
+    "theme",
+    "grid_pages",
+    "grid_page",
+    "slot",
+    "slot_state",
+    "home_text",
+    "home_value",
+    "chip",
+    "hw_bar",
+    "config_done",
+)
 
 
 def _states(values: dict[str, str]) -> Any:
@@ -180,6 +194,73 @@ def test_home_text_calls() -> None:
     assert calls["temp_in"] == ""
 
 
+def test_value_text() -> None:
+    assert cf.value_text("21.456", "°C", 1, {"decimal_separator": ","}) == "21,5 °C"
+    assert cf.value_text("21.456", "%", None, {"compact_unit_display": True}) == "21.456%"
+    assert cf.value_text("open", None, 1, {}) == "open"
+    assert cf.value_text("unavailable", "W", 0, {}) == "-"
+    assert cf.value_text(None, "W", 0, {}) == "-"
+
+
+def test_home_values_chips_and_bars() -> None:
+    settings = {
+        "home_values": [
+            {"entity": "sensor.power", "icon": "mdi:flash", "icon_color": [255, 0, 0]},
+            {"entity": "sensor.hum"},
+            {"entity": ""},
+        ],
+        "chips": [
+            {"entity": "binary_sensor.door", "icon": "mdi:door-open"},
+            {"entity": "binary_sensor.window", "inverted": True},
+            {"entity": "light.off"},
+            "bad",
+        ],
+        "hardware": {"left": {"entity": "switch.nspanel_relay_1"}, "right": {"entity": "light.hal"}},
+    }
+    get = _states(
+        {
+            "sensor.power": "1234.5",
+            "sensor.hum": "54",
+            "binary_sensor.door": "on",
+            "binary_sensor.window": "off",
+            "light.off": "off",
+            "light.hal": "on",
+        }
+    )
+    attrs = _attrs({("sensor.power", "unit_of_measurement"): "W", ("sensor.hum", "icon"): "mdi:water-percent"})
+    values = [
+        data for _, data in cf.home_value_calls(settings, get, attrs, lambda e: 0 if e == "sensor.power" else None)
+    ]
+    assert len(values) == 4
+    assert values[0] == {"index": 1, "icon": icon_char("mdi:flash"), "value": "1234 W", "color": rgb565([255, 0, 0])}
+    assert values[1]["icon"] == icon_char("mdi:water-percent")
+    assert values[1]["value"] == "54"
+    assert values[2]["icon"] == values[3]["icon"] == ""
+    chips = [data for _, data in cf.chip_calls(settings, get, attrs)]
+    assert len(chips) == 7
+    assert chips[0]["icon"] == icon_char("mdi:door-open")
+    assert chips[1]["icon"] == icon_char("mdi:alert-circle")  # inverted: shown while off
+    assert chips[2]["icon"] == "" and chips[2]["color"] == 0
+    relays = {"relay1": "switch.nspanel_relay_1"}
+    assert cf.hw_bar_calls(settings, get, relays) == [("hw_bar", {"side": "right", "state": 1})]
+    hidden = {**settings, "hardware": {**settings["hardware"], "bars_pages": []}}
+    assert cf.hw_bar_calls(hidden, get, relays) == [
+        ("hw_bar", {"side": "left", "state": -1}),
+        ("hw_bar", {"side": "right", "state": -1}),
+    ]
+    assert cf.home_entities(settings) == sorted(
+        {
+            "sensor.power",
+            "sensor.hum",
+            "binary_sensor.door",
+            "binary_sensor.window",
+            "light.off",
+            "switch.nspanel_relay_1",
+            "light.hal",
+        }
+    )
+
+
 def test_config_calls_end_with_config_done() -> None:
     calls = cf.config_calls({}, "", _states({}), _attrs({}), str, "7")
     assert calls[0][0] == "settings"
@@ -287,7 +368,18 @@ async def test_home_texts_follow_their_entities(
     hass_storage_profiles: Any,
 ) -> None:
     hass.states.async_set("weather.home", "sunny", {"temperature": 7.5})
+    hass.states.async_set("sensor.power", "100.25", {"unit_of_measurement": "W"})
+    store = await async_get_profile_store(hass)
+    await store.async_update_settings("p1", {"home_values": [{"entity": "sensor.power"}]})
+    area = ar.async_get(hass).async_create("Living room")
+    dr.async_get(hass).async_update_device(custom_device.id, area_id=area.id)
     await _setup(hass, config_entry)
+    assert {"field": "room", "value": "Living room"} in [c.data for c in custom_calls["home_text"]]
+    first = [c.data for c in custom_calls["home_value"] if c.data["index"] == 1][-1]
+    assert first["value"] == "100.25 W"
+    hass.states.async_set("sensor.power", "7", {"unit_of_measurement": "W"})
+    await hass.async_block_till_done()
+    assert custom_calls["home_value"][-4].data["value"] == "7 W"
     count = len(custom_calls["home_text"])
     hass.states.async_set("weather.home", "rainy", {"temperature": 6})
     await hass.async_block_till_done()

@@ -10,16 +10,26 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from .const import BUTTON_PAGES, BUTTONS_PER_PAGE, CONF_DECIMAL_SEPARATOR, CONF_TEMPERATURE_UNIT, CUSTOM_MODEL
-from .hardware import CONF_HOME_BUTTONS, ON_STATES, hardware_settings, icon_char
+from .const import (
+    BUTTON_PAGES,
+    BUTTONS_PER_PAGE,
+    CHIP_COUNT,
+    CONF_CHIPS,
+    CONF_DECIMAL_SEPARATOR,
+    CONF_HOME_VALUES,
+    CONF_TEMPERATURE_UNIT,
+    CUSTOM_MODEL,
+    HOME_VALUE_COUNT,
+)
+from .hardware import CONF_HOME_BUTTONS, ON_STATES, button_entity, button_on, hardware_settings, icon_char, page_list
 from .settings import is_entity
 from .utilities import rgb565
 
 CUSTOM_EVENT = "esphome.nspanel_custom"
 CUSTOM_API_VERSIONS = ("1",)
 
-# The custom firmware's screen: 4 slots on home (7 from its phase 3), 4 grid pages of 8 slots.
-CUSTOM_HOME_SLOTS = 4
+# The custom firmware's screen (its ADR 0026): 7 slots, 4 values and 7 chips on home, 4 grid pages of 8 slots.
+CUSTOM_HOME_SLOTS = 7
 CUSTOM_GRID_PAGES = len(BUTTON_PAGES)
 CUSTOM_GRID_SLOTS = BUTTONS_PER_PAGE
 
@@ -321,6 +331,107 @@ def home_text_entities(settings: Mapping[str, Any], weather: str) -> list[str]:
     return [str(e) for e in candidates if is_entity(e)]
 
 
+DecimalsGetter = Callable[[str], int | None]
+
+
+def value_text(value: Any, unit: Any, decimals: int | None, settings: Mapping[str, Any]) -> str:
+    """A state as the panel shows it: rounded, with the decimal separator and the unit."""
+    if value is None or value in UNAVAILABLE:
+        return "-"
+    text = str(value)
+    try:
+        number = float(text)
+    except ValueError:
+        pass
+    else:
+        if decimals is not None and 0 <= decimals < 10:
+            text = f"{number:.{decimals}f}"
+        text = text.replace(".", str(settings.get(CONF_DECIMAL_SEPARATOR) or "."))
+    if unit:
+        text += ("" if settings.get("compact_unit_display") else " ") + str(unit)
+    return text
+
+
+def home_value_calls(
+    settings: Mapping[str, Any], get_state: StateGetter, get_attr: AttrGetter, get_decimals: DecimalsGetter
+) -> list[Call]:
+    """The 4 values on home: icon, its colour and the formatted state; unused ones empty (hidden)."""
+    t = theme(settings)
+    values = settings.get(CONF_HOME_VALUES) or []
+    calls: list[Call] = []
+    for index in range(1, HOME_VALUE_COUNT + 1):
+        value = values[index - 1] if index - 1 < len(values) and isinstance(values[index - 1], Mapping) else {}
+        entity = str(value.get("entity") or "")
+        if not is_entity(entity):
+            calls.append(("home_value", {"index": index, "icon": "", "value": "", "color": 0}))
+            continue
+        icon = (
+            icon_char(value.get("icon")) or icon_char(get_attr(entity, "icon")) or icon_char("mdi:information-outline")
+        )
+        text = value_text(get_state(entity), get_attr(entity, "unit_of_measurement"), get_decimals(entity), settings)
+        color = rgb565(value.get("icon_color") or t.get("text_color"))
+        calls.append(("home_value", {"index": index, "icon": icon, "value": text, "color": color}))
+    return calls
+
+
+def chip_calls(settings: Mapping[str, Any], get_state: StateGetter, get_attr: AttrGetter) -> list[Call]:
+    """The 7 chips: shown while their entity is on (off when inverted), else hidden."""
+    t = theme(settings)
+    chips = settings.get(CONF_CHIPS) or []
+    calls: list[Call] = []
+    for index in range(1, CHIP_COUNT + 1):
+        chip = chips[index - 1] if index - 1 < len(chips) and isinstance(chips[index - 1], Mapping) else {}
+        entity = str(chip.get("entity") or "")
+        shown = is_entity(entity) and (get_state(entity) in ON_STATES) != bool(chip.get("inverted"))
+        icon = ""
+        if shown:
+            icon = icon_char(chip.get("icon")) or icon_char(get_attr(entity, "icon")) or icon_char("mdi:alert-circle")
+        color = rgb565(chip.get("icon_color") or t.get("accent")) if icon else 0
+        calls.append(("chip", {"index": index, "icon": icon, "color": color}))
+    return calls
+
+
+def hw_bar_calls(settings: Mapping[str, Any], get_state: StateGetter, relays: Mapping[str, str]) -> list[Call]:
+    """The bars of the hardware buttons on home. A bar of the panel's own relay is left to the panel."""
+    hw = hardware_settings(settings)
+    on_home = "home" in page_list(hw.get("bars_pages"))
+    calls: list[Call] = []
+    for side, relay in (("left", "relay1"), ("right", "relay2")):
+        button = hw.get(side) or {}
+        entity = button_entity(button)
+        if on_home and (not entity or entity == relays.get(relay)):
+            continue  # the bar follows the relay on the panel itself
+        state = (1 if button_on(button, get_state) else 0) if on_home and entity else -1
+        calls.append(("hw_bar", {"side": side, "state": state}))
+    return calls
+
+
+def home_entities(settings: Mapping[str, Any]) -> list[str]:
+    """Entities whose change redraws the values, chips and bars on home."""
+    found: list[str] = []
+    for key in (CONF_HOME_VALUES, CONF_CHIPS):
+        for item in settings.get(key) or []:
+            if isinstance(item, Mapping) and is_entity(item.get("entity")):
+                found.append(str(item["entity"]))
+    hw = hardware_settings(settings)
+    found += [e for e in (button_entity(hw.get(side) or {}) for side in ("left", "right")) if e]
+    return sorted(set(found))
+
+
+def home_calls(
+    settings: Mapping[str, Any],
+    get_state: StateGetter,
+    get_attr: AttrGetter,
+    get_decimals: DecimalsGetter,
+    relays: Mapping[str, str] | None = None,
+) -> list[Call]:
+    return [
+        *home_value_calls(settings, get_state, get_attr, get_decimals),
+        *chip_calls(settings, get_state, get_attr),
+        *hw_bar_calls(settings, get_state, relays or {}),
+    ]
+
+
 def config_calls(
     settings: Mapping[str, Any],
     weather: str,
@@ -329,6 +440,8 @@ def config_calls(
     friendly_name: Callable[[str], str],
     version: str,
     relays: Mapping[str, str] | None = None,
+    get_decimals: DecimalsGetter | None = None,
+    room: str = "",
 ) -> list[Call]:
     """Everything the panel needs after it starts, ending with config_done."""
     return [
@@ -337,6 +450,8 @@ def config_calls(
         ("grid_pages", {"count": grid_page_count(settings)}),
         *slot_calls(settings, get_state, get_attr, friendly_name),
         *home_text_calls(settings, weather, get_state, get_attr),
+        ("home_text", {"field": "room", "value": room}),
+        *home_calls(settings, get_state, get_attr, get_decimals or (lambda _e: None), relays),
         ("config_done", {"version": version}),
     ]
 
