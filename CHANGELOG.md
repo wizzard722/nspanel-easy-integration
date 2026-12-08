@@ -1,10 +1,15 @@
 # Changelog
 
+## v0.29.1 – 2026-12-08
+
+**New**
+- The live preview also draws the timer, vacuum (and lawn mower) and water heater (or humidifier) details pages,
+  with the water heater's page values.
+
 ## v0.29.0 – 2026-12-08
 
 **New**
-- **Live preview of the details pages**: light, cover, fan, switch, climate, media player, alarm, timer, vacuum
-  and water heater (or humidifier), drawn from
+- **Live preview of the details pages**: light, cover, fan, switch, climate, media player and alarm, drawn from
   the entity's state (name, icon, value and slider, the supported buttons and the active one). *Now on the panel*
   shows them for the entity the panel has open; the preview has a Climate tab for the main climate entity, with
   its page values (ADR 0030).
