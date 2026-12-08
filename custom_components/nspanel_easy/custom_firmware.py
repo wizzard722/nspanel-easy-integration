@@ -77,8 +77,36 @@ THEMES: dict[str, dict[str, Any]] = {
         "accent": [196, 98, 45],
         "tile_pressed": [228, 218, 202],
     },
+    "linen": {
+        "background": [246, 243, 238],
+        "tile": [235, 229, 220],
+        "nav": [225, 217, 205],
+        "text_color": [42, 38, 34],
+        "muted": [110, 101, 92],
+        "accent": [194, 87, 47],
+        "tile_pressed": [246, 223, 210],
+    },
+    "frost": {
+        "background": [244, 247, 250],
+        "tile": [230, 236, 242],
+        "nav": [214, 222, 232],
+        "text_color": [22, 32, 43],
+        "muted": [90, 102, 118],
+        "accent": [47, 111, 214],
+        "tile_pressed": [221, 232, 251],
+    },
+    "sage": {
+        "background": [242, 244, 239],
+        "tile": [227, 232, 223],
+        "nav": [212, 220, 207],
+        "text_color": [31, 38, 32],
+        "muted": [92, 102, 93],
+        "accent": [79, 125, 91],
+        "tile_pressed": [220, 233, 223],
+    },
 }
-LIGHT_THEMES = ("light", "light-blue", "sand")
+# Themes for the white housing; linen, frost and sage come from the white-housing mockups.
+LIGHT_THEMES = ("linen", "frost", "sage", "light", "light-blue", "sand")
 DEFAULT_THEME: dict[str, Any] = {"name": "default-dark", **THEMES["default-dark"]}
 THEME_COLORS = ("background", "tile", "nav", "text_color", "muted", "accent", "tile_pressed")
 

@@ -11,11 +11,11 @@ to be easy to load, and themes that suit the white NSPanel (ADR 0024).
 ## Decision
 
 - `custom_firmware.THEMES` holds ready-made themes by name: dark ones (`default-dark`, `graphite`) and light ones
-  for the white housing (`light`, `light-blue`, `sand`, listed in `LIGHT_THEMES`).
+  for the white housing (`linen`, `frost`, `sage` from the white-housing mockups, and `light`, `light-blue`,
+  `sand`; listed in `LIGHT_THEMES`).
 - The setting `custom_theme` is either a theme name, or own colours on top of one (`{"base": "sand", "accent": [...]}`).
   Unknown names fall back to `default-dark`. The schema checks names and colours.
 - A new theme is one entry in `THEMES`; nothing else changes. The firmware applies it live (its ADR 0024).
-- The light themes follow the light mockups for the white panel; their colours are refined when those are final.
 
 ## Consequences
 
