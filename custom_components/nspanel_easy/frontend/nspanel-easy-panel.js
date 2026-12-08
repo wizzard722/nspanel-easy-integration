@@ -1788,6 +1788,23 @@ Object.assign(TEXTS.en, {
   card_entity_options: "Entity pages: display",
   card_qrcode: "QR code",
   card_page_values: "Climate and water heater page values",
+  card_custom: "Custom firmware",
+  f_custom_theme: "Theme (custom firmware)",
+  f_custom_language: "Day and month names",
+  f_custom_brightness: "Screen brightness",
+  f_custom_sleep_s: "Screen off after (0 = never)",
+  f_custom_idle_s: "Clock screensaver after (0 = off)",
+  f_custom_home_after_s: "Back to home after (0 = never)",
+  o_lang_en: "English",
+  o_lang_nl: "Dutch",
+  o_theme_default_dark: "Default (dark blue)",
+  o_theme_graphite: "Graphite (dark)",
+  o_theme_linen: "Linen (white panel)",
+  o_theme_frost: "Frost (white panel)",
+  o_theme_sage: "Sage (white panel)",
+  o_theme_light: "Light (white panel)",
+  o_theme_light_blue: "Light blue (white panel)",
+  o_theme_sand: "Sand (white panel)",
   card_system: "System",
   f_climate_values: "Climate page values (max. 4)",
   f_water_heater_values: "Water heater page values (max. 4)",
@@ -2053,6 +2070,23 @@ Object.assign(TEXTS.nl, {
   card_entity_options: "Entiteitpagina's: weergave",
   card_qrcode: "QR-code",
   card_page_values: "Waarden klimaat- en boilerpagina",
+  card_custom: "Eigen firmware",
+  f_custom_theme: "Thema (eigen firmware)",
+  f_custom_language: "Namen van dagen en maanden",
+  f_custom_brightness: "Helderheid scherm",
+  f_custom_sleep_s: "Scherm uit na (0 = nooit)",
+  f_custom_idle_s: "Klok als screensaver na (0 = uit)",
+  f_custom_home_after_s: "Terug naar home na (0 = nooit)",
+  o_lang_en: "Engels",
+  o_lang_nl: "Nederlands",
+  o_theme_default_dark: "Standaard (donkerblauw)",
+  o_theme_graphite: "Grafiet (donker)",
+  o_theme_linen: "Linnen (wit paneel)",
+  o_theme_frost: "Frost (wit paneel)",
+  o_theme_sage: "Salie (wit paneel)",
+  o_theme_light: "Licht (wit paneel)",
+  o_theme_light_blue: "Lichtblauw (wit paneel)",
+  o_theme_sand: "Zand (wit paneel)",
   card_system: "Systeem",
   f_climate_values: "Waarden klimaatpagina (max. 4)",
   f_water_heater_values: "Waarden boilerpagina (max. 4)",
@@ -2434,6 +2468,9 @@ const entityList = (key, max) => ({
 });
 
 /** The group cards of the settings, with the setting keys they own. */
+// Ready-made themes of the custom firmware (custom_firmware.THEMES); the light ones suit the white panel.
+const CUSTOM_THEMES = ["default-dark", "graphite", "linen", "frost", "sage", "light", "light-blue", "sand"];
+
 const CARDS = [
   {
     id: "datetime",
@@ -2723,6 +2760,34 @@ const CARDS = [
       set: (s, v) => (s[key] = (Array.isArray(v) ? v : []).map(clean).slice(0, 4)),
     })),
     summary: (s, t) => [t._count("s_values", ["climate_values", "water_heater_values", "humidifier_values"].reduce((n, k) => n + (s[k] || []).filter((v) => v.entity).length, 0))],
+  },
+  {
+    // Only for panels with the NSPanel custom firmware (github.com/wizzard722/nspanel-custom-firmware).
+    id: "custom",
+    icon: "mdi:palette-swatch-outline",
+    tone: "info",
+    keys: ["custom_theme", "custom_language", "custom_sleep_s", "custom_brightness", "custom_home_after_s", "custom_idle_s"],
+    fields: [
+      {
+        key: "custom_theme",
+        selector: { select: { options: CUSTOM_THEMES, mode: "dropdown" } },
+        labels: Object.fromEntries(CUSTOM_THEMES.map((t) => [t, `o_theme_${t.replace("-", "_")}`])),
+        get: (s) => (typeof s.custom_theme === "string" ? s.custom_theme : s.custom_theme?.base || "default-dark"),
+        set: (s, v) => (s.custom_theme = v || "default-dark"),
+      },
+      {
+        key: "custom_language",
+        selector: { select: { options: ["en", "nl"], mode: "dropdown" } },
+        labels: { en: "o_lang_en", nl: "o_lang_nl" },
+        get: (s) => s.custom_language || "en",
+        set: (s, v) => (s.custom_language = v || "en"),
+      },
+      { ...plain("custom_brightness", { number: { min: 1, max: 100, mode: "slider", unit_of_measurement: "%" } }), get: (s) => s.custom_brightness ?? 100 },
+      { ...plain("custom_sleep_s", { number: { min: 0, max: 86400, mode: "box", unit_of_measurement: "s" } }), get: (s) => s.custom_sleep_s ?? 60 },
+      { ...plain("custom_idle_s", { number: { min: 0, max: 86400, mode: "box", unit_of_measurement: "s" } }), get: (s) => s.custom_idle_s ?? 0 },
+      { ...plain("custom_home_after_s", { number: { min: 0, max: 86400, mode: "box", unit_of_measurement: "s" } }), get: (s) => s.custom_home_after_s ?? 0 },
+    ],
+    summary: (s, t) => [t._t(`o_theme_${String(typeof s.custom_theme === "string" ? s.custom_theme : s.custom_theme?.base || "default-dark").replace("-", "_")}`)],
   },
   {
     id: "system",

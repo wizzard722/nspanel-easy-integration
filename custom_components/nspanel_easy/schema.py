@@ -93,6 +93,14 @@ from .weather_pages import CONF_WEATHER_MAX_FIRST
 
 # The setting keys per group card on the page, in the order the page shows them.
 GROUPS: dict[str, list[str]] = {
+    "custom": [
+        "custom_theme",
+        "custom_language",
+        "custom_sleep_s",
+        "custom_brightness",
+        "custom_home_after_s",
+        "custom_idle_s",
+    ],
     "datetime": [CONF_DATE_FORMAT, CONF_TIME_FORMAT, CONF_COMPACT_UNITS],
     "home": [
         CONF_WEATHER,
