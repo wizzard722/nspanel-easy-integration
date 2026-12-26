@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- A panel that gets other firmware (NSPanel Easy to the custom firmware, or back) works right away. Before, it was
+  treated as the old firmware until Home Assistant restarted, with errors such as *Action ..._component_val not found*.
+
 ## v1.0.10 – Versions on the page
 
 - The version of NSPanel Control is at the top of the General tab.

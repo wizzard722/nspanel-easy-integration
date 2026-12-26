@@ -47,6 +47,13 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         if event.data["action"] == "update" and "area_id" in event.data.get("changes", {}):
             async_dispatcher_send(hass, SIGNAL_PANELS_UPDATED)  # the page shows the area
             hass.async_create_task(rooms.async_follow_area(hass, event.data["device_id"]))
+        # Other firmware on the panel: the driver is chosen at setup (ADR 0023).
+        if (
+            event.data["action"] == "update"
+            and "model" in event.data.get("changes", {})
+            and (entry := hass.config_entries.async_entry_for_domain_unique_id(DOMAIN, event.data["device_id"]))
+        ):
+            hass.config_entries.async_schedule_reload(entry.entry_id)
 
     hass.bus.async_listen(dr.EVENT_DEVICE_REGISTRY_UPDATED, _device_registry_updated)
     for device in list(dr.async_get(hass).devices.values()):

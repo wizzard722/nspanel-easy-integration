@@ -14,7 +14,9 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
 
-from custom_components.nspanel_easy.const import DOMAIN, ESPHOME_EVENT
+from custom_components.nspanel_easy.const import CUSTOM_MODEL, DOMAIN, ESPHOME_EVENT
+from custom_components.nspanel_easy.coordinator import NSPanelCoordinator
+from custom_components.nspanel_easy.custom_coordinator import CustomPanelCoordinator
 from custom_components.nspanel_easy.panel_hardware import icon_char
 from custom_components.nspanel_easy.profiles import async_get_profile_store
 
@@ -468,3 +470,26 @@ async def test_no_file_is_taken_for_a_hardware_platform(hass: HomeAssistant, cap
     assert await async_setup_component(hass, "hardware", {})
     await hass.async_block_till_done()
     assert "Invalid hardware platform" not in caplog.text
+
+
+async def test_other_firmware_gets_its_own_driver(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    panel_device: dr.DeviceEntry,
+    hass_storage_profiles: dict[str, Any],
+    esphome_calls: dict[str, list[ServiceCall]],
+) -> None:
+    """A panel flashed with other firmware is not called with the actions of the old firmware (ADR 0023)."""
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert type(config_entry.runtime_data) is NSPanelCoordinator
+    esphome_calls["component_val"].clear()
+
+    dr.async_get(hass).async_update_device(panel_device.id, model=CUSTOM_MODEL, sw_version="1.0.3")
+    await hass.async_block_till_done()
+    assert type(config_entry.runtime_data) is CustomPanelCoordinator
+    assert not esphome_calls["component_val"]
+
+    dr.async_get(hass).async_update_device(panel_device.id, model="NSPanel-Easy", sw_version="2026.12.0")
+    await hass.async_block_till_done()
+    assert type(config_entry.runtime_data) is NSPanelCoordinator
